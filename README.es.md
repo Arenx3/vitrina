@@ -1,0 +1,46 @@
+# Vitrina
+
+**Direcciones de diseño que puedes ver, hechas con tu producto real.**
+
+[English](README.md)
+
+Vitrina es una skill de diseño frontend para agentes. Lee tu proyecto y abre en tu navegador una galería con 3–4 direcciones distintas y de nivel producción para **tus pantallas reales, con datos de tu propio dominio**. Eliges una, la refinas y Vitrina escribe los tokens de diseño y un `DESIGN.md` en tu repo.
+
+> Estado: en desarrollo (v1). Sigue el [roadmap](https://github.com/Arenx3/vitrina/issues).
+
+## Instalación
+
+```bash
+npx skills add Arenx3/vitrina
+```
+
+Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI de skills](https://github.com/vercel-labs/skills). Requiere Node.js 18+.
+
+## Uso
+
+| Comando | Qué hace |
+| --- | --- |
+| `explore` | Genera 3–4 direcciones para tus pantallas clave y abre la galería |
+| `refine` | Toma la ganadora y produce variaciones sutil, media y atrevida |
+| `apply` | Escribe los tokens (Tailwind v4 `@theme`, variables CSS, tema shadcn) y `DESIGN.md` |
+
+Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*.
+
+## En qué es distinta
+
+- **Recetas, no adjetivos.** Cada dirección se define con valores medibles: escala tipográfica, tracking, paletas OKLCH, opacidad de bordes, radio, modelo de elevación, densidad, curvas de animación.
+- **Distancia real entre opciones.** Las direcciones deben diferir en al menos 3 de 5 ejes (tema, densidad, tipografía, profundidad, expresividad), así nunca recibes cuatro copias con otro color de acento.
+- **Tus pantallas, tus datos.** Las vistas previas muestran las pantallas importantes de tu producto con contenido de tu dominio. Sin lorem ipsum ni landing genérica.
+- **Filtro de calidad antes de que veas nada.** Se toma captura de cada dirección y se revisa jerarquía, contraste (WCAG), ritmo de espaciado y patrones genéricos de "plantilla". Las débiles se rehacen primero.
+- **Estados completos.** Hover, press, focus, skeletons de carga, estados vacío y de error, tokens de animación.
+- **Proceso ligero.** Máximo dos preguntas. Lo demás se infiere de tu código.
+
+## Qué escribe en tu proyecto
+
+- `.vitrina/`: corridas de la galería y tus elecciones (agrégalo a `.gitignore`).
+- Tokens de diseño en el formato que usa tu stack.
+- `DESIGN.md`: el sistema elegido y su razonamiento, para que el trabajo futuro sea consistente.
+
+## Licencia
+
+[MIT](LICENSE)
