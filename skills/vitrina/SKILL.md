@@ -40,18 +40,35 @@ Each axis has three positions. Two directions differ on an axis when they sit in
 
 | Axis | Positions | Measured by |
 | --- | --- | --- |
-| theme | light neutral · light tinted · dark | page background lightness and chroma in OKLCH |
-| density | compact · regular · spacious | control height (28–32 · 36–40 · 44–48 px) and base spacing step |
-| typography | single sans · sans with mono or display accent · serif or display-led | families used and size ratio between display and body |
-| depth | borders only · one shadow level · layered elevation | number of elevation levels and how surfaces separate |
-| expressiveness | restrained · one signature element · bold | share of accent color, decoration and motion |
+| theme | `light-neutral` · `light-tinted` · `dark` | lightness and chroma of the page background, and which mode is shown first |
+| density | `compact` · `regular` · `spacious` | control height (28–32 · 36–40 · 44–48 px), row height and gaps |
+| typography | `single-sans` · `sans-accent` · `serif-display` | families used and the role each one plays |
+| depth | `borders` · `one-shadow` · `layered` | how in-page surfaces separate: borders, one shadow level, several |
+| expressiveness | `restrained` · `signature` · `bold` | accent chroma and share of the screen, decoration, motion budget |
+
+The values behind each position are in the references.
+
+## References
+
+Load a reference when the step needs it, not before.
+
+| File | Load when |
+| --- | --- |
+| [reference/tokens.md](reference/tokens.md) | writing or reading any `tokens.json` or preview CSS |
+| [reference/color.md](reference/color.md) | building the light and dark palettes, checking contrast |
+| [reference/typography.md](reference/typography.md) | choosing families and setting the type scale |
+| [reference/layout.md](reference/layout.md) | setting density, spacing, grid and the mobile layout |
+| [reference/depth.md](reference/depth.md) | elevation, shadows, borders, radius, overlays |
+| [reference/motion.md](reference/motion.md) | transitions, loading timing, reduced motion |
+| [reference/states.md](reference/states.md) | interactive states and the loading, empty and error variants |
+| [reference/anti-slop.md](reference/anti-slop.md) | before building, to avoid the patterns, and at the gate, to check for them |
 
 ## explore
 
 1. **Discover.** Read the project and write `.vitrina/brief.json`: stack (framework, Tailwind version, component library, existing tokens and fonts), the 2–3 screens that matter most, real content for them, and constraints (locale, brand colors, accessibility needs).
 2. **Pick directions.** Choose 3–4 that fit the product, then check every pair against the distance rule and swap the weakest fit until it holds. If the project has brand colors, keep them in every direction and get the distance from the other axes.
-3. **Build.** For each direction, write its tokens and one standalone HTML file per key screen. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe and these rules.
-4. **Gate.** Run the quality gate on every direction. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
+3. **Build.** For each direction, write its `tokens.json` and one standalone HTML file per key screen, using every reference in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
+4. **Gate.** Run the quality gate on every direction, including every check in `reference/anti-slop.md`. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
 5. **Show.** Open the gallery and give one line per direction: its name, its axis positions and its signature element. Then wait for the pick.
 
 ## refine
@@ -68,7 +85,7 @@ Each axis has three positions. Two directions differ on an axis when they sit in
 ## apply
 
 1. Pick the output format from the brief: Tailwind v4 `@theme`, Tailwind v3 config, CSS variables, shadcn theme, or a `tokens.json` when the stack has no convention.
-2. Map the chosen tokens onto the token names the project already uses; add new names only where none exist.
+2. Map the chosen tokens (named as in `reference/tokens.md`) onto the token names the project already uses; add new names only where none exist.
 3. Show the diff for every file and wait for confirmation.
 4. Write the tokens and a `DESIGN.md` at the project root: the system with its values, why it fits this product, and do/don't rules that keep later work consistent.
 5. List the components that still hard-code values and bypass the new tokens.
