@@ -47,9 +47,12 @@ Pure white text on pure black (`#fff` on `#000`) is used only when the recipe as
 | `accent-hover` | `accent` L − 0.04 | `accent` L + 0.04 |
 | `accent-soft` | L 0.93–0.96, chroma at most the gamut limit (about 0.02–0.05) | L 0.25–0.30, C 0.03–0.06 |
 | `accent-text` | equal to `accent`; if it fails 4.5:1 on any surface it sits on (`accent-soft` is the usual one), lower L by 0.04–0.06 | equal to `accent`; if it fails 4.5:1 on `overlay` or `accent-soft`, raise L by 0.04–0.06 |
-| `focus` | `accent`, or the hue at L 0.50–0.55 if `accent` is too light | `accent` |
+| `focus` | `accent`, or `accent-text` for light accents | `accent` |
 
-Yellow, lime and light cyan accents (hues 85–200 at high chroma) cannot be dark enough for white text and stay saturated. Give them L 0.80–0.90 in light mode, a dark `on-accent` (L ≤ 0.22), and a separate `accent-text` at L 0.42–0.50.
+**Light accents.** Amber, yellow, lime and cyan hues (60–220) cannot stay saturated at the lightness white text needs: at L 0.50 their gamut limit is 0.08–0.13 (see the table at the end). To use them at higher chroma:
+
+- `accent` at L 0.78–0.90 in light mode and up to 0.88 in dark mode, with a dark `on-accent` (L ≤ 0.22) in both.
+- A separate `accent-text` at L 0.42–0.50 in light mode. It also serves as `focus`, and as the fill of controls that show state by color alone (checkbox, radio, switch, progress), because the light `accent` does not reach 3:1 against light surfaces.
 
 Accent chroma and share of the screen follow the expressiveness axis:
 
@@ -85,7 +88,7 @@ WCAG 2.2 ratios. The contrast script checks every pair, in both modes.
 | `on-accent` | `accent`, `accent-hover` | 4.5:1 |
 | `on-danger` | `danger` | 4.5:1 |
 | `success`, `warning`, `danger`, `info` | `surface` and their own `*-soft` | 4.5:1 |
-| `accent` | `bg`, `surface` | 3:1 |
+| `accent` | `bg`, `surface` | 3:1, except light accents, whose state controls use `accent-text` instead |
 | `border-strong` | `surface`, `surface-2` | 3:1 |
 | `focus` | `bg`, `surface`, `overlay` | 3:1 |
 

@@ -36,13 +36,14 @@ Light mode. `S` is the shadow color: `oklch(0.25 0.02 H)` with the palette's neu
 - Two layers per shadow: a tight contact layer and a wide ambient layer.
 - Light comes from above: x offset 0, y offset > 0.
 - Blur is at least 2 × the y offset. Negative spread on the ambient layer keeps the edge from spilling sideways.
+- Exception: a recipe whose signature is a hard offset shadow uses one layer with blur 0, offset equal on x and y (3–4 px at level 1, 5–6 px at level 2, 8 px at level 3), in the `text` color. It replaces the two-layer shadows everywhere in that direction.
 - No colored glows: shadows take the neutral hue, chroma ≤ 0.03.
 
 Dark mode. Shadows barely read on dark backgrounds, so lightness carries elevation:
 
 - Each level up is lighter: level 1 uses `surface`, level 2 and overlays use `overlay` (L steps from [color.md](color.md)).
-- `shadow-1` is `none`. `shadow-2` and `shadow-3` use `oklch(0 0 0 / 0.40–0.60)` on the ambient layer, so overlays still detach from the content below.
-- `layered` may add a top highlight to raised surfaces: `inset 0 1px 0 oklch(1 0 0 / 0.04–0.06)`.
+- `shadow-1` is `none`, except in `layered`, where it is a top highlight: `inset 0 1px 0 oklch(1 0 0 / 0.04–0.06)`.
+- `shadow-2` and `shadow-3` use `oklch(0 0 0 / 0.40–0.60)` on the ambient layer, so overlays still detach from the content below.
 
 ## Borders
 

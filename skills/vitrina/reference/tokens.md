@@ -29,8 +29,8 @@ Every direction is one `tokens.json`. Previews read it through CSS custom proper
 
 ```json
 {
-  "id": "ledger",
-  "name": "Ledger",
+  "id": "example",
+  "name": "Example",
   "axes": {
     "theme": "light-neutral",
     "density": "compact",
@@ -58,9 +58,11 @@ Every direction is one `tokens.json`. Previews read it through CSS custom proper
   "density": {
     "control-h": 32, "control-px": 10, "row-h": 36,
     "gap-item": 8, "gap-group": 16, "gap-section": 32,
-    "pad-card": 16, "pad-page": 24, "icon": 16
+    "pad-card": 16, "pad-page": 24, "icon": 16,
+    "sidebar": 224, "topbar": 48
   },
   "radius": { "sm": 2, "md": 4, "lg": 6, "full": 9999 },
+  "border-width": 1,
   "motion": {
     "fast": 120, "base": 200, "slow": 280,
     "ease-out": "cubic-bezier(0.22, 1, 0.36, 1)",
@@ -74,7 +76,13 @@ Every direction is one `tokens.json`. Previews read it through CSS custom proper
 }
 ```
 
-`text` may add a `display` step for directions that use one. `font.display` is `null` when the direction has a single family.
+- `text` may add a `display` step for directions that use one.
+- A text step set in another family names it: `"family": "display"` or `"family": "mono"`. Without it, the step uses `font.sans`.
+- `font.display` is `null` when the direction has no display face. `font.mono` is a system stack, loaded from nowhere, when mono appears only in code.
+- `motion` may add `ease-spring`, a CSS `linear()` curve, in `bold` directions.
+- `border-width` is 1 unless the recipe's signature is a heavy line.
+
+The recipes in [directions.md](directions.md) are complete examples.
 
 ## Color roles
 
@@ -108,7 +116,8 @@ Previews declare every token on `:root` (light) and `[data-theme="dark"]` (dark)
 | Token | Property |
 | --- | --- |
 | `font.sans` | `--font-sans` (also `--font-display`, `--font-mono`) |
-| `text.<step>` | `--text-<step>`, `--leading-<step>`, `--tracking-<step>`, `--weight-<step>` |
+| `text.<step>` | `--text-<step>`, `--leading-<step>`, `--tracking-<step>`, `--weight-<step>`, and `--family-<step>` when the step names a family |
+| `border-width` | `--border-width` |
 | `space` entry `n` | `--space-<n>`, named by its px value: `--space-12: 12px` |
 | `density.<key>` | `--<key>`: `--control-h`, `--gap-group`, `--pad-card` |
 | `radius.<key>` | `--radius-<key>` |
