@@ -57,6 +57,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 | --- | --- |
 | [reference/discovery.md](reference/discovery.md) | reading the project and writing `.vitrina/brief.json` |
 | [reference/runs.md](reference/runs.md) | starting a run, naming preview files, opening the gallery, reading `choice.json` |
+| [reference/build.md](reference/build.md) | building a direction's previews, yourself or in a subagent |
 | [reference/directions.md](reference/directions.md) | picking directions; then load only the recipes picked from `reference/directions/` |
 | [reference/tokens.md](reference/tokens.md) | writing or reading any `tokens.json` or preview CSS |
 | [reference/color.md](reference/color.md) | building the light and dark palettes, checking contrast |
@@ -71,8 +72,8 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 ## explore
 
 1. **Discover.** Follow `reference/discovery.md`: run `node scripts/discover.mjs` on the project, decide the product tags and the 2–3 key screens, gather real content, ask at most two questions, then write `.vitrina/brief.json` and check it with `node scripts/discover.mjs --check .vitrina/brief.json`. Skip this step when a brief already exists and the user has not asked to redo it.
-2. **Pick directions.** Follow `reference/directions.md`: exclude, score and choose 3–4 recipes, separate their accents, and adapt them to the brand and fonts. Check the distance rule again after any adaptation.
-3. **Build.** Start the run as `reference/runs.md` describes: its folder and `run.json`, with each direction's recipe and adaptations. For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen and state variant, named as in `reference/runs.md`, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies; `node scripts/tokens-css.mjs <tokens.json>` prints those definitions. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
+2. **Pick directions.** Run `node scripts/explore.mjs`. It applies `reference/directions.md` to the brief: excludes and scores the recipes, picks 3–4, gives direction A the brand hue and the project's font, and keeps accents 40° apart. If the user asked for something the plan ignores (only dark directions, a recipe by name), run it again with `--only`, `--density` or `--count`. Then run it with `--start`: it creates the run with each direction's adapted `tokens.json` and `tokens.css`, and prints one build task per direction.
+3. **Build.** Follow `reference/build.md`. If the agent can run subagents, give each task to its own subagent, all in parallel, with the task text as it was printed; otherwise build the directions one after another. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Record in `run.json` the warnings and token changes the builders report. Aim to open the gallery within 10 minutes of the request.
 4. **Gate.** Follow `reference/gate.md`: run `node scripts/gate.mjs`, fix every block and every open warn, then apply the rubric to each contact sheet. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
 5. **Show.** Run `node scripts/serve.mjs --open` and give the user its URL, then one line per direction: its letter and name, its axis positions and its signature element. Then wait for the pick as `reference/runs.md` describes.
 
@@ -108,6 +109,8 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
       choice.json         written by the gallery when the user picks
       <direction>/
         tokens.json       source of truth for the direction's values
+        tokens.css        generated from tokens.json; every preview links it
+        styles.css        the direction's components
         <screen>.html     one standalone preview per key screen
         <screen>.<state>.html   loading, empty and error variants
     002-refine/

@@ -10,6 +10,8 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
   choice.json               written by the gallery when the user picks
   pop-subtle/               one folder per direction, named by its id
     tokens.json
+    tokens.css              generated from tokens.json
+    styles.css              the direction's components, shared by its previews
     pipeline.html           default variant of the screen "pipeline"
     pipeline.loading.html
     pipeline.empty.html
@@ -21,7 +23,7 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
 - **Run id**: a three-digit sequence and the command, `001-explore`, `002-refine`. The next run takes the highest number plus one. A run that has a `choice.json` is never rewritten; changes go into a new run.
 - **Direction id**: kebab-case, unique within the run. In `explore` it is the recipe id (`ledger`); in `refine` it adds the variation (`ledger-subtle`).
 - **Preview files**: `<screen>.html` for the default variant and `<screen>.<state>.html` for `loading`, `empty` and `error`, with the screen ids of the brief. Any other file name is not a screen preview.
-- **Assets**: a preview may load images or fonts stored next to it by relative path. Nothing outside the run folder is served.
+- **Assets**: a preview may load stylesheets, images or fonts stored in its direction folder by relative path. Nothing outside the run folder is served.
 - **Theme**: the gallery switches modes by setting `data-theme="dark"` on the preview's `<html>` element and removing it for light, so the dark block must be `[data-theme="dark"]` as [tokens.md](tokens.md) specifies. A direction whose `theme` axis is `dark` opens in dark mode.
 
 ## `run.json`
@@ -88,7 +90,9 @@ Written by the gallery. Read it; do not write it.
 
 ## Gallery
 
-Start it from the project root after the gate passes:
+`explore` runs are created by `node scripts/explore.mjs --start` ([build.md](build.md)), which numbers the run and writes `run.json` with the adaptations it applied. Add the warnings and token changes the builders report.
+
+Start the gallery from the project root after the gate passes:
 
 ```
 node scripts/serve.mjs --open
