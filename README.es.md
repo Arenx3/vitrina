@@ -26,6 +26,17 @@ Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI 
 
 Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*.
 
+## La galería
+
+`explore` y `refine` abren una galería local en `http://127.0.0.1:4400/`:
+
+- **Grid** muestra todas las direcciones a la vez, marcadas A, B, C, D; **Focus** muestra una a tamaño completo; **Compare** pone dos bajo un slider dividido, con scroll sincronizado.
+- Cambia de pantalla, de estado (default, loading, empty, error), entre claro y oscuro, y entre escritorio (1440 × 900) y móvil (390 × 844).
+- **Choose** o **Refine**, con notas opcionales, guarda tu elección en `.vitrina/`, donde tu agente la recoge.
+- Los previews se recargan solos mientras el agente los reconstruye. Todo funciona con teclado; pulsa `?` para ver los atajos.
+
+El servidor es un solo script de Node.js sin dependencias. Solo escucha en tu máquina y se apaga solo tras una hora sin pestañas abiertas.
+
 ## En qué es distinta
 
 - **Recetas, no adjetivos.** Cada dirección se define con valores medibles: escala tipográfica, tracking, paletas OKLCH, opacidad de bordes, radio, modelo de elevación, densidad, curvas de animación.

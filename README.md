@@ -26,6 +26,17 @@ Works with Claude Code, Cursor, Codex and other agents supported by the [skills 
 
 Ask your agent in plain language, e.g. *"use vitrina to explore a new look for the dashboard"*.
 
+## The gallery
+
+`explore` and `refine` open a local gallery at `http://127.0.0.1:4400/`:
+
+- **Grid** shows every direction at once, labeled A, B, C, D; **Focus** shows one at full size; **Compare** puts two under a split slider with synced scrolling.
+- Switch screen, state (default, loading, empty, error), light or dark, and desktop (1440 × 900) or mobile (390 × 844).
+- **Choose** or **Refine** with optional notes saves your pick to `.vitrina/`, where your agent picks it up.
+- Previews reload as the agent rebuilds them. Everything is keyboard accessible; press `?` for shortcuts.
+
+The server is a single Node.js script with no dependencies. It only listens on your machine and stops itself after an hour without an open tab.
+
 ## How it is different
 
 - **Recipes, not adjectives.** Every direction is defined by measurable values: type scale, tracking, OKLCH palettes, border alpha, radius, elevation model, density, motion curves.
