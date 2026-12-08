@@ -1,0 +1,505 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  SHADCN,
+  cssBlocks,
+  cssDeclarations,
+  designDoc,
+  detectTarget,
+  findHardcoded,
+  formatLike,
+  history,
+  namesFor,
+  planApply,
+  putRegion,
+  rulesFor,
+  stagePlan,
+  stylesheetFor,
+  tailwindPreset,
+  tokensJson,
+  unifiedDiff,
+  writeStaged,
+} from '../skills/vitrina/scripts/apply.mjs';
+import { parseColor } from '../skills/vitrina/scripts/contrast.mjs';
+import { scan } from '../skills/vitrina/scripts/discover.mjs';
+import { planExplore, startRun } from '../skills/vitrina/scripts/explore.mjs';
+import { findSource, planVariations, startRefine } from '../skills/vitrina/scripts/refine.mjs';
+import { parseSubtle } from '../skills/vitrina/scripts/axes.mjs';
+import { recipe } from './helpers/preview.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const script = path.join(here, '..', 'skills', 'vitrina', 'scripts', 'apply.mjs');
+
+function exampleBrief() {
+  const md = readFileSync(path.join(here, '..', 'skills', 'vitrina', 'reference', 'discovery.md'), 'utf8');
+  return JSON.parse(/## Brief format[\s\S]*?```json\n([\s\S]*?)\n```/.exec(md)[1]);
+}
+
+const SHADCN_V4 = `@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-primary: var(--primary);
+  --font-sans: var(--font-geist-sans);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --border: oklch(1 0 0 / 10%);
+}
+`;
+
+const SHADCN_V3 = `@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --primary: 222.2 47.4% 11.2%;
+    --radius: 0.5rem;
+  }
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --primary: 210 40% 98%;
+  }
+}
+`;
+
+const FIXTURES = {
+  'shadcn-v4': {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { next: '15.1.0', react: '19.0.0', tailwindcss: '^4.0.0', 'next-themes': '^0.4.0' } }),
+    'components.json': JSON.stringify({ style: 'new-york', tailwind: { config: '', css: 'app/globals.css', cssVariables: true } }),
+    'app/globals.css': SHADCN_V4,
+    'app/layout.tsx': "import { Inter } from 'next/font/google';\nconst inter = Inter({ subsets: ['latin'], variable: '--font-geist-sans' });\nexport default function Layout({ children }) { return <html lang=\"es\"><body className={inter.variable}>{children}</body></html>; }\n",
+  },
+  'shadcn-v3': {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { react: '18.2.0', vite: '5.0.0', tailwindcss: '^3.4.0' } }),
+    'tailwind.config.ts': "export default { darkMode: ['class'], content: ['./src/**/*.tsx'], theme: { extend: { colors: { background: 'hsl(var(--background))' } } } };\n",
+    'components.json': JSON.stringify({ style: 'default', tailwind: { config: 'tailwind.config.ts', css: 'src/index.css', cssVariables: true } }),
+    'src/index.css': SHADCN_V3,
+  },
+  'tailwind-v4': {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { vite: '5.0.0', tailwindcss: '^4.0.0' } }),
+    'src/app.css': '@import "tailwindcss";\n\n@theme {\n  --color-primary: #1d4ed8;\n  --font-sans: "Inter", sans-serif;\n}\n',
+  },
+  'tailwind-v3': {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { vite: '5.0.0', tailwindcss: '^3.4.0' } }),
+    'tailwind.config.js': "module.exports = { content: ['./src/**/*.jsx'], theme: { extend: { colors: { brand: '#1d4ed8' } } } };\n",
+    'src/index.css': '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n',
+  },
+  css: {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { vite: '5.0.0' } }),
+    'src/styles/theme.css': ':root {\n  --color-primary: hsl(221 83% 53%);\n  --bg: #ffffff;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --color-primary: hsl(213 94% 68%);\n    --bg: #0b0f19;\n  }\n}\n',
+  },
+  none: {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { express: '4.0.0' } }),
+    'server.js': 'module.exports = {};\n',
+  },
+};
+
+let sandbox;
+let counter = 0;
+before(() => { sandbox = mkdtempSync(path.join(os.tmpdir(), 'vitrina-apply-')); });
+after(() => rmSync(sandbox, { recursive: true, force: true }));
+
+const writeJson = (value, ...p) => writeFileSync(path.join(...p), JSON.stringify(value, null, 2));
+const read = (root, rel) => readFileSync(path.join(root, rel), 'utf8');
+
+function writeFiles(root, files) {
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  }
+}
+
+/** A project of one fixture with a built explore run whose pick is ledger. */
+function project(kind, { action = 'choose', notes = 'Menos azul en los botones', extra = {}, brief = exampleBrief() } = {}) {
+  const root = path.join(sandbox, `${kind}-${++counter}`);
+  writeFiles(root, { ...FIXTURES[kind], ...extra });
+  mkdirSync(path.join(root, '.vitrina'), { recursive: true });
+  writeJson(brief, root, '.vitrina', 'brief.json');
+  const plan = planExplore(brief, { count: 3 });
+  const { runId } = startRun(root, brief, plan);
+  pick(root, runId, 'ledger', 0, action, notes);
+  return { root, runId, plan };
+}
+
+function pick(root, runId, direction, index, action, notes = '') {
+  writeJson({ version: 1, run: runId, direction, letter: String.fromCharCode(65 + index), name: direction, action, notes, context: {}, at: '2026-12-07T10:00:00.000Z' }, root, '.vitrina', 'runs', runId, 'choice.json');
+}
+
+const target = (root, options) => detectTarget(root, scan(root), options);
+
+describe('detectTarget', () => {
+  it('picks the format and file from the stack', () => {
+    assert.deepEqual(target(project('shadcn-v4').root), { format: 'shadcn', file: 'app/globals.css', tailwind: 4, config: null });
+    assert.deepEqual(target(project('shadcn-v3').root), { format: 'shadcn', file: 'src/index.css', tailwind: 3, config: 'tailwind.config.ts' });
+    assert.deepEqual(target(project('tailwind-v4').root), { format: 'tailwind-v4', file: 'src/app.css', tailwind: 4, config: null });
+    assert.deepEqual(target(project('tailwind-v3').root), { format: 'tailwind-v3', file: 'src/index.css', tailwind: 3, config: 'tailwind.config.js' });
+    assert.deepEqual(target(project('css').root), { format: 'css', file: 'src/styles/theme.css', tailwind: null, config: null });
+    assert.deepEqual(target(project('none').root), { format: 'json', file: 'tokens.json', tailwind: null, config: null });
+  });
+
+  it('takes a forced format and file', () => {
+    const { root } = project('tailwind-v4');
+    assert.deepEqual(target(root, { format: 'css', out: 'src/tokens.css' }), { format: 'css', file: 'src/tokens.css', tailwind: null, config: null });
+    assert.throws(() => target(project('none').root, { format: 'tailwind-v4' }), /No CSS file imports Tailwind/);
+    assert.throws(() => target(root, { format: 'scss' }), /Unknown format "scss"/);
+    assert.throws(() => target(root, { format: 'css', out: '../elsewhere.css' }), /--out must name a file inside the project/);
+    assert.equal(target(root, { format: 'json', out: path.join(root, 'design', 'tokens.json') }).file, 'design/tokens.json');
+  });
+});
+
+describe('reading a stylesheet', () => {
+  it('finds light and dark token blocks, a :root inside a dark media query counting as dark', () => {
+    const css = FIXTURES.css['src/styles/theme.css'];
+    assert.deepEqual(cssBlocks(css).map((b) => [b.mode, b.selector]), [['light', ':root'], ['dark', '@media (prefers-color-scheme: dark)']]);
+    const declared = cssDeclarations(css);
+    assert.deepEqual(declared.get('--bg').map((d) => [d.mode, d.value]), [['light', '#ffffff'], ['dark', '#0b0f19']]);
+    assert.deepEqual(cssBlocks(SHADCN_V4).map((b) => [b.mode, b.selector]), [['light', '@theme inline'], ['light', ':root'], ['dark', '.dark']]);
+  });
+
+  it('maps tokens onto shadcn names, aliases, then their own name', () => {
+    const declared = new Set(['--background', '--foreground', '--card-foreground', '--color-primary']);
+    assert.deepEqual(namesFor('--color-bg', declared), ['--background']);
+    assert.deepEqual(namesFor('--color-text', declared), ['--foreground', '--card-foreground']);
+    assert.deepEqual(namesFor('--color-accent', declared), ['--color-primary']);
+    assert.deepEqual(namesFor('--color-success', declared), ['--color-success']);
+    assert.deepEqual(namesFor('--color-bg', declared, { '--color-bg': '--page' }), ['--page']);
+    assert.deepEqual(namesFor('--color-bg', declared, { '--color-bg': null }), []);
+    assert.ok(Object.values(SHADCN).every((names) => names.every((n) => n.startsWith('--'))));
+  });
+
+  it('writes colors the way the replaced value was written', () => {
+    const value = 'oklch(0.55 0.19 262)';
+    assert.match(formatLike('222.2 47.4% 11.2%', value), /^\d+(\.\d)? \d+(\.\d)?% \d+(\.\d)?%$/);
+    assert.match(formatLike('29 78 216', value), /^\d+ \d+ \d+$/);
+    assert.match(formatLike('hsl(221 83% 53%)', value), /^hsl\(\d+(\.\d)? \d+(\.\d)?% \d+(\.\d)?%\)$/);
+    assert.match(formatLike('#1d4ed8', value), /^#[0-9a-f]{6}$/);
+    assert.equal(formatLike('oklch(1 0 0)', value), value);
+    assert.equal(formatLike('0.5rem', '6px'), '6px');
+    assert.match(formatLike('0 0% 100% / 0.5', 'oklch(0.5 0 0 / 0.12)'), / \/ 0\.12$/);
+    const back = parseColor(formatLike('#000000', value));
+    const want = parseColor(value);
+    for (const k of ['r', 'g', 'b']) assert.ok(Math.abs(back[k] - want[k]) < 0.005, k);
+  });
+});
+
+describe('stylesheetFor', () => {
+  const tokens = recipe('ledger');
+  const label = 'Ledger (001-explore/ledger)';
+  const sheet = (kind, css, options = {}) => {
+    const { root } = project(kind);
+    const info = scan(root);
+    return stylesheetFor(css, tokens, detectTarget(root, info), { info, brief: exampleBrief(), label, ...options });
+  };
+
+  it('fills shadcn v4 variables in place and adds the rest to a Vitrina block', () => {
+    const out = sheet('shadcn-v4', SHADCN_V4);
+    const declared = cssDeclarations(out.text);
+    assert.deepEqual(declared.get('--background').map((d) => d.value), [tokens.modes.light.color.bg, tokens.modes.dark.color.bg]);
+    assert.deepEqual(declared.get('--primary').map((d) => d.value), [tokens.modes.light.color.accent, tokens.modes.dark.color.accent]);
+    assert.equal(declared.get('--radius')[0].value, `${tokens.radius.lg}px`);
+    assert.equal(declared.get('--radius-sm')[0].value, `${tokens.radius.sm}px`);
+    assert.deepEqual(declared.get('--color-background').map((d) => d.value), ['var(--background)'], '@theme inline references stay');
+    assert.deepEqual(declared.get('--font-sans').map((d) => d.value), ['var(--font-geist-sans)'], 'a font set by the loader stays');
+    assert.match(out.text, /\/\* vitrina:start: Ledger \(001-explore\/ledger\)\. .* \*\/\n@theme \{\n/);
+    assert.match(out.text, /  --color-success: oklch\([^)]+\);\n/);
+    assert.match(out.text, /  --text-base: 13px;\n  --text-base--line-height: 20px;\n  --text-base--letter-spacing: 0em;\n  --text-base--font-weight: 400;\n/);
+    assert.match(out.text, /\n:root \{\n  --weight-xs: 500;[\s\S]*  --control-h: 32px;/);
+    const dark = /@layer base \{\n  \.dark \{\n((?: {4}--[\w-]+: [^\n]+\n)+) {2}\}\n\}/.exec(out.text)?.[1] ?? '';
+    assert.match(dark, /^ {4}--color-success: /m);
+    assert.ok(!/--space-/.test(out.text), 'Tailwind keeps its own spacing scale');
+    assert.ok(!/--color-bg:|--color-accent:/.test(out.text), 'mapped roles are not declared twice');
+    assert.deepEqual(out.mapping.slice(0, 2), [['--radius-lg', '--radius'], ['--color-bg', '--background']]);
+    assert.equal((out.text.match(/vitrina:start/g) ?? []).length, 1);
+  });
+
+  it('is stable when run again, and replaces its own block for another direction', () => {
+    const once = sheet('shadcn-v4', SHADCN_V4).text;
+    assert.equal(sheet('shadcn-v4', once).text, once);
+    const { root } = project('shadcn-v4');
+    const info = scan(root);
+    const other = stylesheetFor(once, recipe('signal'), detectTarget(root, info), { info, brief: exampleBrief(), label: 'Signal' });
+    assert.equal((other.text.match(/vitrina:start/g) ?? []).length, 1);
+    assert.match(other.text, /vitrina:start: Signal\./);
+    assert.equal(cssDeclarations(other.text).get('--primary')[0].value, recipe('signal').modes.light.color.accent);
+  });
+
+  it('keeps HSL channels in a shadcn v3 stylesheet and layers the block', () => {
+    const out = sheet('shadcn-v3', SHADCN_V3);
+    const declared = cssDeclarations(out.text);
+    for (const d of declared.get('--background')) assert.match(d.value, /^[\d.]+ [\d.]+% [\d.]+%$/);
+    assert.match(out.text, /@layer base \{\n  :root \{\n    --font-sans: /);
+    assert.match(out.text, /\n  \.dark \{\n    --color-surface: /);
+    assert.ok(!/@theme/.test(out.text.slice(out.text.indexOf('vitrina:start'))));
+  });
+
+  it('follows a dark media query, and says when it cannot reach a value', () => {
+    const css = FIXTURES.css['src/styles/theme.css'].replace('--bg: #ffffff;', '--bg: #ffffff;\n  --color-surface: var(--panel);');
+    const out = sheet('css', css);
+    const declared = cssDeclarations(out.text);
+    assert.deepEqual(declared.get('--bg').map((d) => d.value), declared.get('--bg').map((d) => d.value).map((v) => (/^#[0-9a-f]{6}$/.test(v) ? v : 'not hex')));
+    assert.match(declared.get('--color-primary')[0].value, /^hsl\(/);
+    assert.match(out.text, /@media \(prefers-color-scheme: dark\) \{\n {2}:root \{\n {4}--color-surface-2: /);
+    assert.ok(!/^ {2}--color-surface: /m.test(out.text.slice(out.text.indexOf('vitrina:start'))), 'a value it cannot reach is not declared again');
+    assert.ok(out.todo.some((t) => t === `\`--color-surface\` takes its value from \`--panel\`, which is set outside src/styles/theme.css: make it ${tokens.modes.light.color.surface}.`));
+  });
+
+  it('adds a dark block only where the project has dark mode or the brief asks for it', () => {
+    const brief = { ...exampleBrief(), constraints: { ...exampleBrief().constraints, modes: ['light'] } };
+    const light = sheet('tailwind-v3', FIXTURES['tailwind-v3']['src/index.css'], { brief });
+    assert.ok(!/\.dark|prefers-color-scheme/.test(light.text));
+    const asked = sheet('tailwind-v3', FIXTURES['tailwind-v3']['src/index.css']);
+    assert.match(asked.text, /\n  \.dark \{\n/);
+    assert.ok(asked.todo.some((t) => /no switch for it/.test(t)));
+  });
+});
+
+describe('other outputs', () => {
+  it('writes a Tailwind v3 preset for the tokens the project did not have', () => {
+    const preset = tailwindPreset(recipe('ledger'), [['--color-bg', '--background']], { esm: false, label: 'Ledger' });
+    assert.match(preset, /^\/\/ vitrina:start: Ledger\./);
+    assert.match(preset, /\nmodule\.exports = \{\n  theme: \{\n    extend: \{\n      colors: \{\n        surface: 'var\(--color-surface\)',/);
+    assert.ok(!/\bbg: /.test(preset));
+    assert.match(preset, /base: \['var\(--text-base\)', \{\n\s+lineHeight: 'var\(--leading-base\)',/);
+    assert.match(preset, /'control-h': 'var\(--control-h\)'/);
+    assert.match(preset, /transitionTimingFunction: \{\n\s+out: 'var\(--ease-out\)'/);
+    assert.match(tailwindPreset(recipe('ledger'), [], { esm: true, label: 'Ledger' }), /\nexport default \{/);
+  });
+
+  it('writes both modes in the Design Tokens format', () => {
+    const json = JSON.parse(tokensJson(recipe('ledger'), { label: 'Ledger' }));
+    assert.match(json.$description, /^vitrina:start: Ledger\./);
+    assert.deepEqual(json.color.light.accent, { $type: 'color', $value: recipe('ledger').modes.light.color.accent });
+    assert.equal(json.color.dark.bg.$value, recipe('ledger').modes.dark.color.bg);
+    assert.deepEqual(json.density['control-h'], { $type: 'dimension', $value: '32px' });
+    assert.deepEqual(json.motion['ease-out'], { $type: 'cubicBezier', $value: [0.22, 1, 0.36, 1] });
+    assert.deepEqual(json.motion.fast, { $type: 'duration', $value: `${recipe('ledger').motion.fast}ms` });
+    assert.equal(json.text.base.$value.fontSize, '13px');
+    assert.deepEqual(json.font.mono.$value.slice(0, 2), ['IBM Plex Mono', 'ui-monospace']);
+  });
+
+  it('puts a marked block into a file, replacing only its own', () => {
+    const marks = { open: '<!-- vitrina:start', close: '<!-- vitrina:end -->' };
+    const block = (n) => `<!-- vitrina:start ${n} -->\nbody ${n}\n<!-- vitrina:end -->\n`;
+    assert.equal(putRegion(null, block(1), marks), block(1));
+    const mine = putRegion('# Notes\n\nKeep this.\n', block(1), marks);
+    assert.equal(mine, `# Notes\n\nKeep this.\n\n${block(1)}`);
+    assert.equal(putRegion(mine, block(2), marks), `# Notes\n\nKeep this.\n\n${block(2)}`);
+  });
+});
+
+describe('DESIGN.md', () => {
+  it('records the system, the rounds and the rules', () => {
+    const { root } = project('shadcn-v4', { action: 'refine' });
+    const source = findSource(root, { from: '001-explore' });
+    const { runId } = startRefine(root, source, planVariations(source, { subtle: [parseSubtle('radius:+2')], medium: [{ axis: 'density', to: 'regular' }], bold: [{ axis: 'depth', to: 'borders' }, { axis: 'typography', to: 'serif-display' }] }));
+    pick(root, runId, 'ledger-medium', 1, 'choose', 'Esta, con más aire');
+    const plan = planApply(root);
+    const doc = plan.files.find((f) => f.path === 'DESIGN.md').after;
+    assert.match(doc, /^<!-- vitrina:start: written by Vitrina's apply/);
+    assert.match(doc, /\n# Design system: Ledger · medium\n/);
+    assert.match(doc, /\| density \| regular \| controls 40 px, rows 48 px, card padding 20 px \|/);
+    assert.match(doc, /\| 001-explore \| A · Ledger \| refine \| Menos azul en los botones \|\n\| 002-refine \| B · Ledger · medium \| choose \| Esta, con más aire \|/);
+    assert.match(doc, /  - density compact → regular: control-h 32 → 40/);
+    assert.match(doc, /\| accent \| `oklch[^|]+` \| `oklch[^|]+` \| `--primary` \| primary buttons/);
+    assert.match(doc, /- Controls 40 px high with 16 px side padding; table rows 48 px\./);
+    assert.match(doc, /### From the Ledger recipe\n\nThis direction moved density away from the recipe: where a number below disagrees with the tables above, the tables win\./);
+    assert.match(doc, /\| `--color-bg` \| `--background` \|/);
+    assert.ok(doc.trimEnd().endsWith('<!-- vitrina:end -->'));
+  });
+
+  it('turns axis positions into rules', () => {
+    const borders = rulesFor({ ...recipe('signal') }, (n) => n);
+    assert.ok(borders.do.some((r) => /^Separate in-page surfaces with 1 px `--color-border`/.test(r)));
+    assert.ok(borders.dont.includes('No shadow on cards or panels.'));
+    const serif = rulesFor(recipe('atelier'), (n) => n);
+    assert.ok(serif.do.some((r) => /^Fraunces for headings from xl up/.test(r)));
+    assert.ok(serif.dont.some((r) => /^No Fraunces below the xl step\./.test(r)));
+    const dark = rulesFor(recipe('console'), (n) => n);
+    assert.ok(dark.do.includes('Dark is the default mode; check every screen in dark first.'));
+  });
+
+  it('lists every pick from explore on', () => {
+    const { root, runId } = project('none');
+    assert.deepEqual(history(root, runId).map((s) => [s.run, s.letter, s.action, s.notes]), [['001-explore', 'A', 'choose', 'Menos azul en los botones']]);
+  });
+
+  it('quotes the recipe signature only while the direction keeps it', () => {
+    const tokens = recipe('ledger');
+    const args = { source: { letter: 'A', runId: '001-explore' }, steps: [], brief: exampleBrief(), target: { format: 'css', file: 'a.css' }, mapping: [], nameOf: (n) => n };
+    const recipeInfo = { name: 'Ledger', intro: 'For people.', fit: null, signature: 'Long signature paragraph.', notes: [], tokens };
+    assert.match(designDoc({ ...args, tokens, recipe: recipeInfo }), /Long signature paragraph\./);
+    assert.ok(!designDoc({ ...args, tokens: { ...tokens, signature: 'Totals in a band' }, recipe: recipeInfo }).includes('Long signature paragraph.'));
+  });
+});
+
+describe('findHardcoded', () => {
+  it('counts raw colors, palette classes and arbitrary values outside the tokens', () => {
+    const { root } = project('tailwind-v4', {
+      extra: {
+        'src/Badge.tsx': 'export const Badge = () => <span className="bg-blue-500 text-[13px] rounded-[6px]" style={{ color: "#b45309" }}>!</span>;\nconst ok = "bg-accent text-text";\n',
+        'src/panel.css': '.panel {\n  --local: #fff;\n  color: rgb(10 20 30);\n  background: oklch(var(--x));\n}\n',
+        'src/Badge.test.tsx': 'const c = "#ffffff";\n',
+        'tailwind.config.js': "module.exports = { theme: { colors: { brand: '#1d4ed8' } } };\n",
+      },
+    });
+    const found = findHardcoded(root, { exclude: ['src/app.css'] });
+    assert.deepEqual(found.files.map((f) => [f.file, f.count, f.kinds, f.lines]), [
+      ['src/Badge.tsx', 4, { color: 1, palette: 1, arbitrary: 2 }, [1]],
+      ['src/panel.css', 1, { color: 1, palette: 0, arbitrary: 0 }, [3]],
+    ]);
+    assert.equal(found.total, 5);
+  });
+});
+
+describe('unifiedDiff', () => {
+  it('writes hunks with context, removals before additions', () => {
+    const before = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+    const after = before.replace('line 3\n', 'line three\n').replace('line 18\n', 'line 18\nline 18b\n');
+    const { text, added, removed } = unifiedDiff(before, after, 'a.css');
+    assert.equal(added, 2);
+    assert.equal(removed, 1);
+    assert.equal(text, [
+      '--- a/a.css', '+++ b/a.css',
+      '@@ -1,6 +1,6 @@', ' line 1', ' line 2', '-line 3', '+line three', ' line 4', ' line 5', ' line 6',
+      '@@ -16,5 +16,6 @@', ' line 16', ' line 17', ' line 18', '+line 18b', ' line 19', ' line 20',
+    ].join('\n'));
+  });
+
+  it('shows a new file whole and an unchanged one as nothing', () => {
+    assert.equal(unifiedDiff(null, 'a\nb\n', 'n.md').text, '--- /dev/null\n+++ b/n.md\n@@ -0,0 +1,2 @@\n+a\n+b');
+    assert.equal(unifiedDiff('a\n', 'a\n', 'x').text, '');
+  });
+});
+
+describe('planApply, stage and write', () => {
+  it('stages, writes exactly what was diffed, then has nothing left to change', () => {
+    const { root } = project('shadcn-v4');
+    const plan = planApply(root);
+    assert.deepEqual(plan.files.map((f) => [f.path, f.kind]), [['app/globals.css', 'edit'], ['DESIGN.md', 'create']]);
+    assert.deepEqual(plan.todo, ['Load IBM Plex Mono with next/font/google in the root layout, and point --font-mono at it.'], 'Inter is loaded already');
+    assert.equal(plan.notes[0], 'The gate has no report for ledger in 001-explore.');
+    assert.equal(read(root, 'app/globals.css'), SHADCN_V4, 'planning writes nothing');
+    stagePlan(root, plan);
+    assert.ok(existsSync(path.join(root, '.vitrina', 'apply', 'files', 'app', 'globals.css')));
+    assert.deepEqual(writeStaged(root), ['app/globals.css', 'DESIGN.md']);
+    assert.equal(read(root, 'app/globals.css'), plan.files[0].after);
+    assert.throws(() => writeStaged(root), /already written/);
+    assert.deepEqual(planApply(root).files, []);
+  });
+
+  it('refuses to write over a file that changed after the diff', () => {
+    const { root } = project('shadcn-v4');
+    stagePlan(root, planApply(root));
+    writeFileSync(path.join(root, 'app', 'globals.css'), `${SHADCN_V4}\n.x { color: red; }\n`);
+    assert.throws(() => writeStaged(root), /Changed since the diff was shown: app\/globals\.css\. Run apply again/);
+    assert.ok(!existsSync(path.join(root, 'DESIGN.md')), 'nothing is written when one file changed');
+  });
+
+  it('keeps Windows line endings and the content of an existing DESIGN.md', () => {
+    const { root } = project('shadcn-v3', { extra: { 'src/index.css': SHADCN_V3.replace(/\n/g, '\r\n'), 'DESIGN.md': '# Our design notes\r\n\r\nWritten by the team.\r\n' } });
+    const plan = planApply(root);
+    const css = plan.files.find((f) => f.path === 'src/index.css').after;
+    assert.ok(!/[^\r]\n/.test(css), 'every line ends in CRLF');
+    const doc = plan.files.find((f) => f.path === 'DESIGN.md').after;
+    assert.ok(doc.startsWith('# Our design notes\r\n\r\nWritten by the team.\r\n\r\n<!-- vitrina:start'));
+    assert.deepEqual(plan.files.map((f) => f.path), ['src/index.css', 'tailwind.vitrina.mjs', 'DESIGN.md']);
+    assert.ok(plan.todo.some((t) => t.startsWith("Add the preset to tailwind.config.ts: import vitrina from './tailwind.vitrina.mjs'")));
+  });
+
+  it('writes JSON tokens, and leaves a tokens file it did not write alone', () => {
+    const { root } = project('none');
+    const plan = planApply(root);
+    assert.deepEqual(plan.files.map((f) => f.path), ['tokens.json', 'DESIGN.md']);
+    const theirs = project('none', { extra: { 'tokens.json': '{ "color": { "brand": "#000" } }\n' } }).root;
+    assert.throws(() => planApply(theirs), /tokens\.json exists and Vitrina did not write it: pass --out <file>/);
+    assert.deepEqual(planApply(theirs, { out: 'design/tokens.json' }).files.map((f) => f.path), ['design/tokens.json', 'DESIGN.md']);
+  });
+
+  it('applies only a final pick unless the run is named', () => {
+    const { root, runId } = project('none', { action: 'refine' });
+    assert.throws(() => planApply(root), /is to refine: run refine\. Pass --from 001-explore to apply it anyway\./);
+    assert.equal(planApply(root, { from: runId }).source.id, 'ledger');
+    assert.equal(planApply(root, { direction: 'harbor' }).source.id, 'harbor');
+  });
+
+  it('notes a direction the gate did not pass', () => {
+    const { root, runId } = project('none');
+    mkdirSync(path.join(root, '.vitrina', 'gate', runId), { recursive: true });
+    writeJson({ directions: [{ id: 'ledger', status: 'fail', blocks: 1, openWarnings: 0 }] }, root, '.vitrina', 'gate', runId, 'gate.json');
+    assert.deepEqual(planApply(root).notes, ["The gate's last report fails ledger (1 block, 0 open warn)."]);
+    writeJson({ directions: [{ id: 'ledger', status: 'pass', blocks: 0, openWarnings: 0 }] }, root, '.vitrina', 'gate', runId, 'gate.json');
+    assert.deepEqual(planApply(root).notes, []);
+  });
+});
+
+describe('command line', () => {
+  const run = (args, cwd) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+
+  it('prints the diff and stages, then writes with --write', () => {
+    const { root } = project('tailwind-v4', { extra: { 'src/Badge.tsx': 'export const B = () => <b className="bg-blue-500" />;\n' } });
+    let r = run([], root);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^Applying A · Ledger from 001-explore\.\nFormat: tailwind-v4, in src\/app\.css\.\nOnto the project's names: --color-accent → --color-primary\./);
+    assert.match(r.stdout, /\n {2}edit {3}src\/app\.css {2}\+\d+ -2\n {2}create DESIGN\.md {2}\+\d+ -0\n/);
+    assert.match(r.stdout, /\n--- a\/src\/app\.css\n\+\+\+ b\/src\/app\.css\n@@ /);
+    assert.match(r.stdout, /Hard-coded values that bypass the tokens: 1 in 1 file\.\n {2}src\/Badge\.tsx {2}1 \(palette 1\) lines 1/);
+    assert.match(r.stdout, /Show the diff to the user; once they confirm, run again with --write\.$/m);
+    assert.ok(!existsSync(path.join(root, 'DESIGN.md')));
+    r = run(['--write'], root);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), 'Wrote src/app.css, DESIGN.md.');
+    assert.match(read(root, 'src/app.css'), /--color-primary: #[0-9a-f]{6};/);
+    r = run([], root);
+    assert.match(r.stdout, /Nothing to change: the project already matches this direction\./);
+  });
+
+  it('takes a name map and prints JSON', () => {
+    const { root } = project('css');
+    writeJson({ '--color-bg': '--bg', '--color-surface': null }, root, 'map.json');
+    const r = run(['--map', 'map.json', '--json'], root);
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(out.mapping.slice(0, 2), [['--color-bg', '--bg'], ['--color-accent', '--color-primary']]);
+    assert.equal(out.target.format, 'css');
+    assert.ok(!out.files[0].diff.includes('--color-surface:'));
+    assert.equal(out.staged, '.vitrina/apply');
+  });
+
+  it('refuses bad options and an empty stage', () => {
+    const { root } = project('none');
+    let r = run(['--format', 'scss'], root);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--format is one of tailwind-v4, tailwind-v3, shadcn, css, json\nUsage/);
+    r = run(['--write'], root);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Nothing is staged: run apply without --write first and show the diff\./);
+    r = run(['--map', 'missing.json'], root);
+    assert.match(r.stderr, /missing\.json is not a JSON object/);
+  });
+});
