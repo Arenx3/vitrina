@@ -47,8 +47,12 @@ const runsDir = (root) => path.join(root, '.vitrina', 'runs');
 // Source and lineage
 // ---------------------------------------------------------------------------
 
-/** The direction to refine: the pick in choice.json of the latest run, or of --from, or --direction. */
-export function findSource(root, { from = null, direction = null } = {}) {
+/**
+ * The picked direction: the pick in choice.json of the latest run, or of --from, or --direction.
+ * `action` is what the caller does with it, refine or choose (apply); a pick made for the other one
+ * is refused unless the run or the direction is named.
+ */
+export function findSource(root, { from = null, direction = null, action = 'refine' } = {}) {
   const runId = from ?? latestRunId(root);
   if (!runId) throw new Error('No runs in .vitrina/runs yet: run explore first.');
   const runDir = path.join(runsDir(root), runId);
@@ -56,7 +60,8 @@ export function findSource(root, { from = null, direction = null } = {}) {
   if (!run) throw new Error(`No run.json in .vitrina/runs/${runId}.`);
   const choice = readJson(path.join(runDir, 'choice.json'));
   if (!direction && !choice) throw new Error(`Nobody has picked in ${runId} yet: wait for choice.json (runs.md), or pass --direction <id>.`);
-  if (!direction && !from && choice.action === 'choose') throw new Error(`The pick in ${runId} (${choice.letter} · ${choice.name}) is final: run apply. Pass --from ${runId} to refine it anyway.`);
+  if (!direction && !from && action === 'refine' && choice.action === 'choose') throw new Error(`The pick in ${runId} (${choice.letter} · ${choice.name}) is final: run apply. Pass --from ${runId} to refine it anyway.`);
+  if (!direction && !from && action === 'choose' && choice.action === 'refine') throw new Error(`The pick in ${runId} (${choice.letter} · ${choice.name}) is to refine: run refine. Pass --from ${runId} to apply it anyway.`);
   const id = direction ?? choice.direction;
   const entries = Array.isArray(run.directions) ? run.directions : [];
   const index = entries.findIndex((d) => d?.id === id);

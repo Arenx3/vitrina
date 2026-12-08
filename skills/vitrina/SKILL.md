@@ -68,6 +68,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 | [reference/states.md](reference/states.md) | interactive states and the loading, empty and error variants |
 | [reference/anti-slop.md](reference/anti-slop.md) | before building, to avoid the patterns, and at the gate, to check for them |
 | [reference/refine.md](reference/refine.md) | choosing the three variations of a refine round, reading its lineage |
+| [reference/apply.md](reference/apply.md) | writing the chosen direction into the project: formats, names, DESIGN.md |
 | [reference/gate.md](reference/gate.md) | running the quality gate, applying the screenshot rubric, deciding what to rebuild |
 
 ## explore
@@ -89,11 +90,10 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 
 ## apply
 
-1. Pick the output format from the brief: Tailwind v4 `@theme`, Tailwind v3 config, CSS variables, shadcn theme, or a `tokens.json` when the stack has no convention.
-2. Map the chosen tokens (named as in `reference/tokens.md`) onto the token names the project already uses; add new names only where none exist.
-3. Show the diff for every file and wait for confirmation.
-4. Write the tokens and a `DESIGN.md` at the project root: the system with its values, why it fits this product, and do/don't rules that keep later work consistent.
-5. List the components that still hard-code values and bypass the new tokens.
+1. **Stage.** Run `node scripts/apply.mjs`. It reads the final pick, detects the format (shadcn theme, Tailwind v4 `@theme`, Tailwind v3 preset, CSS variables, or `tokens.json`), writes each token onto the name the project already uses for it, adds the rest in a marked Vitrina block, and drafts `DESIGN.md`: the system with its values, why it fits this product, and do/don't rules. It stages everything in `.vitrina/apply/` and prints the diff. Follow `reference/apply.md` for the options and what each format writes.
+2. **Confirm.** Show the user every diff and the to-do list, and wait for confirmation.
+3. **Write.** Run `node scripts/apply.mjs --write`. It writes exactly the staged files and refuses if one changed since the diff.
+4. **Finish.** Do the to-do items (fonts, a preset line, a dark mode switch), each shown as a diff first. Then list the components the script reports as still hard-coding values, and offer to move them onto the tokens.
 
 ## Workspace
 
@@ -113,6 +113,9 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
         <screen>.html     one standalone preview per key screen
         <screen>.<state>.html   loading, empty and error variants
     002-refine/
+  apply/
+    plan.json             the files apply staged, with the hash of each target as diffed
+    files/                the staged copies; --write copies them into the project
   gate/
     001-explore/
       gate.json           the gate's findings per direction

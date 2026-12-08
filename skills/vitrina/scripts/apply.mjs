@@ -1,0 +1,976 @@
+#!/usr/bin/env node
+/**
+ * Writes the chosen direction into the project (reference/apply.md): its
+ * tokens in the format the stack uses, mapped onto the names the project
+ * already declares, and DESIGN.md with the system, why it fits and the rules
+ * that keep later work consistent.
+ *
+ * Nothing outside .vitrina/ is written until the diff has been shown. The
+ * first call stages every file in .vitrina/apply/ and prints the diff;
+ * --write then writes exactly what was staged, and refuses when a target
+ * changed since.
+ *
+ * Usage:
+ *   node scripts/apply.mjs [project-dir] [--from <run>] [--direction <id>]
+ *        [--format tailwind-v4|tailwind-v3|shadcn|css|json] [--out <file>] [--map <map.json>] [--json]
+ *   node scripts/apply.mjs [project-dir] --write
+ *
+ * Node 18+, no dependencies.
+ */
+
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+import { parseColor } from './contrast.mjs';
+import { scan, walk } from './discover.mjs';
+import { AXES } from './explore.mjs';
+import { findSource } from './refine.mjs';
+import { declarations } from './tokens-css.mjs';
+
+const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const toPosix = (p) => p.split(path.sep).join('/');
+
+export const FORMATS = ['tailwind-v4', 'tailwind-v3', 'shadcn', 'css', 'json'];
+const MARK = 'vitrina:start';
+const MARK_END = 'vitrina:end';
+
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function readText(file) {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+const sha = (text) => (text === null ? null : createHash('sha256').update(text).digest('hex'));
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ---------------------------------------------------------------------------
+// Pick and lineage
+// ---------------------------------------------------------------------------
+
+/** Every pick from the explore run to this one, oldest first: run, command, picked direction, action, notes. */
+export function history(root, runId) {
+  const rows = [];
+  const seen = new Set();
+  for (let id = runId; id && !seen.has(id); ) {
+    seen.add(id);
+    const dir = path.join(root, '.vitrina', 'runs', id);
+    const run = readJson(path.join(dir, 'run.json')) ?? {};
+    const choice = readJson(path.join(dir, 'choice.json'));
+    const entry = (run.directions ?? []).find((d) => d?.id === choice?.direction);
+    const tokens = choice ? readJson(path.join(dir, choice.direction, 'tokens.json')) : null;
+    rows.push({
+      run: id,
+      command: run.command ?? /^\d+-(\w+)/.exec(id)?.[1] ?? null,
+      direction: choice?.direction ?? null,
+      letter: choice?.letter ?? null,
+      name: tokens?.name ?? choice?.name ?? null,
+      action: choice?.action ?? null,
+      notes: String(choice?.notes ?? '').trim(),
+      adaptations: Array.isArray(entry?.adaptations) ? entry.adaptations : [],
+    });
+    id = run.parent ?? null;
+  }
+  return rows.reverse();
+}
+
+/** The recipe file's parts DESIGN.md quotes: who it is for, best fit, signature and build notes. */
+export function recipeNotes(id) {
+  const md = readText(path.join(SKILL, 'reference', 'directions', `${id}.md`));
+  if (!md) return null;
+  const section = (title) => new RegExp(`## ${title}\\n\\n([\\s\\S]*?)(?=\\n## |$)`).exec(md)?.[1].trim() ?? null;
+  return {
+    name: /^# (.+)$/m.exec(md)?.[1] ?? id,
+    intro: /^# .+\n\n([^\n|#-][^\n]*)/m.exec(md)?.[1].trim() ?? null,
+    fit: /- \*\*Best fit:\*\* ([^\n]+)/.exec(md)?.[1].trim() ?? null,
+    signature: section('Signature'),
+    notes: (section('Build notes') ?? '').split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
+    tokens: (() => {
+      try {
+        return JSON.parse(/```json\n([\s\S]*?)\n```/.exec(md)[1]);
+      } catch {
+        return null;
+      }
+    })(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Format and target
+// ---------------------------------------------------------------------------
+
+/** The format and file to write, from the scan of the project (or forced with --format and --out). */
+export function detectTarget(root, info, { format = null, out = null } = {}) {
+  const tw = info.stack.tailwind;
+  const major = tw?.major ?? null;
+  let f = format;
+  if (!f) {
+    if (info.stack.shadcn) f = 'shadcn';
+    else if (info.tokens.format === 'tailwind-v4-theme' || major === 4) f = 'tailwind-v4';
+    else if (info.tokens.format === 'tailwind-v3-config' || major === 3) f = 'tailwind-v3';
+    else if (info.tokens.format === 'tokens-json') f = 'json';
+    else if (info.tokens.format === 'css-variables' || info.stack.styling.some((s) => s !== 'css-modules')) f = 'css';
+    else f = 'json';
+  }
+  if (!FORMATS.includes(f)) throw new Error(`Unknown format "${f}": ${FORMATS.join(', ')}`);
+  const tailwindCss = info.stack.shadcn?.css ?? tw?.css ?? null;
+  let file = null;
+  if (out) {
+    const rel = path.relative(root, path.resolve(root, out));
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`--out must name a file inside the project: ${out}`);
+    file = rel;
+  }
+  if (!file) {
+    if (f === 'json') file = info.tokens.files.find((p) => p.endsWith('.json')) ?? 'tokens.json';
+    else if (f === 'css') file = info.tokens.files.find((p) => /\.css$/.test(p)) ?? tailwindCss ?? (existsSync(path.join(root, 'src')) ? 'src/styles/tokens.css' : 'styles/tokens.css');
+    else file = tailwindCss;
+  }
+  if (!file) throw new Error(`No CSS file imports Tailwind, so there is nowhere to write the ${f} tokens: pass --out <css file>, or --format css.`);
+  const v4 = f === 'tailwind-v4' || (f === 'shadcn' && (major === 4 || /@import\s+['"]tailwindcss['"]/.test(readText(path.join(root, file)) ?? '')));
+  return { format: f, file: toPosix(file), tailwind: f === 'json' || f === 'css' ? null : v4 ? 4 : 3, config: tw?.config ?? null };
+}
+
+// ---------------------------------------------------------------------------
+// CSS: where the project declares its tokens
+// ---------------------------------------------------------------------------
+
+const SCOPES = [
+  [/@theme\b[^{;]*\{/g, 'light'],
+  [/(^|[\s,}])(:root|html)\s*\{/g, 'light'],
+  [/(\.dark|\[data-theme=["']?dark["']?\]|:root\.dark|html\.dark|\[data-mode=["']?dark["']?\])\s*\{/g, 'dark'],
+  [/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{/g, 'dark'],
+];
+
+function matchBrace(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+/** Token blocks of a stylesheet, light (`@theme`, `:root`) or dark (dark selectors and media). */
+export function cssBlocks(css) {
+  const blocks = [];
+  for (const [regex, mode] of SCOPES) {
+    for (const m of css.matchAll(regex)) {
+      const open = m.index + m[0].length - 1;
+      blocks.push({ mode, open, close: matchBrace(css, open), selector: m[0].slice(0, -1).replace(/^[\s,}]+/, '').trim() });
+    }
+  }
+  const dark = blocks.filter((b) => b.mode === 'dark');
+  return blocks.filter((b) => !(b.mode === 'light' && dark.some((d) => b.open > d.open && b.close < d.close)));
+}
+
+/** Every custom property declared in a token block: name → [{ mode, value, start, end }]. */
+export function cssDeclarations(css) {
+  const found = new Map();
+  for (const block of cssBlocks(css)) {
+    const body = css.slice(block.open + 1, block.close);
+    for (const m of body.matchAll(/(^|[\s;{])(--[\w-]+)(\s*:\s*)([^;{}]*[^;{}\s])/g)) {
+      const start = block.open + 1 + m.index + m[1].length + m[2].length + m[3].length;
+      const list = found.get(m[2]) ?? [];
+      list.push({ mode: block.mode, value: m[4].trim(), start, end: start + m[4].length });
+      found.set(m[2], list);
+    }
+  }
+  return found;
+}
+
+function findRegion(text, { open, close }) {
+  const start = text.indexOf(open);
+  if (start === -1) return null;
+  const endMark = text.indexOf(close, start);
+  if (endMark === -1) return null;
+  const lineStart = text.lastIndexOf('\n', start) + 1;
+  let end = text.indexOf('\n', endMark + close.length);
+  end = end === -1 ? text.length : end + 1;
+  return { start: lineStart, end };
+}
+
+const CSS_MARKS = { open: `/* ${MARK}`, close: `/* ${MARK_END} */` };
+const MD_MARKS = { open: `<!-- ${MARK}`, close: `<!-- ${MARK_END} -->` };
+
+/** Puts a region into a file: replaces the previous one, or appends it after a blank line. */
+export function putRegion(text, region, marks) {
+  if (text === null) return region;
+  const at = findRegion(text, marks);
+  if (at) return text.slice(0, at.start) + region + text.slice(at.end);
+  return `${text.replace(/\s*$/, '')}\n\n${region}`;
+}
+
+// ---------------------------------------------------------------------------
+// Names and values
+// ---------------------------------------------------------------------------
+
+/** shadcn/ui variables each token fills when the project declares them. */
+export const SHADCN = {
+  '--color-bg': ['--background'],
+  '--color-text': ['--foreground', '--card-foreground', '--popover-foreground', '--secondary-foreground', '--accent-foreground', '--sidebar-foreground', '--sidebar-accent-foreground'],
+  '--color-surface': ['--card', '--sidebar'],
+  '--color-overlay': ['--popover'],
+  '--color-surface-2': ['--secondary', '--muted'],
+  '--color-text-muted': ['--muted-foreground'],
+  '--color-accent': ['--primary', '--sidebar-primary'],
+  '--color-on-accent': ['--primary-foreground', '--sidebar-primary-foreground'],
+  '--color-accent-soft': ['--accent', '--sidebar-accent'],
+  '--color-danger': ['--destructive'],
+  '--color-on-danger': ['--destructive-foreground'],
+  '--color-border': ['--border', '--sidebar-border'],
+  '--color-border-strong': ['--input'],
+  '--color-focus': ['--ring', '--sidebar-ring'],
+  '--radius-lg': ['--radius'],
+};
+
+/** Common names for the same roles outside shadcn, tried when the token's own name is not declared. */
+const ALIASES = {
+  '--color-bg': ['--color-background', '--background-color', '--bg'],
+  '--color-text': ['--color-foreground', '--text-color', '--fg'],
+  '--color-surface': ['--color-card', '--color-surface-1'],
+  '--color-accent': ['--color-primary', '--color-brand', '--primary-color', '--brand-color'],
+  '--color-on-accent': ['--color-primary-foreground', '--color-on-primary'],
+  '--color-danger': ['--color-destructive', '--color-error'],
+  '--color-focus': ['--color-ring'],
+};
+
+/** The project's names for one token: --map first, then shadcn names, aliases, its own name. */
+export function namesFor(name, declared, map = {}) {
+  if (Object.hasOwn(map, name)) return map[name] === null ? [] : [].concat(map[name]);
+  const shadcn = (SHADCN[name] ?? []).filter((n) => declared.has(n));
+  if (shadcn.length) return shadcn;
+  if (declared.has(name)) return [name];
+  const alias = (ALIASES[name] ?? []).find((n) => declared.has(n));
+  return [alias ?? name];
+}
+
+/** Follows `--a: var(--b)` to the variable that holds the value, when this file declares it. */
+function follow(name, declared, depth = 0) {
+  const list = declared.get(name);
+  const ref = list?.length && list.every((d) => /^var\(\s*(--[\w-]+)\s*\)$/.test(d.value)) ? /^var\(\s*(--[\w-]+)\s*\)$/.exec(list[0].value)[1] : null;
+  if (!ref || depth > 3) return { name, external: null };
+  if (!declared.has(ref)) return { name, external: ref };
+  return follow(ref, declared, depth + 1);
+}
+
+const round = (n, d = 1) => Number(n.toFixed(d));
+
+function toHsl({ r, g, b }) {
+  const [R, G, B] = [r, g, b].map((c) => Math.min(1, Math.max(0, c)));
+  const max = Math.max(R, G, B);
+  const min = Math.min(R, G, B);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    h = max === R ? (G - B) / d + (G < B ? 6 : 0) : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+    h *= 60;
+  }
+  return { h: round(h), s: round(s * 100), l: round(l * 100) };
+}
+
+const HSL_CHANNELS = /^-?[\d.]+(deg)?\s+[\d.]+%\s+[\d.]+%(\s*\/\s*[\d.]+%?)?$/;
+const RGB_CHANNELS = /^\d{1,3}\s+\d{1,3}\s+\d{1,3}(\s*\/\s*[\d.]+%?)?$/;
+
+/** A color written the way the project writes the value it replaces: HSL or RGB channels, hsl(), hex, else as is. */
+export function formatLike(existing, value) {
+  const c = parseColor(value);
+  if (!c || !existing) return value;
+  const alpha = c.alpha < 1 ? ` / ${round(c.alpha, 3)}` : '';
+  const ch = (x) => Math.round(Math.min(1, Math.max(0, x)) * 255);
+  if (HSL_CHANNELS.test(existing)) {
+    const { h, s, l } = toHsl(c);
+    return `${h} ${s}% ${l}%${alpha}`;
+  }
+  if (RGB_CHANNELS.test(existing)) return `${ch(c.r)} ${ch(c.g)} ${ch(c.b)}${alpha}`;
+  if (/^hsla?\(/i.test(existing)) {
+    const { h, s, l } = toHsl(c);
+    return `hsl(${h} ${s}% ${l}%${alpha})`;
+  }
+  if (/^#[0-9a-f]{3,8}$/i.test(existing)) {
+    const hex = [c.r, c.g, c.b].map((x) => ch(x).toString(16).padStart(2, '0')).join('');
+    return `#${hex}${c.alpha < 1 ? ch(c.alpha).toString(16).padStart(2, '0') : ''}`;
+  }
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// Tokens into a stylesheet
+// ---------------------------------------------------------------------------
+
+/** Variables Tailwind v4 reads from @theme to make utilities. */
+const THEME_NAMESPACE = /^--(color|font|text|leading|tracking|radius|shadow|ease)-/;
+
+function darkSelectorOf(css, info, brief) {
+  for (const b of cssBlocks(css ?? '')) if (b.mode === 'dark' && !b.selector.startsWith('@media')) return { selector: b.selector };
+  if (/@media\s*\(\s*prefers-color-scheme\s*:\s*dark/.test(css ?? '') || info.stack.darkMode === 'media') return { media: true };
+  if (info.stack.darkMode === 'class') return { selector: '.dark' };
+  if ((brief?.constraints?.modes ?? []).includes('dark')) return { selector: '.dark', missing: true };
+  return null;
+}
+
+/**
+ * Maps the direction's tokens onto one stylesheet. Declared names get their value in place;
+ * the rest go into the Vitrina block. Returns { text, mapping, todo }.
+ */
+export function stylesheetFor(css, tokens, target, { info, brief = null, map = {}, label }) {
+  const before = css ?? '';
+  // The previous Vitrina block is set aside behind a placeholder, so its names do not count as the project's.
+  const old = findRegion(before, CSS_MARKS);
+  const HOLE = '\u0000vitrina\u0000';
+  const base = old ? before.slice(0, old.start) + HOLE + before.slice(old.end) : before;
+  const declared = cssDeclarations(base);
+  const names = new Set(declared.keys());
+  const { light, dark } = declarations(tokens);
+  const tailwind = target.tailwind;
+  const skip = (name) => tailwind && /^--space-/.test(name);
+  const edits = [];
+  const add = { light: [], dark: [] };
+  const mapping = [];
+  const todo = [];
+  const darkAt = darkSelectorOf(base, info, brief);
+  const fonts = new Set((info.fonts ?? []).map((f) => f.family.toLowerCase()));
+
+  for (const [mode, list] of [['light', light], ['dark', dark]]) {
+    if (mode === 'dark' && !darkAt) continue;
+    for (const [name, value] of list) {
+      if (skip(name)) continue;
+      for (const project of namesFor(name, names, map)) {
+        const { name: holder, external } = follow(project, declared);
+        if (external) {
+          const loadedFont = /^--font-/.test(name) && fonts.has(first(value).toLowerCase());
+          if (mode === 'light' && !loadedFont) todo.push(`\`${holder}\` takes its value from \`${external}\`, which is set outside ${target.file}: make it ${value}.`);
+          continue;
+        }
+        const own = (declared.get(holder) ?? []).filter((d) => d.mode === mode);
+        if (own.length) for (const d of own) edits.push({ start: d.start, end: d.end, value: formatLike(d.value, value) });
+        else add[mode].push([holder, formatLike((declared.get(holder) ?? [])[0]?.value, value)]);
+        if (holder !== name && mode === 'light') mapping.push([name, holder]);
+      }
+    }
+  }
+
+  let text = base;
+  for (const e of edits.sort((a, b) => b.start - a.start)) text = text.slice(0, e.start) + e.value + text.slice(e.end);
+
+  const lines = (list, indent) => list.map(([n, v]) => `${indent}${n}: ${v};`).join('\n');
+  const parts = [];
+  // In Tailwind v4, text-<step> also sets line height, tracking and weight when @theme gives them.
+  const themed = tailwind === 4 ? add.light.filter(([n]) => THEME_NAMESPACE.test(n)) : [];
+  const lightTheme = themed.flatMap((d) => {
+    const step = /^--text-([\w-]+)$/.exec(d[0])?.[1];
+    const t = step && tokens.text?.[step];
+    return t ? [d, [`--text-${step}--line-height`, `${t.line}px`], [`--text-${step}--letter-spacing`, `${t.tracking}em`], [`--text-${step}--font-weight`, String(t.weight)]] : [d];
+  });
+  const lightRoot = add.light.filter((d) => !themed.includes(d));
+  const layered = tailwind !== null;
+  const ind = layered ? '    ' : '  ';
+  if (lightTheme.length) parts.push(`@theme {\n${lines(lightTheme, '  ')}\n}`);
+  const baseBlocks = [];
+  if (lightRoot.length && tailwind !== 4) baseBlocks.push(`:root {\n${lines(lightRoot, ind)}\n${ind.slice(2)}}`);
+  if (lightRoot.length && tailwind === 4) parts.push(`:root {\n${lines(lightRoot, '  ')}\n}`);
+  if (add.dark.length) {
+    if (darkAt.media) baseBlocks.push(`@media (prefers-color-scheme: dark) {\n${ind}:root {\n${lines(add.dark, `${ind}  `)}\n${ind}}\n${ind.slice(2)}}`);
+    else baseBlocks.push(`${darkAt.selector} {\n${lines(add.dark, ind)}\n${ind.slice(2)}}`);
+  }
+  if (baseBlocks.length) {
+    if (layered) parts.push(`@layer base {\n${baseBlocks.map((b) => `  ${b}`).join('\n\n')}\n}`);
+    else parts.push(...baseBlocks);
+  }
+  const region = parts.length ? `${CSS_MARKS.open}: ${label}. Written by Vitrina's apply, which replaces this block when it runs again. */\n${parts.join('\n\n')}\n${CSS_MARKS.close}\n` : '';
+  if (old) text = text.replace(HOLE, region);
+  else if (region) text = putRegion(css === null ? null : text, region, CSS_MARKS);
+  if (darkAt?.missing) todo.push(`The brief lists dark mode but the project has no switch for it: toggle the class "dark" on <html> to show the dark values.`);
+  return { text, mapping, todo, added: add.light.length + add.dark.length, replaced: edits.length };
+}
+
+// ---------------------------------------------------------------------------
+// Tailwind v3 preset and JSON tokens
+// ---------------------------------------------------------------------------
+
+const objectLiteral = (value, indent = '') => {
+  if (Array.isArray(value)) return `[${value.map((v) => objectLiteral(v, indent)).join(', ')}]`;
+  if (value && typeof value === 'object') {
+    const inner = `${indent}  `;
+    const keys = Object.entries(value).map(([k, v]) => `${inner}${/^[a-z_$][\w$]*$/i.test(k) ? k : `'${k}'`}: ${objectLiteral(v, inner)},`);
+    return `{\n${keys.join('\n')}\n${indent}}`;
+  }
+  return `'${String(value).replace(/'/g, "\\'")}'`;
+};
+
+/** A Tailwind v3 preset whose theme reads the Vitrina variables the project did not already have. */
+export function tailwindPreset(tokens, mapping, { esm, label }) {
+  const mapped = new Set(mapping.map(([name]) => name));
+  const v = (name) => `var(${name})`;
+  const own = (name) => !mapped.has(name);
+  const extend = {
+    colors: Object.fromEntries(Object.keys(tokens.modes.light.color).filter((r) => own(`--color-${r}`)).map((r) => [r, v(`--color-${r}`)])),
+    fontFamily: Object.fromEntries(['sans', 'display', 'mono'].filter((f) => own(`--font-${f}`)).map((f) => [f, [v(`--font-${f}`)]])),
+    fontSize: Object.fromEntries(Object.keys(tokens.text ?? {}).map((s) => [s, [v(`--text-${s}`), { lineHeight: v(`--leading-${s}`), letterSpacing: v(`--tracking-${s}`), fontWeight: v(`--weight-${s}`) }]])),
+    borderRadius: Object.fromEntries(Object.keys(tokens.radius ?? {}).filter((k) => own(`--radius-${k}`)).map((k) => [k, v(`--radius-${k}`)])),
+    boxShadow: Object.fromEntries(Object.keys(tokens.modes.light.shadow ?? {}).map((k) => [k, v(`--shadow-${k}`)])),
+    spacing: Object.fromEntries(Object.keys(tokens.density ?? {}).map((k) => [k, v(`--${k}`)])),
+    transitionDuration: Object.fromEntries(Object.entries(tokens.motion ?? {}).filter(([, x]) => typeof x === 'number').map(([k]) => [k, v(`--duration-${k}`)])),
+    transitionTimingFunction: Object.fromEntries(Object.entries(tokens.motion ?? {}).filter(([, x]) => typeof x === 'string').map(([k]) => [k.replace(/^ease-/, ''), v(`--${k}`)])),
+  };
+  const body = objectLiteral({ theme: { extend } });
+  return `// ${MARK}: ${label}. Written by Vitrina's apply, which replaces this file when it runs again.\n${esm ? 'export default' : 'module.exports ='} ${body};\n`;
+}
+
+const cubic = (value) => {
+  const m = /^cubic-bezier\(([^)]+)\)$/.exec(String(value));
+  return m ? m[1].split(',').map((x) => Number(x.trim())) : null;
+};
+
+/** The tokens in the Design Tokens Community Group format, both modes. */
+export function tokensJson(tokens, { label }) {
+  const dim = (n) => ({ $type: 'dimension', $value: `${n}px` });
+  const colors = (mode) => Object.fromEntries(Object.entries(tokens.modes[mode].color).map(([r, value]) => [r, { $type: 'color', $value: value }]));
+  const shadows = (mode) => Object.fromEntries(Object.entries(tokens.modes[mode].shadow ?? {}).map(([k, value]) => [k, { $type: 'shadow', $value: value }]));
+  const out = {
+    $description: `${MARK}: ${label}. Written by Vitrina's apply, which replaces this file when it runs again.`,
+    font: Object.fromEntries(['sans', 'display', 'mono'].filter((f) => tokens.font?.[f]).map((f) => [f, { $type: 'fontFamily', $value: tokens.font[f].split(',').map((s) => s.trim().replace(/^"|"$/g, '')) }])),
+    text: Object.fromEntries(Object.entries(tokens.text ?? {}).map(([s, t]) => [s, { $type: 'typography', $value: { fontFamily: `{font.${t.family ?? 'sans'}}`, fontSize: `${t.size}px`, lineHeight: `${t.line}px`, letterSpacing: `${t.tracking}em`, fontWeight: t.weight } }])),
+    space: Object.fromEntries((tokens.space ?? []).map((n) => [String(n), dim(n)])),
+    density: Object.fromEntries(Object.entries(tokens.density ?? {}).map(([k, n]) => [k, dim(n)])),
+    radius: Object.fromEntries(Object.entries(tokens.radius ?? {}).map(([k, n]) => [k, dim(n)])),
+    'border-width': dim(tokens['border-width'] ?? 1),
+    motion: Object.fromEntries(Object.entries(tokens.motion ?? {}).map(([k, x]) => [k, typeof x === 'number' ? { $type: 'duration', $value: `${x}ms` } : cubic(x) ? { $type: 'cubicBezier', $value: cubic(x) } : { $value: x }])),
+    color: { light: colors('light'), dark: colors('dark') },
+    shadow: { light: shadows('light'), dark: shadows('dark') },
+  };
+  return `${JSON.stringify(out, null, 2)}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// DESIGN.md
+// ---------------------------------------------------------------------------
+
+const ROLE_USE = {
+  bg: 'page background',
+  surface: 'cards, panels, table body',
+  'surface-2': 'nested areas, table header, hover fill on neutral controls',
+  overlay: 'menus, popovers, dialogs',
+  text: 'primary text and icons',
+  'text-muted': 'secondary text: descriptions, metadata, column headers',
+  'text-subtle': 'disabled text, decorative icons',
+  border: 'dividers and surface edges',
+  'border-strong': 'form control boundaries',
+  accent: 'primary buttons, selected controls, progress',
+  'accent-hover': 'hover fill of accent',
+  'accent-soft': 'selected rows, active nav items, soft badges',
+  'accent-text': 'links and accent text on bg and surface',
+  'on-accent': 'text and icons on accent',
+  focus: 'focus ring',
+  success: 'status text and icons',
+  warning: 'status text and icons',
+  danger: 'status text and icons, destructive actions',
+  info: 'status text and icons',
+  'success-soft': 'status backgrounds',
+  'warning-soft': 'status backgrounds',
+  'danger-soft': 'status backgrounds',
+  'info-soft': 'status backgrounds',
+  'on-danger': 'text on a solid danger button',
+};
+
+const DENSITY_USE = {
+  'control-h': 'buttons, inputs, selects',
+  'control-px': 'side padding of controls',
+  'row-h': 'table and list rows',
+  'gap-item': 'between items of a group',
+  'gap-group': 'between groups',
+  'gap-section': 'between page sections',
+  'pad-card': 'inside cards and panels',
+  'pad-page': 'page edges',
+  icon: 'icon size next to text',
+  sidebar: 'sidebar width',
+  topbar: 'top bar height',
+};
+
+const first = (stack) => String(stack ?? '').split(',')[0].trim().replace(/^["']|["']$/g, '');
+const importedFamilies = (tokens) => (String(tokens.font?.import ?? '').split('?')[1] ?? '').split('&').filter((p) => p.startsWith('family=')).map((p) => decodeURIComponent(p.slice(7).split(':')[0].replace(/\+/g, ' ')));
+const loadedMono = (tokens) => importedFamilies(tokens).includes(first(tokens.font?.mono)) || Object.values(tokens.text ?? {}).some((s) => s.family === 'mono');
+
+/** Rules that follow from the direction's values, measurable so later work can be checked against them. */
+export function rulesFor(tokens, nameOf) {
+  const d = tokens.density ?? {};
+  const a = tokens.axes ?? {};
+  const t = tokens.text ?? {};
+  const m = tokens.motion ?? {};
+  const n = (role) => `\`${nameOf(`--color-${role}`)}\``;
+  const smallest = Math.min(...Object.values(t).map((s) => s.size));
+  const headings = Object.entries(t).filter(([s]) => !['xs', 'sm', 'base'].includes(s)).map(([s, v]) => `${s} ${v.size}`).join(', ');
+  const doRules = [
+    `Take every color from a role (${n('bg')}, ${n('surface')}, ${n('text')}, ${n('accent')} and the rest of the table); status colors only for status.`,
+    `Controls ${d['control-h']} px high with ${d['control-px']} px side padding; table rows ${d['row-h']} px.`,
+    `Space inside a group ${d['gap-item']} px, between groups ${d['gap-group']} px, between sections ${d['gap-section']} px; cards pad ${d['pad-card']} px, pages ${d['pad-page']} px.`,
+    `Body text ${t.base?.size}/${t.base?.line} px; headings use the steps (${headings} px), never sizes in between.`,
+  ];
+  const dont = [
+    'No raw hex, rgb() or palette classes (`bg-blue-500`) in components; add a role if one is missing.',
+    `No text below ${smallest} px.`,
+    `No opacity tricks for selection or hover: use ${n('accent-soft')} and ${n('accent-hover')}.`,
+  ];
+  if (a.typography === 'single-sans') doRules.push(`One family, ${first(tokens.font?.sans)}: hierarchy from size, weight and color only.`);
+  else if (a.typography === 'sans-accent') {
+    if (tokens.font?.display) doRules.push(`${first(tokens.font.display)} only for page titles and the largest figure; everything else in ${first(tokens.font?.sans)}.`);
+    else doRules.push(`${first(tokens.font?.mono)} with tabular-nums for figures (amounts, dates, IDs) and at most one more role; everything else in ${first(tokens.font?.sans)}.`);
+  } else if (a.typography === 'serif-display') {
+    doRules.push(`${first(tokens.font?.display)} for headings from xl up; ${first(tokens.font?.sans)} for everything below.`);
+    dont.push(`No ${first(tokens.font?.display)} below the xl step.`);
+  }
+  if (a.depth === 'borders') {
+    doRules.push(`Separate in-page surfaces with ${tokens['border-width'] ?? 1} px ${n('border')}; shadows only on overlays (shadow-2, shadow-3).`);
+    dont.push('No shadow on cards or panels.');
+  } else if (a.depth === 'one-shadow') doRules.push('Cards and panels take shadow-1, overlays shadow-2 or shadow-3; nothing else casts a shadow.');
+  else doRules.push('Raise surfaces by level: cards shadow-1, popovers shadow-2, dialogs shadow-3.');
+  if (a.expressiveness === 'restrained') {
+    doRules.push(`Accent only on the primary action, links, focus and selection; at most one ${n('accent')}-filled button per view.`);
+    dont.push('No accent on headings, icons or borders for decoration.');
+  } else if (a.expressiveness === 'signature') doRules.push(`Accent on primary actions, selection and the signature element; at most one ${n('accent')}-filled button per view.`);
+  else doRules.push(`The accent may fill large areas where the signature calls for it; text on it is always ${n('on-accent')}.`);
+  if (a.theme === 'dark') doRules.push('Dark is the default mode; check every screen in dark first.');
+  doRules.push(`Every interactive element has hover, active, focus-visible (2 px ${n('focus')} ring) and disabled states; every data screen has loading, empty and error states.`);
+  doRules.push(`Transitions ${m.fast}–${m.slow} ms with ease-out; under prefers-reduced-motion only opacity and color change, in ${m.fast} ms.`);
+  if (m['ease-spring']) doRules.push('The spring easing only on elements the user moves or opens; never on page loads.');
+  dont.push('No gradients, glows or glass panels unless the signature calls for them.');
+  return { do: doRules, dont };
+}
+
+const AXIS_MEASURE = {
+  theme: (t) => `light background ${t.modes.light.color.bg}; dark background ${t.modes.dark.color.bg}; designed in ${t.axes.theme === 'dark' ? 'dark' : 'light'} first`,
+  density: (t) => `controls ${t.density['control-h']} px, rows ${t.density['row-h']} px, card padding ${t.density['pad-card']} px`,
+  typography: (t) => [first(t.font.sans), t.font.display && first(t.font.display), loadedMono(t) ? `${first(t.font.mono)} (mono)` : null].filter(Boolean).join(' + '),
+  depth: (t) => `shadow-1 ${String(t.modes.light.shadow?.['1'] ?? 'none')}`,
+  expressiveness: (t) => `accent ${t.modes.light.color.accent}`,
+};
+
+/** DESIGN.md's Vitrina block: the system with its values, why it fits, the rules, where the tokens live. */
+export function designDoc({ tokens, source, steps, brief, recipe, target, mapping, nameOf }) {
+  const t = tokens;
+  const out = [];
+  const push = (...lines) => out.push(...lines);
+  const project = brief?.project?.name ?? 'this project';
+  push(`# Design system: ${t.name}`, '');
+  if (recipe?.intro) push(recipe.intro, '');
+  push(`Chosen with Vitrina: ${source.letter} · ${t.name} in run ${source.runId}. Change it by editing the tokens in \`${target.file}\` and this file together, or by running Vitrina again.`, '');
+
+  push('## Character', '', '| Axis | Position | Measured by |', '| --- | --- | --- |');
+  for (const axis of AXES) push(`| ${axis} | ${t.axes[axis]} | ${AXIS_MEASURE[axis](t)} |`);
+  push('', `**Signature.** ${t.signature}`);
+  if (recipe?.signature && recipe.tokens?.signature === t.signature) push('', recipe.signature);
+  push('');
+
+  push(`## Why it fits ${project}`, '');
+  if (brief?.project?.description) push(`- ${project}: ${brief.project.description}`);
+  if (brief?.product?.length) push(`- Product: ${brief.product.map((p) => `\`${p}\``).join(', ')}.${recipe?.fit ? ` The ${recipe.name} recipe is made for ${recipe.fit.replace(/\.$/, '')}.` : ''}`);
+  const notes = steps.filter((s) => s.notes);
+  for (const s of notes) push(`- Notes when picking ${s.letter} · ${s.name} in ${s.run}: "${s.notes}"`);
+  const adaptations = steps.flatMap((s) => s.adaptations);
+  if (adaptations.length) push('- Adapted to the project:', ...adaptations.map((x) => `  - ${x}`));
+  push('');
+  if (steps.length) {
+    push('Rounds:', '', '| Run | Picked | Action | Notes |', '| --- | --- | --- | --- |');
+    for (const s of steps) push(`| ${s.run} | ${s.letter ?? '?'} · ${s.name ?? s.direction ?? '?'} | ${s.action ?? ''} | ${s.notes ? s.notes.replace(/\|/g, '\\|') : ''} |`);
+    push('');
+  }
+
+  push('## Color', '', `Both modes define every role. In code, use the name in the third column.`, '', '| Role | Light | Dark | In code | Use |', '| --- | --- | --- | --- | --- |');
+  for (const role of Object.keys(t.modes.light.color)) push(`| ${role} | \`${t.modes.light.color[role]}\` | \`${t.modes.dark.color[role]}\` | \`${nameOf(`--color-${role}`)}\` | ${ROLE_USE[role] ?? ''} |`);
+  push('');
+
+  push('## Type', '');
+  push(`- Interface: ${t.font.sans}`);
+  if (t.font.display) push(`- Display: ${t.font.display}`);
+  push(`- Mono: ${t.font.mono}`);
+  if (t.font.import) push(`- Loaded from: ${t.font.import}`);
+  push('', '| Step | Size | Line | Tracking | Weight | Family |', '| --- | --- | --- | --- | --- | --- |');
+  for (const [step, s] of Object.entries(t.text)) push(`| ${step} | ${s.size} px | ${s.line} px | ${s.tracking} em | ${s.weight} | ${s.family ?? 'sans'} |`);
+  push('');
+
+  push('## Space and density', '', `Spacing scale (px): ${(t.space ?? []).join(', ')}.`, '', '| Token | px | Use |', '| --- | --- | --- |');
+  for (const [k, v] of Object.entries(t.density ?? {})) push(`| ${k} | ${v} | ${DENSITY_USE[k] ?? ''} |`);
+  push('');
+
+  push('## Shape and depth', '', `Radius: ${Object.entries(t.radius ?? {}).map(([k, v]) => `${k} ${v} px`).join(', ')}. Border width ${t['border-width'] ?? 1} px.`, '', '| Shadow | Light | Dark |', '| --- | --- | --- |');
+  for (const level of Object.keys(t.modes.light.shadow ?? {})) push(`| ${level} | \`${t.modes.light.shadow[level]}\` | \`${t.modes.dark.shadow?.[level] ?? ''}\` |`);
+  push('');
+
+  push('## Motion', '', `Durations: ${Object.entries(t.motion ?? {}).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${k} ${v} ms`).join(', ')}.`, '');
+  for (const [k, v] of Object.entries(t.motion ?? {})) if (typeof v === 'string') push(`- ${k}: \`${v}\``);
+  push('');
+
+  const rules = rulesFor(t, nameOf);
+  push('## Rules', '', '### Do', '', ...rules.do.map((r) => `- ${r}`), '', "### Don't", '', ...rules.dont.map((r) => `- ${r}`), '');
+  if (recipe?.notes.length) {
+    const moved = recipe.tokens ? AXES.filter((a) => recipe.tokens.axes?.[a] !== t.axes[a]) : [];
+    push(`### From the ${recipe.name} recipe`, '');
+    if (moved.length) push(`This direction moved ${moved.join(' and ')} away from the recipe: where a number below disagrees with the tables above, the tables win.`, '');
+    push(...recipe.notes.map((n) => `- ${n}`), '');
+  }
+
+  push('## Tokens in code', '', `- Format: ${target.format}, in \`${target.file}\`${target.format === 'json' ? '' : `; the values Vitrina added sit between the \`${MARK}\` and \`${MARK_END}\` comments`}.`);
+  if (mapping.length) {
+    push('- Written onto the names the project already had:', '', '| Token | Project name |', '| --- | --- |');
+    for (const [token, project] of mapping) push(`| \`${token}\` | \`${project}\` |`);
+  }
+  push('');
+  return `${MD_MARKS.open}: written by Vitrina's apply, which replaces this block when it runs again -->\n${out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n${MD_MARKS.close}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// Hard-coded values left in the project
+// ---------------------------------------------------------------------------
+
+const SOURCE_FILE = /\.(css|scss|sass|less|tsx|jsx|ts|js|mjs|vue|svelte|astro|html)$/;
+const TEST_FILE = /(^|\/)(tests?|__tests__|e2e|cypress|playwright|stories)\/|\.(test|spec|stories|d)\.[cm]?[jt]sx?$/;
+const HEX = /(^|[\s'"`:(,[=])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])/g;
+const COLOR_FN = /\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*(?!var\()[\d.]/g;
+const PALETTE = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|placeholder|accent|caret|decoration|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)\b/g;
+const ARBITRARY = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|p[xytrbl]?|m[xytrbl]?|gap|rounded|h|w|leading|tracking|size|min-h|min-w|max-h|max-w)-\[(?:#|rgba?\(|hsla?\(|oklch\(|\d+(?:\.\d+)?px)/g;
+
+/** Files whose components still hard-code colors or sizes instead of the tokens, most first. */
+export function findHardcoded(root, { exclude = [] } = {}) {
+  const skip = new Set(exclude.map(toPosix));
+  const results = [];
+  for (const f of walk(root).files) {
+    if (!SOURCE_FILE.test(f.rel) || TEST_FILE.test(f.rel) || skip.has(f.rel) || f.size > 1_000_000 || /(^|\/)tailwind\.config\./.test(f.rel)) continue;
+    const text = readText(path.join(root, f.rel));
+    if (!text) continue;
+    const region = findRegion(text, CSS_MARKS);
+    const body = region ? text.slice(0, region.start) + '\n'.repeat(text.slice(region.start, region.end).split('\n').length - 1) + text.slice(region.end) : text;
+    const style = /\.(css|scss|sass|less)$/.test(f.rel);
+    const kinds = { color: 0, palette: 0, arbitrary: 0 };
+    const lines = [];
+    body.split('\n').forEach((line, i) => {
+      if (style && /^\s*--[\w-]+\s*:/.test(line)) return;
+      const color = (line.match(HEX)?.length ?? 0) + (line.match(COLOR_FN)?.length ?? 0);
+      const palette = style ? 0 : line.match(PALETTE)?.length ?? 0;
+      const arbitrary = style ? 0 : line.match(ARBITRARY)?.length ?? 0;
+      if (color + palette + arbitrary === 0) return;
+      kinds.color += color;
+      kinds.palette += palette;
+      kinds.arbitrary += arbitrary;
+      lines.push(i + 1);
+    });
+    const count = kinds.color + kinds.palette + kinds.arbitrary;
+    if (count) results.push({ file: f.rel, count, kinds, lines: lines.slice(0, 5) });
+  }
+  results.sort((a, b) => b.count - a.count || (a.file < b.file ? -1 : 1));
+  return { total: results.reduce((s, r) => s + r.count, 0), files: results };
+}
+
+// ---------------------------------------------------------------------------
+// Diff
+// ---------------------------------------------------------------------------
+
+/** A unified diff of two texts (null = no file), with 3 lines of context. Returns { text, added, removed }. */
+export function unifiedDiff(before, after, file, context = 3) {
+  const split = (s) => (s === null || s === '' ? [] : s.replace(/\n$/, '').split('\n'));
+  const a = split(before);
+  const b = split(after);
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  const am = a.slice(pre, a.length - suf);
+  const bm = b.slice(pre, b.length - suf);
+  const ops = a.slice(0, pre).map((l) => [' ', l]);
+  if (am.length * bm.length <= 4_000_000) {
+    const w = bm.length + 1;
+    const lcs = new Uint32Array((am.length + 1) * w);
+    for (let i = am.length - 1; i >= 0; i--) for (let j = bm.length - 1; j >= 0; j--) lcs[i * w + j] = am[i] === bm[j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
+    let i = 0;
+    let j = 0;
+    while (i < am.length || j < bm.length) {
+      if (i < am.length && j < bm.length && am[i] === bm[j]) { ops.push([' ', am[i]]); i++; j++; }
+      else if (i < am.length && (j === bm.length || lcs[(i + 1) * w + j] >= lcs[i * w + j + 1])) ops.push(['-', am[i++]]);
+      else ops.push(['+', bm[j++]]);
+    }
+  } else {
+    ops.push(...am.map((l) => ['-', l]), ...bm.map((l) => ['+', l]));
+  }
+  ops.push(...a.slice(a.length - suf).map((l) => [' ', l]));
+  const added = ops.filter((o) => o[0] === '+').length;
+  const removed = ops.filter((o) => o[0] === '-').length;
+  if (!added && !removed) return { text: '', added, removed };
+
+  const hunks = [];
+  let ai = 0;
+  let bi = 0;
+  let current = null;
+  let lastChange = -Infinity;
+  ops.forEach(([kind, line], k) => {
+    const change = kind !== ' ';
+    const nextChange = ops.findIndex((o, x) => x >= k && o[0] !== ' ');
+    const near = change || k - lastChange <= context || (nextChange !== -1 && nextChange - k <= context);
+    if (near) {
+      if (!current) current = { aStart: ai, bStart: bi, aLen: 0, bLen: 0, lines: [] };
+      current.lines.push(`${kind}${line}`);
+      if (kind !== '+') current.aLen++;
+      if (kind !== '-') current.bLen++;
+    } else if (current) {
+      hunks.push(current);
+      current = null;
+    }
+    if (change) lastChange = k;
+    if (kind !== '+') ai++;
+    if (kind !== '-') bi++;
+  });
+  if (current) hunks.push(current);
+  const range = (start, len) => `${len === 0 ? start : start + 1}${len === 1 ? '' : `,${len}`}`;
+  const text = [
+    `--- ${before === null ? '/dev/null' : `a/${file}`}`,
+    `+++ b/${file}`,
+    ...hunks.flatMap((h) => [`@@ -${range(h.aStart, h.aLen)} +${range(h.bStart, h.bLen)} @@`, ...h.lines]),
+  ].join('\n');
+  return { text, added, removed };
+}
+
+// ---------------------------------------------------------------------------
+// Plan, stage, write
+// ---------------------------------------------------------------------------
+
+const eolOf = (text) => (text && /\r\n/.test(text) ? '\r\n' : '\n');
+const withEol = (text, eol) => (eol === '\n' ? text : text.replace(/\r?\n/g, eol));
+const normalize = (text) => (text === null ? null : text.replace(/\r\n/g, '\n'));
+
+function fontTodo(tokens, info) {
+  const loaded = new Set((info.fonts ?? []).map((f) => f.family.toLowerCase()));
+  const imported = importedFamilies(tokens);
+  const missing = ['sans', 'display', 'mono'].map((k) => [k, first(tokens.font?.[k])]).filter(([, f]) => f && imported.includes(f) && !loaded.has(f.toLowerCase()));
+  if (!missing.length) return [];
+  const families = [...new Set(missing.map(([, f]) => f))];
+  const how = info.stack.framework === 'next' ? 'with next/font/google in the root layout' : `with <link rel="stylesheet" href="${tokens.font.import}"> in the document head, or the project's font loader`;
+  return [`Load ${families.join(', ')} ${how}, and point ${missing.map(([k]) => `--font-${k}`).join(', ')} at ${families.length === 1 ? 'it' : 'them'}.`];
+}
+
+/** Everything apply would write, computed without touching the project. */
+export function planApply(root, { from = null, direction = null, format = null, out = null, map = {} } = {}) {
+  const source = findSource(root, { from, direction, action: 'choose' });
+  const brief = readJson(path.join(root, '.vitrina', 'brief.json'));
+  const info = scan(root);
+  const target = detectTarget(root, info, { format, out });
+  const steps = history(root, source.runId);
+  const last = steps.at(-1);
+  if (last && last.direction !== source.id) {
+    const entry = (source.run.directions ?? []).find((d) => d?.id === source.id);
+    steps[steps.length - 1] = { ...last, direction: source.id, letter: source.letter, name: source.tokens.name, action: 'choose', notes: source.notes, adaptations: Array.isArray(entry?.adaptations) ? entry.adaptations : [] };
+  }
+  const recipe = recipeNotes(source.recipe);
+  const label = `${source.tokens.name} (${source.runId}/${source.id})`;
+  const files = [];
+  const todo = [];
+  let mapping = [];
+
+  const current = (rel) => readText(path.join(root, rel));
+  const stage = (rel, after, kind = null) => {
+    const raw = current(rel);
+    const text = withEol(after, eolOf(raw));
+    if (raw === text) return;
+    files.push({ path: rel, kind: kind ?? (raw === null ? 'create' : 'edit'), before: raw, after: text });
+  };
+  const ownedBy = (text) => text === null || text.includes(MARK);
+
+  if (target.format === 'json') {
+    const existing = current(target.file);
+    if (!ownedBy(existing) && !out) throw new Error(`${target.file} exists and Vitrina did not write it: pass --out <file> to write the tokens elsewhere, or --out ${target.file} to replace it (the diff shows every change).`);
+    stage(target.file, tokensJson(source.tokens, { label }));
+    todo.push(`${target.file} follows the Design Tokens Community Group format: build platform files from it with the project's token tool.`);
+  } else {
+    const css = normalize(current(target.file));
+    const sheet = stylesheetFor(css, source.tokens, target, { info, brief, map, label });
+    mapping = sheet.mapping;
+    stage(target.file, sheet.text);
+    todo.push(...sheet.todo);
+    if (css === null) todo.push(`Import ${target.file} once, before the app's other styles.`);
+    if (target.tailwind === 3) {
+      const config = target.config;
+      const esm = config ? /\.(mjs|ts|mts)$/.test(config) || (/\.js$/.test(config) && readJson(path.join(root, 'package.json'))?.type === 'module') : false;
+      const preset = `tailwind.vitrina.${esm ? 'mjs' : 'cjs'}`;
+      const existing = current(preset);
+      if (!ownedBy(existing)) throw new Error(`${preset} exists and Vitrina did not write it: move it, then run apply again.`);
+      stage(preset, tailwindPreset(source.tokens, mapping, { esm, label }));
+      const configText = config ? current(config) ?? '' : '';
+      if (!configText.includes('tailwind.vitrina')) todo.push(`Add the preset to ${config ?? 'the Tailwind config'}: ${esm ? `import vitrina from './${preset}'` : `const vitrina = require('./${preset}')`} and \`presets: [vitrina]\`. Colors read var(), so opacity modifiers such as bg-accent/50 do not apply: use the soft roles.`);
+    }
+  }
+  const nameOf = (token) => mapping.find(([t]) => t === token)?.[1] ?? token;
+  const design = designDoc({ tokens: source.tokens, source, steps, brief, recipe, target, mapping, nameOf });
+  stage('DESIGN.md', putRegion(normalize(current('DESIGN.md')), design, MD_MARKS));
+  todo.push(...fontTodo(source.tokens, info));
+  if (source.tokens.axes.theme === 'dark') todo.push('The direction is designed dark first: make dark the default mode, light the alternative.');
+
+  const gate = readJson(path.join(root, '.vitrina', 'gate', source.runId, 'gate.json'));
+  const gated = gate?.directions?.find((d) => d.id === source.id);
+  const notes = [];
+  if (!gated) notes.push(`The gate has no report for ${source.id} in ${source.runId}.`);
+  else if (gated.status !== 'pass') notes.push(`The gate's last report fails ${source.id} (${gated.blocks} block, ${gated.openWarnings} open warn).`);
+
+  const hardcoded = findHardcoded(root, { exclude: [target.file, ...files.map((f) => f.path)] });
+  return { source, target, label, files: files.map((f) => ({ ...f, diff: unifiedDiff(normalize(f.before), normalize(f.after), f.path) })), mapping, todo, notes, hardcoded };
+}
+
+const applyDir = (root) => path.join(root, '.vitrina', 'apply');
+
+/** Saves the plan's files under .vitrina/apply/ with the hash of each target as it was diffed. */
+export function stagePlan(root, plan) {
+  const dir = applyDir(root);
+  rmSync(dir, { recursive: true, force: true });
+  if (!plan.files.length) return null;
+  for (const f of plan.files) {
+    const staged = path.join(dir, 'files', ...f.path.split('/'));
+    mkdirSync(path.dirname(staged), { recursive: true });
+    writeFileSync(staged, f.after);
+  }
+  const record = {
+    version: 1,
+    run: plan.source.runId,
+    direction: plan.source.id,
+    format: plan.target.format,
+    files: plan.files.map((f) => ({ path: f.path, kind: f.kind, before: sha(f.before), after: sha(f.after) })),
+  };
+  writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify(record, null, 2)}\n`);
+  return dir;
+}
+
+/** Writes the staged files, only if every target is still what the diff showed. Returns the paths written. */
+export function writeStaged(root) {
+  const dir = applyDir(root);
+  const plan = readJson(path.join(dir, 'plan.json'));
+  if (!plan) throw new Error('Nothing is staged: run apply without --write first and show the diff.');
+  if (plan.written) throw new Error(`The staged plan was already written: run apply again for a new diff.`);
+  const changed = [];
+  const staged = [];
+  for (const f of plan.files) {
+    const target = path.join(root, ...f.path.split('/'));
+    if (sha(readText(target)) !== f.before) changed.push(f.path);
+    const text = readText(path.join(dir, 'files', ...f.path.split('/')));
+    if (text === null || sha(text) !== f.after) throw new Error(`The staged copy of ${f.path} is missing or changed: run apply again.`);
+    staged.push([target, text]);
+  }
+  if (changed.length) throw new Error(`Changed since the diff was shown: ${changed.join(', ')}. Run apply again and show the new diff.`);
+  for (const [target, text] of staged) {
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, text);
+  }
+  writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify({ ...plan, written: true }, null, 2)}\n`);
+  return plan.files.map((f) => f.path);
+}
+
+// ---------------------------------------------------------------------------
+// Command line
+// ---------------------------------------------------------------------------
+
+function parseArgs(args) {
+  const opts = { root: null, from: null, direction: null, format: null, out: null, map: null, write: false, json: false };
+  const takes = { '--from': 'from', '--direction': 'direction', '--format': 'format', '--out': 'out', '--map': 'map' };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--write') opts.write = true;
+    else if (a === '--json') opts.json = true;
+    else if (takes[a]) {
+      if (args[i + 1] === undefined || args[i + 1].startsWith('--')) return { error: `${a} needs a value` };
+      opts[takes[a]] = args[++i];
+    } else if (a.startsWith('--')) return { error: `Unknown option ${a}` };
+    else if (opts.root === null) opts.root = a;
+    else return { error: `Unexpected argument ${a}` };
+  }
+  if (opts.format && !FORMATS.includes(opts.format)) return { error: `--format is one of ${FORMATS.join(', ')}` };
+  return opts;
+}
+
+const USAGE = 'Usage: node scripts/apply.mjs [project-dir] [--from <run>] [--direction <id>] [--format tailwind-v4|tailwind-v3|shadcn|css|json] [--out <file>] [--map <map.json>] [--json]\n       node scripts/apply.mjs [project-dir] --write';
+
+export function main(args, { log = console.log, error = console.error, cwd = process.cwd() } = {}) {
+  const opts = parseArgs(args);
+  if (opts.error) {
+    error(`${opts.error}\n${USAGE}`);
+    return 1;
+  }
+  const root = path.resolve(cwd, opts.root ?? '.');
+  if (opts.write) {
+    try {
+      const written = writeStaged(root);
+      if (opts.json) log(JSON.stringify({ written }, null, 2));
+      else log(written.length ? `Wrote ${written.join(', ')}.` : 'Nothing to write: the project already matches.');
+      return 0;
+    } catch (err) {
+      error(err.message);
+      return 1;
+    }
+  }
+  let plan;
+  try {
+    let map = {};
+    if (opts.map) {
+      map = readJson(path.resolve(cwd, opts.map));
+      if (!map || typeof map !== 'object' || Array.isArray(map)) throw new Error(`${opts.map} is not a JSON object of token → project name`);
+    }
+    plan = planApply(root, { from: opts.from, direction: opts.direction, format: opts.format, out: opts.out, map });
+  } catch (err) {
+    error(err.message);
+    return 1;
+  }
+  const dir = stagePlan(root, plan);
+  if (opts.json) {
+    log(JSON.stringify({
+      source: { run: plan.source.runId, direction: plan.source.id, letter: plan.source.letter, name: plan.source.tokens.name },
+      target: plan.target,
+      files: plan.files.map((f) => ({ path: f.path, kind: f.kind, added: f.diff.added, removed: f.diff.removed, diff: f.diff.text })),
+      mapping: plan.mapping,
+      todo: plan.todo,
+      notes: plan.notes,
+      hardcoded: plan.hardcoded,
+      staged: dir ? toPosix(path.relative(root, dir)) : null,
+    }, null, 2));
+    return 0;
+  }
+  log(`Applying ${plan.source.letter} · ${plan.source.tokens.name} from ${plan.source.runId}.`);
+  log(`Format: ${plan.target.format}, in ${plan.target.file}.`);
+  if (plan.mapping.length) log(`Onto the project's names: ${plan.mapping.map(([t, p]) => `${t} → ${p}`).join(', ')}.`);
+  for (const n of plan.notes) log(`Note: ${n}`);
+  if (!plan.files.length) {
+    log('\nNothing to change: the project already matches this direction.');
+  } else {
+    log('\nFiles:');
+    for (const f of plan.files) log(`  ${f.kind.padEnd(6)} ${f.path}  +${f.diff.added} -${f.diff.removed}`);
+    log('');
+    for (const f of plan.files) log(`${f.diff.text}\n`);
+  }
+  if (plan.todo.length) {
+    log('To do after writing:');
+    for (const t of plan.todo) log(`  - ${t}`);
+  }
+  const h = plan.hardcoded;
+  if (h.total) {
+    log(`\nHard-coded values that bypass the tokens: ${h.total} in ${h.files.length} file${h.files.length === 1 ? '' : 's'}.`);
+    for (const f of h.files.slice(0, 15)) log(`  ${f.file}  ${f.count} (${Object.entries(f.kinds).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ')}) lines ${f.lines.join(', ')}`);
+    if (h.files.length > 15) log(`  … and ${h.files.length - 15} more files.`);
+  }
+  if (dir) log(`\nStaged in ${toPosix(path.relative(cwd, dir)) || dir}. Show the diff to the user; once they confirm, run again with --write.`);
+  return 0;
+}
+
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  const self = fileURLToPath(import.meta.url);
+  const invoked = path.resolve(process.argv[1]);
+  return process.platform === 'win32' ? self.toLowerCase() === invoked.toLowerCase() : self === invoked;
+}
+
+if (invokedDirectly()) process.exitCode = main(process.argv.slice(2));

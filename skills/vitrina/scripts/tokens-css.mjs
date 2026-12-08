@@ -17,36 +17,47 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-/** CSS custom properties for one tokens.json object. */
-export function tokensToCss(tokens) {
-  const root = [];
+/**
+ * Every custom property of one tokens.json object, named as in reference/tokens.md:
+ * { light: [[name, value]], dark: [[name, value]] }. Light holds every token; dark only
+ * the colors and shadows that change with the mode.
+ */
+export function declarations(tokens) {
+  const light = [];
   const dark = [];
   const add = (list, name, value) => {
-    if (value !== undefined && value !== null) list.push(`  ${name}: ${value};`);
+    if (value !== undefined && value !== null) list.push([name, String(value)]);
   };
-  add(root, '--font-sans', tokens.font?.sans);
-  add(root, '--font-display', tokens.font?.display ?? 'var(--font-sans)');
-  add(root, '--font-mono', tokens.font?.mono);
+  add(light, '--font-sans', tokens.font?.sans);
+  add(light, '--font-display', tokens.font?.display ?? 'var(--font-sans)');
+  add(light, '--font-mono', tokens.font?.mono);
   for (const [step, t] of Object.entries(tokens.text ?? {})) {
-    add(root, `--text-${step}`, `${t.size}px`);
-    add(root, `--leading-${step}`, `${t.line}px`);
-    add(root, `--tracking-${step}`, `${t.tracking}em`);
-    add(root, `--weight-${step}`, t.weight);
-    if (t.family) add(root, `--family-${step}`, `var(--font-${t.family})`);
+    add(light, `--text-${step}`, `${t.size}px`);
+    add(light, `--leading-${step}`, `${t.line}px`);
+    add(light, `--tracking-${step}`, `${t.tracking}em`);
+    add(light, `--weight-${step}`, t.weight);
+    if (t.family) add(light, `--family-${step}`, `var(--font-${t.family})`);
   }
-  add(root, '--border-width', tokens['border-width'] !== undefined ? `${tokens['border-width']}px` : undefined);
-  for (const n of tokens.space ?? []) add(root, `--space-${n}`, `${n}px`);
-  for (const [key, value] of Object.entries(tokens.density ?? {})) add(root, `--${key}`, `${value}px`);
-  for (const [key, value] of Object.entries(tokens.radius ?? {})) add(root, `--radius-${key}`, `${value}px`);
+  add(light, '--border-width', tokens['border-width'] !== undefined ? `${tokens['border-width']}px` : undefined);
+  for (const n of tokens.space ?? []) add(light, `--space-${n}`, `${n}px`);
+  for (const [key, value] of Object.entries(tokens.density ?? {})) add(light, `--${key}`, `${value}px`);
+  for (const [key, value] of Object.entries(tokens.radius ?? {})) add(light, `--radius-${key}`, `${value}px`);
   for (const [key, value] of Object.entries(tokens.motion ?? {})) {
-    if (typeof value === 'number') add(root, `--duration-${key}`, `${value}ms`);
-    else add(root, `--${key}`, value);
+    if (typeof value === 'number') add(light, `--duration-${key}`, `${value}ms`);
+    else add(light, `--${key}`, value);
   }
-  for (const [mode, list] of [['light', root], ['dark', dark]]) {
+  for (const [mode, list] of [['light', light], ['dark', dark]]) {
     for (const [role, value] of Object.entries(tokens.modes?.[mode]?.color ?? {})) add(list, `--color-${role}`, value);
     for (const [level, value] of Object.entries(tokens.modes?.[mode]?.shadow ?? {})) add(list, `--shadow-${level}`, value);
   }
-  return `:root {\n${root.join('\n')}\n}\n\n[data-theme="dark"] {\n${dark.join('\n')}\n}\n`;
+  return { light, dark };
+}
+
+/** CSS custom properties for one tokens.json object. */
+export function tokensToCss(tokens) {
+  const { light, dark } = declarations(tokens);
+  const block = (list) => list.map(([name, value]) => `  ${name}: ${value};`).join('\n');
+  return `:root {\n${block(light)}\n}\n\n[data-theme="dark"] {\n${block(dark)}\n}\n`;
 }
 
 /** Rules every preview shares. Values come only from the variables above. */
