@@ -1,0 +1,14 @@
+{
+  "name": "vitrina",
+  "private": true,
+  "description": "Agent skill for frontend design: see design directions built from your real product.",
+  "license": "MIT",
+  "repository": "github:Arenx3/vitrina",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "validate": "node scripts/validate-skill.mjs",
+    "test": "node scripts/validate-skill.mjs && node --test"
+  }
+}
