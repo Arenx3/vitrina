@@ -1,0 +1,56 @@
+# Anti-slop
+
+Patterns that make an interface look generated: chosen because they were the easy answer, not because the product needed them. Each entry has a signal that can be detected in the preview's HTML and CSS, and what to do instead. A direction with any **block** finding is rebuilt before the user sees it; **warn** findings need a reason written in `run.json` or a fix.
+
+A recipe may use one of these on purpose when it is the direction's signature element and the recipe says so. That exemption covers one pattern, not several.
+
+## Color and surface
+
+| Pattern | Signal | Level | Instead |
+| --- | --- | --- | --- |
+| Violet-blue gradient | a gradient whose stops include hues in 250–330 and span more than 40° of hue | block | solid surfaces; gradients follow [color.md](color.md) |
+| Gradient text | `background-clip: text` with a gradient | block | solid color; emphasis through size or weight |
+| Glow | a colored `box-shadow` or `drop-shadow` (chroma > 0.05) with blur ≥ 16 px | block | neutral two-layer shadows from [depth.md](depth.md) |
+| Decorative blobs | blurred shapes (`filter: blur` ≥ 40 px or large radial gradients) placed behind content | block | nothing, or the recipe's signature |
+| Glass by default | `backdrop-filter: blur()` on cards or in-page panels | warn | opaque surfaces; blur only for overlays and sticky headers |
+| Accent sprawl | more than one non-status hue with chroma ≥ 0.08 in a `restrained` or `signature` direction | warn | one accent hue; status colors keep their roles |
+| Harsh dark mode | `bg` L < 0.05 together with `text` L > 0.99 | warn | lightness map in [color.md](color.md) |
+
+## Type
+
+| Pattern | Signal | Level | Instead |
+| --- | --- | --- | --- |
+| Default font only | the only family is one of Inter, Roboto, Arial, Helvetica, Open Sans, Poppins, Montserrat or `system-ui`, and the project does not already use it | warn | a pairing from [typography.md](typography.md) |
+| Flat hierarchy | the largest and smallest text sizes on a screen differ by a factor under 1.5 | warn | a scale with real steps |
+| Everything bold | more than 30% of text nodes at weight ≥ 600 | warn | weight for headings and key values only |
+
+## Layout and shape
+
+| Pattern | Signal | Level | Instead |
+| --- | --- | --- | --- |
+| Everything centered | more than 40% of text blocks `text-align: center`, or any centered paragraph longer than 2 lines | block | start-aligned text; center only empty states and single-line hero titles |
+| Round everything | `radius-md` ≥ 12 px outside the round family, or more than 3 radius values on a screen | warn | a radius family from [depth.md](depth.md) |
+| Uniform spacing | more than 75% of gaps between siblings use the same value | warn | the proximity rule in [layout.md](layout.md) |
+| Stripe cards | a colored `border-left` (or inline-start) of 2 px or more on three or more cards or callouts | warn | status through icon and soft background; a leading bar only marks the selected item |
+| Feature trio | three sibling cards with identical icon + heading + paragraph structure on a screen that is not a marketing page | warn | the structure the real screen has |
+| Card soup | cards nested inside cards, or every section wrapped in a card | warn | cards only for items that are separate objects; sections separate with space |
+
+## Content
+
+| Pattern | Signal | Level | Instead |
+| --- | --- | --- | --- |
+| Placeholder text | "lorem", "ipsum", "dolor sit", "placeholder", "sample text" | block | content from the brief |
+| Placeholder entities | "John Doe", "Jane Doe", "Acme", "Foo", "Bar", "Example Corp", "example.com", "123 Main St", "Your Company" | block | names and records from the project's fixtures, seeds or domain |
+| Emoji as icons | Extended_Pictographic characters in headings, buttons, labels, nav or list markers | block | one icon set at the size and stroke from [layout.md](layout.md) |
+| Hype copy | "unlock", "supercharge", "seamless", "effortless", "revolutionize", "elevate", "empower", "next-level", "game-changer", "all-in-one" | warn | words from the product's own strings that say what the screen does |
+| Invented metrics | trend chips ("+12.5%") on every metric card, round vanity numbers ("10x", "99.9%") that are not in the domain data | warn | numbers from the data; a trend only when a comparison period exists |
+| Generic greeting | "Welcome back" followed by a placeholder or a made-up name | warn | the page's job as its title |
+
+## Accessibility shortcuts
+
+| Pattern | Signal | Level | Instead |
+| --- | --- | --- | --- |
+| Silent icon button | a `button` or `a` without text content, `aria-label` or `aria-labelledby` | block | a label; a tooltip for sighted users too |
+| Removed focus | `outline: none` or `outline: 0` without a `:focus-visible` rule on the same element | block | the focus ring in [states.md](states.md) |
+| Hover-only action | an element hidden at rest and shown only on `:hover`, with no `:focus-within` or touch path | block | always visible, or reachable through a menu |
+| Tiny targets | an interactive element smaller than 24 × 24 px | block | sizes from [layout.md](layout.md) |
