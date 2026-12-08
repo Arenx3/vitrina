@@ -2,7 +2,8 @@
 /**
  * The quality gate. For every direction of a run it checks token contrast,
  * the static anti-slop patterns and, with a local Chromium-based browser,
- * the rendered ones; it saves screenshots and one contact sheet per screen
+ * the rendered ones, plus the distance rule between the directions of an
+ * explore run; it saves screenshots and one contact sheet per screen
  * for the rubric in reference/gate.md, and writes .vitrina/gate/<run>/gate.json.
  *
  * Usage:
@@ -19,7 +20,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { captureDirection, findBrowser, launch } from './capture.mjs';
-import { checkTokens } from './contrast.mjs';
+import { checkTokens, oklchOf } from './contrast.mjs';
+import { checkDistance } from './explore.mjs';
 import { latestRunId, readRun } from './serve.mjs';
 import { RENDERED_CHECKS, checkDirection } from './slop-check.mjs';
 
@@ -76,6 +78,15 @@ export async function runGate(root, runId, { capture = true, executable, log = (
     }
   } else note = 'Run with --no-capture; rendered checks and screenshots were skipped.';
 
+  const tokensOf = new Map(run.directions.map((d) => [d.id, readJson(path.join(runDir, d.id, 'tokens.json'))]));
+  const distance = run.command === 'explore'
+    ? checkDistance(run.directions.map((d) => {
+      const tokens = tokensOf.get(d.id);
+      const accent = tokens?.modes?.light?.color?.accent;
+      return { id: d.id, letter: d.letter, name: d.name, axes: tokens?.axes ?? null, accent: accent ? oklchOf(accent) : null };
+    }))
+    : new Map();
+
   const directions = [];
   try {
     const page = browser ? await browser.open() : null;
@@ -83,7 +94,8 @@ export async function runGate(root, runId, { capture = true, executable, log = (
       log(`checking ${d.letter} · ${d.name}`);
       const dir = path.join(runDir, d.id);
       const findings = checkDirection(dir, { brief, screens }).findings.map((f) => ({ ...f, source: 'static' }));
-      const tokens = readJson(path.join(dir, 'tokens.json'));
+      findings.push(...(distance.get(d.id) ?? []).map((f) => ({ ...f, source: 'distance' })));
+      const tokens = tokensOf.get(d.id);
       if (tokens) {
         for (const f of checkTokens(tokens, d.id).failures) findings.push({ check: 'Token contrast', level: 'block', file: 'tokens.json', line: null, detail: `${f.mode}: ${f.detail}`, source: 'contrast' });
       }

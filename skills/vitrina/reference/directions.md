@@ -57,6 +57,8 @@ The brief describes the product with 1–3 of these tags. Each recipe lists the 
 
 ## Picking 3–4 directions
 
+`node scripts/explore.mjs` applies these steps to `.vitrina/brief.json` and prints the plan; `--start` also writes the run. It guesses the density of the key screens from the words in their regions (a table with 8 or more columns, logs, boards, forms…): pass `--density` when the guess is wrong, `--only` to use recipes the user asked for, and `--count` to force 3 or 4.
+
 1. **Exclude** every recipe whose "Avoid for" contains one of the brief's tags.
 2. **Score** the rest: +2 for each brief tag in "Best fit", +1 if the recipe's density matches the key screens:
 
@@ -75,8 +77,8 @@ A recipe changes only in these ways. Anything else means picking a different rec
 
 | Change | When | Then check |
 | --- | --- | --- |
-| accent hue → brand hue | the brief has a brand color | keep each role's L and C, clamp to gamut, check contrast; a brand hue in 60–220 uses the light-accent form from [color.md](color.md) |
-| primary family → project font | one direction keeps the project's font ([typography.md](typography.md)) | the typography position, then the distance rule |
+| accent hue → brand hue | the brief has a brand color: direction A takes it, the others keep their own hues | keep each role's L and C, clamp to gamut, check contrast; a brand hue in 60–220 that cannot hold its chroma at L 0.48 uses the light-accent form from [color.md](color.md), and a light accent outside 60–220 becomes the usual dark one |
+| primary family → project font | the project ships a font and no picked recipe uses it: direction A takes it ([typography.md](typography.md)) | the typography position, then the distance rule |
 | density by one position | the key screens demand it (a `spacious` recipe for a product made of large tables) | every density token from [layout.md](layout.md), then the distance rule |
 | accent hue rotation | step 4 above | contrast |
 
