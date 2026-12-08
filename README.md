@@ -24,7 +24,7 @@ Works with Claude Code, Cursor, Codex and other agents supported by the [skills 
 | `refine` | Takes the winner and produces subtle, medium and bold variations |
 | `apply` | Writes tokens (Tailwind v4 `@theme`, CSS variables, shadcn theme) and `DESIGN.md` |
 
-Ask your agent in plain language, e.g. *"use vitrina to explore a new look for the dashboard"*.
+Ask your agent in plain language, e.g. *"use vitrina to explore a new look for the dashboard"*. On a typical project the first gallery opens within about 10 minutes; agents that can run subagents build the directions in parallel.
 
 ## The gallery
 

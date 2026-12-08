@@ -1,0 +1,354 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { findBrowser } from '../skills/vitrina/scripts/capture.mjs';
+import { checkTokens, oklchOf } from '../skills/vitrina/scripts/contrast.mjs';
+import {
+  AXES,
+  accentHue,
+  adaptFont,
+  briefDensity,
+  buildTasks,
+  checkDistance,
+  hueDistance,
+  loadLibrary,
+  maxChroma,
+  nextRunId,
+  pickRecipes,
+  planExplore,
+  projectFont,
+  recolorAccent,
+  rotationTarget,
+  screenDensity,
+  separateStatus,
+  startRun,
+} from '../skills/vitrina/scripts/explore.mjs';
+import { runGate } from '../skills/vitrina/scripts/gate.mjs';
+import { PREVIEW_CSS, linkedPreview, recipe } from './helpers/preview.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const script = path.join(here, '..', 'skills', 'vitrina', 'scripts', 'explore.mjs');
+
+/** The example brief from discovery.md: Reclutia, b2b-saas + data-dense, brand blue at hue 262, Inter. */
+function exampleBrief() {
+  const md = readFileSync(path.join(here, '..', 'skills', 'vitrina', 'reference', 'discovery.md'), 'utf8');
+  return JSON.parse(/## Brief format[\s\S]*?```json\n([\s\S]*?)\n```/.exec(md)[1]);
+}
+
+let sandbox;
+let counter = 0;
+before(() => { sandbox = mkdtempSync(path.join(os.tmpdir(), 'vitrina-explore-')); });
+after(() => rmSync(sandbox, { recursive: true, force: true }));
+
+function project(brief = exampleBrief()) {
+  const root = path.join(sandbox, `p${++counter}`);
+  mkdirSync(path.join(root, '.vitrina'), { recursive: true });
+  writeFileSync(path.join(root, '.vitrina', 'brief.json'), JSON.stringify(brief, null, 2));
+  return root;
+}
+const ids = (list) => list.map((s) => s.id);
+
+describe('loadLibrary', () => {
+  it('reads every recipe with its axes, tags and tokens', () => {
+    const library = loadLibrary();
+    assert.equal(library.length, 12);
+    for (const r of library) {
+      assert.deepEqual(r.axes, r.tokens.axes, r.id);
+      assert.equal(r.tokens.id, r.id);
+      assert.ok(r.bestFit.length >= 2 && r.avoid.length >= 2, r.id);
+    }
+    assert.deepEqual(library.find((r) => r.id === 'ledger').bestFit, ['data-dense', 'b2b-saas', 'analytics', 'public-service']);
+  });
+});
+
+describe('density of the key screens', () => {
+  it('reads each screen from the words of its regions', () => {
+    const d = (...regions) => screenDensity({ name: 'Screen', regions }).density;
+    assert.equal(d('table: id, date, customer, items, subtotal, tax, total, status, channel'), 'compact');
+    assert.equal(d('log stream with filters'), 'compact');
+    assert.equal(d('feed of 40 rows', 'list: 30 visible rows'), 'compact');
+    assert.equal(d('board: 5 stage columns of candidate cards'), 'regular');
+    assert.equal(d('table: title, team, location, status'), 'regular');
+    assert.equal(d('form: name, email, company', 'steps indicator'), 'spacious');
+    assert.equal(d('header', 'two columns of text'), 'regular');
+  });
+
+  it('counts the first screen double and breaks ties with it', () => {
+    const screens = (...regions) => regions.map((r, i) => ({ id: `s${i}`, name: `S${i}`, regions: [r] }));
+    assert.equal(briefDensity({ screens: screens('signup form', 'dashboard of charts', 'checkout form') }).density, 'spacious');
+    assert.equal(briefDensity({ screens: screens('signup form', 'dashboard of charts', 'list of orders') }).density, 'spacious');
+    assert.equal(briefDensity({ screens: screens('dashboard of charts', 'signup form', 'checkout form') }).density, 'regular');
+    assert.equal(briefDensity({ screens: screens('dashboard', 'logs', 'logs', 'logs') }).density, 'compact');
+  });
+});
+
+describe('pickRecipes', () => {
+  it('excludes, scores and picks four for the example brief', () => {
+    const pick = pickRecipes(exampleBrief());
+    assert.equal(pick.density.density, 'regular');
+    assert.deepEqual(ids(pick.chosen), ['ledger', 'nocturne', 'harbor', 'console']);
+    assert.deepEqual(pick.chosen.map((s) => s.score), [4, 4, 3, 2]);
+    assert.ok(pick.scores.find((s) => s.id === 'gallery').avoided.includes('b2b-saas'));
+  });
+
+  it('follows --density and --count', () => {
+    assert.deepEqual(ids(pickRecipes(exampleBrief(), { density: 'compact' }).chosen), ['ledger', 'nocturne', 'console', 'harbor']);
+    assert.deepEqual(ids(pickRecipes(exampleBrief(), { count: 3 }).chosen), ['ledger', 'nocturne', 'harbor']);
+  });
+
+  it('uses --only as given and notes recipes the brief should avoid', () => {
+    const pick = pickRecipes(exampleBrief(), { only: ['pop', 'ledger', 'studio'] });
+    assert.deepEqual(ids(pick.chosen), ['pop', 'ledger', 'studio']);
+    assert.equal(pick.notes.length, 2);
+    assert.throws(() => pickRecipes(exampleBrief(), { only: ['ledger', 'nope', 'pop'] }), /Unknown recipe nope/);
+    assert.throws(() => pickRecipes(exampleBrief(), { only: ['ledger', 'pop'] }), /3 or 4/);
+  });
+
+  const fake = (id, theme, bestFit, avoid = []) => ({ id, name: id.toUpperCase(), axes: { theme, density: 'regular', typography: 'single-sans', depth: 'borders', expressiveness: 'restrained' }, bestFit, avoid, tokens: null });
+
+  it('on a tie, mixes light-first and dark-first unless the product has no dark mode', () => {
+    const library = [fake('d1', 'dark', ['analytics']), fake('d2', 'dark', ['analytics']), fake('d3', 'dark', ['analytics']), fake('l1', 'light-neutral', ['analytics']), fake('l2', 'light-tinted', [])];
+    const brief = { product: ['analytics'], screens: [], constraints: { modes: ['light', 'dark'] } };
+    const mixed = pickRecipes(brief, { library, count: 3 });
+    assert.deepEqual(ids(mixed.chosen), ['d1', 'd2', 'l1']);
+    assert.match(mixed.notes[0], /L1 replaces D3 .* light-first/);
+    const lightOnly = pickRecipes({ ...brief, constraints: { modes: ['light'] } }, { library, count: 3 });
+    assert.deepEqual(ids(lightOnly.chosen), ['d1', 'd2', 'l1'], 'only same-score swaps: d2 stays');
+    assert.match(lightOnly.notes[0], /because the product has no dark mode/);
+    assert.deepEqual(ids(pickRecipes(brief, { library }).chosen), ['d1', 'd2', 'd3', 'l1'], 'four score 2 or more');
+  });
+
+  it('adds back the least avoided recipes when fewer than three remain', () => {
+    const library = [fake('a', 'dark', ['health'], ['health']), fake('b', 'dark', ['health']), fake('c', 'light-neutral', [], ['health', 'editorial']), fake('d', 'light-neutral', [], ['health'])];
+    const pick = pickRecipes({ product: ['health', 'editorial'], screens: [] }, { library });
+    assert.deepEqual(ids(pick.chosen), ['b', 'a', 'd']);
+    assert.match(pick.notes[0], /Only 1 recipes avoid every product tag/);
+  });
+});
+
+describe('accent color', () => {
+  it('measures distance around the hue circle and the sRGB limit from color.md', () => {
+    assert.equal(hueDistance(350, 10), 20);
+    assert.equal(hueDistance(10, 190), 180);
+    for (const [l, h, c] of [[0.55, 25, 0.223], [0.55, 262, 0.249], [0.9, 120, 0.214], [0.45, 180, 0.082]]) {
+      assert.ok(Math.abs(maxChroma(l, h) - c) < 0.003, `L ${l} H ${h}`);
+    }
+  });
+
+  it('recolors every recipe to any hue and keeps every contrast minimum', () => {
+    for (const r of loadLibrary()) {
+      for (let h = 0; h < 360; h += 30) {
+        const { tokens } = recolorAccent(r.tokens, h, { allowFormChange: true });
+        const { tokens: final } = separateStatus(tokens, h);
+        assert.deepEqual(checkTokens(final).failures, [], `${r.id} at ${h}`);
+        assert.ok(hueDistance(accentHue(final), h) < 1, `${r.id} keeps the hue`);
+      }
+    }
+  });
+
+  it('keeps a brand hue exactly and switches the accent form when the hue needs it', () => {
+    const ledger = recolorAccent(recipe('ledger'), 262.4).tokens;
+    assert.match(ledger.modes.light.color.accent, / 262\.4\)$/);
+    const signal = recolorAccent(recipe('signal'), 262);
+    assert.equal(signal.form, 'dark');
+    assert.equal(signal.tokens.modes.light.color['on-accent'], 'oklch(1 0 0)');
+    const pop = recolorAccent(recipe('pop'), 95, { allowFormChange: true });
+    assert.equal(pop.form, 'light');
+    assert.ok(oklchOf(pop.tokens.modes.light.color['on-accent']).l < 0.25);
+    assert.equal(recolorAccent(recipe('pop'), 95).form, null, 'rotations never change the form');
+  });
+
+  it('moves success or danger away from an accent next to it', () => {
+    const moved = separateStatus(recipe('ledger'), 128);
+    assert.deepEqual(moved.changes, ['success hue 150 → 160, 30° clear of the accent']);
+    assert.ok(Math.abs(oklchOf(moved.tokens.modes.dark.color['success-soft']).h - 160) < 1);
+    const stuck = separateStatus(recipe('ledger'), 150);
+    assert.equal(stuck.changes.length, 0);
+    assert.match(stuck.conflicts[0], /within 30° of success/);
+  });
+
+  it('rotates to the nearest hue clear of the others and of the status colors', () => {
+    const target = rotationTarget(recipe('harbor'), [262, 305]);
+    assert.equal(target, 345);
+    const console = rotationTarget(recipe('console'), [90]);
+    assert.ok(console >= 60 && console <= 220 && hueDistance(console, 90) >= 40, 'a light accent stays in 60–220');
+  });
+});
+
+describe('fonts', () => {
+  it('finds the project font, skipping generic, mono and icon families', () => {
+    assert.deepEqual(projectFont({ stack: { fonts: [{ family: 'system-ui' }, { family: 'JetBrains Mono' }, { family: 'Material Symbols Outlined' }, { family: 'Manrope', source: 'next/font/google' }] } }), { family: 'Manrope', source: 'next/font/google' });
+    assert.equal(projectFont({ stack: { fonts: [{ family: 'Arial' }] } }), null);
+    assert.equal(projectFont({ constraints: { brand: { fonts: ['Brand Sans'] } }, stack: { fonts: [{ family: 'Inter' }] } }).family, 'Brand Sans');
+  });
+
+  it('swaps the primary family and its import, keeping the display face', () => {
+    const google = adaptFont(recipe('pop'), { family: 'Manrope', source: 'next/font/google' }).tokens;
+    assert.equal(google.font.sans, '"Manrope", system-ui, sans-serif');
+    assert.match(google.font.import, /family=Manrope:wght@400\.\.700&family=Syne/);
+    assert.doesNotMatch(google.font.import, /Outfit/);
+    const local = adaptFont(recipe('pop'), { family: 'Brand Sans', source: 'next/font/local' }).tokens;
+    assert.doesNotMatch(local.font.import, /Outfit|Brand/);
+    assert.match(local.font.import, /family=Syne/);
+  });
+});
+
+describe('planExplore', () => {
+  it('adapts direction A to the brand and keeps accents apart', () => {
+    const plan = planExplore(exampleBrief());
+    assert.deepEqual(plan.directions.map((d) => `${d.letter}${d.id}`), ['Aledger', 'Bnocturne', 'Charbor', 'Dconsole']);
+    assert.match(plan.directions[0].adaptations[0], /^accent hue 225 → 262 to match the brand color "primary"/);
+    assert.match(plan.directions[2].adaptations[0], /^accent hue 245 → 346 to stay 40° from A$/);
+    assert.match(plan.notes.join(' '), /D · Console already uses the project's font, Inter/);
+    const hues = plan.directions.map((d) => accentHue(d.tokens));
+    for (let i = 0; i < hues.length; i++) for (let j = i + 1; j < hues.length; j++) assert.ok(hueDistance(hues[i], hues[j]) >= 40);
+    for (const d of plan.directions) assert.deepEqual(checkTokens(d.tokens).failures, [], d.id);
+    const distance = checkDistance(plan.directions.map((d) => ({ ...d, accent: oklchOf(d.tokens.modes.light.color.accent) })));
+    assert.deepEqual([...distance.values()].flat(), []);
+  });
+
+  it('gives direction A the project font when no pick uses it', () => {
+    const brief = exampleBrief();
+    brief.stack.fonts = [{ family: 'Manrope', source: 'next/font/google' }];
+    const a = planExplore(brief).directions[0];
+    assert.match(a.tokens.font.sans, /^"Manrope"/);
+    assert.ok(a.adaptations.some((x) => x.startsWith('font.sans IBM Plex Sans → Manrope')));
+  });
+});
+
+describe('checkDistance', () => {
+  it('blocks directions that are too close or share an accent', () => {
+    const axes = (over = {}) => ({ theme: 'dark', density: 'compact', typography: 'single-sans', depth: 'layered', expressiveness: 'restrained', ...over });
+    const out = checkDistance([
+      { id: 'a', letter: 'A', name: 'Nocturne', axes: axes(), accent: { h: 300, c: 0.15 } },
+      { id: 'b', letter: 'B', name: 'Copy', axes: axes({ density: 'regular', depth: 'borders' }), accent: { h: 320, c: 0.15 } },
+      { id: 'c', letter: 'C', name: 'Grey', axes: Object.fromEntries(AXES.map((x) => [x, 'other'])), accent: { h: 305, c: 0.01 } },
+    ]);
+    assert.deepEqual(out.get('a'), []);
+    assert.deepEqual(out.get('b').map((f) => f.check), ['Too close', 'Accent clash']);
+    assert.match(out.get('b')[0].detail, /differs from A · Nocturne on 2 of 5 axes \(density, depth\)/);
+    assert.match(out.get('b')[1].detail, /accent hue 320 is 20° from A · Nocturne's 300/);
+    assert.deepEqual(out.get('c'), [], 'a neutral accent has no hue to clash');
+  });
+});
+
+describe('startRun', () => {
+  it('writes run.json, tokens.json and tokens.css, numbering after existing runs', () => {
+    const root = project();
+    mkdirSync(path.join(root, '.vitrina', 'runs', '004-refine'), { recursive: true });
+    assert.equal(nextRunId(root, 'explore'), '005-explore');
+    const brief = exampleBrief();
+    const plan = planExplore(brief, { count: 3 });
+    const { runId, runDir } = startRun(root, brief, plan);
+    assert.equal(runId, '005-explore');
+    const run = JSON.parse(readFileSync(path.join(runDir, 'run.json'), 'utf8'));
+    assert.deepEqual({ ...run, directions: run.directions.map((d) => d.id) }, { version: 1, command: 'explore', parent: null, screens: brief.screens.map(({ id, name }) => ({ id, name })), directions: ['ledger', 'nocturne', 'harbor'] });
+    assert.deepEqual(run.directions[0].adaptations, plan.directions[0].adaptations);
+    const tokens = JSON.parse(readFileSync(path.join(runDir, 'ledger', 'tokens.json'), 'utf8'));
+    assert.match(tokens.modes.light.color.accent, / 262\)$/);
+    const css = readFileSync(path.join(runDir, 'ledger', 'tokens.css'), 'utf8');
+    assert.match(css, /^\/\* tokens\.css for Ledger/);
+    assert.match(css, /@import url\("https:\/\/fonts\.googleapis\.com\/css2\?family=Inter:wght@400\.\.700&family=IBM\+Plex\+Mono/);
+    assert.ok(run.directions[0].adaptations.some((a) => a.startsWith('font.sans IBM Plex Sans → Inter')), 'Console, which uses Inter, is not in a run of 3');
+    assert.ok(css.includes(`--color-accent: ${tokens.modes.light.color.accent};`));
+    assert.match(css, /prefers-reduced-motion: reduce/);
+
+    const tasks = buildTasks(root, runId, brief, plan);
+    assert.equal(tasks.length, 3);
+    assert.match(tasks[0].text, /^Build direction A, "Ledger", of the Vitrina run 005-explore\./);
+    assert.ok(tasks[0].files.includes('candidate.error.html') && tasks[0].files[0] === 'styles.css');
+    assert.ok(tasks[0].text.includes(`${tasks[0].folder}/`) && path.isAbsolute(tasks[0].folder));
+    assert.match(tasks[0].text, /reference\/build\.md/);
+  });
+});
+
+describe('command line', () => {
+  const run = (args, cwd) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+
+  it('prints the plan, and starts the run with --start', () => {
+    const root = project();
+    let r = run([], root);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^Density: regular \(pipeline: board, cards; jobs: table; candidate: no signal\)$/m);
+    assert.match(r.stdout, /^ {2}A {2}Ledger {4}score 4 \(b2b-saas, data-dense\)/m);
+    assert.match(r.stdout, /^Excluded: .*gallery \(b2b-saas, data-dense\)/m);
+    assert.ok(!existsSync(path.join(root, '.vitrina', 'runs')));
+    r = run([root, '--start', '--count', '3'], sandbox);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /--- C · Harbor\nBuild direction C/);
+    assert.ok(existsSync(path.join(root, '.vitrina', 'runs', '001-explore', 'harbor', 'tokens.css')));
+    r = run(['--json', '--only', 'ledger,signal,studio'], root);
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(out.directions.map((d) => d.id), ['ledger', 'signal', 'studio']);
+    assert.equal(out.run, null);
+    assert.equal(out.directions[0].tokens, undefined);
+  });
+
+  it('refuses a missing or invalid brief and bad options', () => {
+    const empty = path.join(sandbox, 'empty');
+    mkdirSync(empty, { recursive: true });
+    let r = run([], empty);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /No readable brief/);
+    const brief = exampleBrief();
+    brief.product = ['b2b-saas', 'crypto'];
+    r = run([], project(brief));
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /"product" tag "crypto"/);
+    for (const bad of [['--density', 'airy'], ['--count', '5'], ['--fast']]) {
+      r = run(bad, project());
+      assert.equal(r.status, 1, bad.join(' '));
+      assert.match(r.stderr, /Usage/);
+    }
+  });
+});
+
+describe('from plan to gate', () => {
+  /** Builds every direction the way build.md says: styles.css plus previews linking tokens.css. */
+  function buildAll(root, runDir, brief, plan) {
+    for (const d of plan.directions) {
+      const dir = path.join(runDir, d.id);
+      writeFileSync(path.join(dir, 'styles.css'), PREVIEW_CSS);
+      for (const s of brief.screens) {
+        for (const v of ['default', 'loading', 'empty', 'error']) {
+          writeFileSync(path.join(dir, v === 'default' ? `${s.id}.html` : `${s.id}.${v}.html`), linkedPreview(v, { title: `${s.name} · ${d.name}` }));
+        }
+      }
+    }
+  }
+
+  it('passes the static gate, distance included', async () => {
+    const root = project();
+    const brief = exampleBrief();
+    const plan = planExplore(brief);
+    const { runId, runDir } = startRun(root, brief, plan);
+    buildAll(root, runDir, brief, plan);
+    const report = await runGate(root, runId, { capture: false });
+    assert.deepEqual(report.directions.map((d) => [d.id, d.status, d.findings.map((f) => f.check)]), plan.directions.map((d) => [d.id, 'pass', []]));
+    const tokens = JSON.parse(readFileSync(path.join(runDir, 'console', 'tokens.json'), 'utf8'));
+    tokens.axes = { ...tokens.axes, density: 'regular', typography: 'single-sans', depth: 'one-shadow' };
+    writeFileSync(path.join(runDir, 'console', 'tokens.json'), JSON.stringify(tokens));
+    const again = await runGate(root, runId, { capture: false });
+    assert.deepEqual(again.directions.find((d) => d.id === 'console').findings.map((f) => f.check), ['Too close']);
+  });
+
+  const executable = findBrowser();
+  it('passes the rendered gate', { skip: executable ? false : 'no Chromium-based browser found' }, async () => {
+    const brief = exampleBrief();
+    brief.screens = brief.screens.slice(0, 2);
+    const root = project(brief);
+    const plan = planExplore(brief, { count: 3 });
+    const { runId, runDir } = startRun(root, brief, plan);
+    buildAll(root, runDir, brief, plan);
+    const report = await runGate(root, runId, { executable });
+    for (const d of report.directions) {
+      assert.deepEqual(d.findings, [], d.id);
+      assert.equal(d.sheets.length, 2);
+    }
+  });
+});

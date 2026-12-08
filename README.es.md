@@ -24,7 +24,7 @@ Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI 
 | `refine` | Toma la ganadora y produce variaciones sutil, media y atrevida |
 | `apply` | Escribe los tokens (Tailwind v4 `@theme`, variables CSS, tema shadcn) y `DESIGN.md` |
 
-Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*.
+Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*. En un proyecto típico la primera galería se abre en unos 10 minutos; los agentes que pueden lanzar subagentes construyen las direcciones en paralelo.
 
 ## La galería
 

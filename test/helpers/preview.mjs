@@ -86,6 +86,9 @@ function region(variant) {
 
 const table = (rows) => `<table><thead><tr><th scope="col">Candidato</th><th scope="col" class="source">Fuente</th><th scope="col">Etapa</th><th scope="col" class="num">Postulación</th></tr></thead><tbody>${rows}</tbody></table>`;
 
+/** The components every test preview uses, as a direction's styles.css would hold them. */
+export const PREVIEW_CSS = CSS;
+
 /** A standalone preview of the pipeline screen in one variant. `extra` CSS and `body` override parts for negative tests. */
 export function cleanPreview(tokens, variant = 'default', { extraCss = '', body = null, lang = 'es-MX' } = {}) {
   return `<!DOCTYPE html>
@@ -101,7 +104,25 @@ ${CSS}
 ${extraCss}
 </style>
 </head>
-<body>
+${pageBody(variant, body)}`;
+}
+
+/** The same screen as build.md lays it out: linking tokens.css and styles.css instead of inlining them. */
+export function linkedPreview(variant = 'default', { title = 'Pipeline de candidatos', lang = 'es-MX' } = {}) {
+  return `<!DOCTYPE html>
+<html lang="${lang}" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+${pageBody(variant)}`;
+}
+
+function pageBody(variant, body = null) {
+  return `<body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <div class="shell">
   <aside class="sidebar">

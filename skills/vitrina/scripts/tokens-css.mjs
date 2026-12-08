@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 /**
- * Prints a direction's tokens as the two CSS blocks every preview starts
- * with: `:root` (light) and `[data-theme="dark"]`, named as in
- * reference/tokens.md. Paste them at the top of the preview's <style>.
+ * Turns a direction's tokens.json into tokens.css, the stylesheet every
+ * preview of the direction links first: the web font import, the `:root`
+ * (light) and `[data-theme="dark"]` blocks named as in reference/tokens.md,
+ * and a base layer (box sizing, body text, focus ring, reduced motion).
  *
  * Usage:
- *   node scripts/tokens-css.mjs <tokens.json>
+ *   node scripts/tokens-css.mjs <tokens.json>            prints it
+ *   node scripts/tokens-css.mjs <tokens.json> --write    writes tokens.css next to tokens.json
  *
  * Node 18+, no dependencies.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +49,33 @@ export function tokensToCss(tokens) {
   return `:root {\n${root.join('\n')}\n}\n\n[data-theme="dark"] {\n${dark.join('\n')}\n}\n`;
 }
 
+/** Rules every preview shares. Values come only from the variables above. */
+const BASE = `*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); font-size: var(--text-base); line-height: var(--leading-base); letter-spacing: var(--tracking-base); font-weight: var(--weight-base); }
+h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+img { max-width: 100%; height: auto; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-property: opacity, color, background-color, border-color !important; transition-duration: var(--duration-fast) !important; scroll-behavior: auto !important; }
+}
+`;
+
+/** The whole tokens.css for one tokens.json: font import, token blocks, base layer. */
+export function tokensStylesheet(tokens) {
+  const head = `/* tokens.css for ${tokens.name ?? tokens.id ?? 'this direction'}: generated from tokens.json by scripts/tokens-css.mjs. Do not edit; change tokens.json and run it again with --write. */
+`;
+  const font = tokens.font?.import ? `@import url("${tokens.font.import}");
+` : '';
+  return `${head}${font}
+${tokensToCss(tokens)}
+/* Base */
+${BASE}`;
+}
+
 /** The stylesheet link for the direction's web fonts, or an empty string. */
 export function fontLink(tokens) {
   return tokens.font?.import ? `<link rel="stylesheet" href="${tokens.font.import}">` : '';
@@ -55,11 +84,17 @@ export function fontLink(tokens) {
 export function main(args, { log = console.log, error = console.error, cwd = process.cwd() } = {}) {
   const file = args.find((a) => !a.startsWith('--'));
   if (!file) {
-    error('Usage: node scripts/tokens-css.mjs <tokens.json>');
+    error('Usage: node scripts/tokens-css.mjs <tokens.json> [--write]');
     return 1;
   }
   try {
-    log(tokensToCss(JSON.parse(readFileSync(path.resolve(cwd, file), 'utf8'))));
+    const source = path.resolve(cwd, file);
+    const css = tokensStylesheet(JSON.parse(readFileSync(source, 'utf8')));
+    if (args.includes('--write')) {
+      const out = path.join(path.dirname(source), 'tokens.css');
+      writeFileSync(out, css);
+      log(`wrote ${path.relative(cwd, out).split(path.sep).join('/')}`);
+    } else log(css);
     return 0;
   } catch (err) {
     error(err.message);

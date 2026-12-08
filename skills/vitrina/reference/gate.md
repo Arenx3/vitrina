@@ -25,10 +25,10 @@ While fixing, run one part at a time:
 node scripts/slop-check.mjs .vitrina/runs/001-explore/ledger
 node scripts/contrast.mjs .vitrina/runs/001-explore/ledger/tokens.json
 node scripts/capture.mjs .vitrina/runs/001-explore/ledger/pipeline.html --theme dark --viewport mobile
-node scripts/tokens-css.mjs .vitrina/runs/001-explore/ledger/tokens.json
+node scripts/tokens-css.mjs .vitrina/runs/001-explore/ledger/tokens.json --write
 ```
 
-The last one prints the `:root` and `[data-theme="dark"]` blocks for a `tokens.json`. Start every preview's `<style>` from its output so the preview and the tokens never drift apart.
+The last one rewrites the direction's `tokens.css` after a change to its `tokens.json`, so the previews and the tokens never drift apart.
 
 ## Levels
 
@@ -45,6 +45,8 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 
 | Check | Signal | Level |
 | --- | --- | --- |
+| Too close | in an `explore` run, two directions that differ on fewer than 3 of the 5 axes | block |
+| Accent clash | in an `explore` run, two accent hues less than 40° apart | block |
 | Token contrast | a pair below its minimum in [color.md](color.md), a translucent text role, a color outside sRGB | block |
 | Tokens out of sync | a color role of `tokens.json` missing from the preview or declared with another value, no `[data-theme="dark"]` block, or no `tokens.json` | block |
 | Hard-coded values | outside the two token blocks: a raw color, a raw duration, or a px value in a spacing, type, radius, border or shadow property other than 0, ±1 or ±2 px ([tokens.md](tokens.md)) | block |
@@ -82,5 +84,5 @@ Also check the direction against its own recipe: the signature element is presen
 ## Rebuilding
 
 1. Fix every block and every open warn, then run the gate again on the same run.
-2. Rebuild a failing direction at most twice. If it still fails, replace it with the next recipe from [directions.md](directions.md) that keeps the distance rule against the others, and gate the replacement.
+2. Rebuild a failing direction at most twice. If it still fails, replace it with the first recipe in the plan's "Next in line": run `node scripts/explore.mjs --only <kept ids>,<new id> --start`, replace the kept directions' folders and `run.json` entries with the ones from the old run, so their built previews and adaptations carry over, build only the new direction, and gate the new run. The gallery always shows the latest run.
 3. Open the gallery only when every direction passes, scripts and rubric. Each new gate run replaces the previous captures, so the gallery and the sheets always show the same build.
