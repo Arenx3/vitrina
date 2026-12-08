@@ -66,13 +66,14 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 | [reference/motion.md](reference/motion.md) | transitions, loading timing, reduced motion |
 | [reference/states.md](reference/states.md) | interactive states and the loading, empty and error variants |
 | [reference/anti-slop.md](reference/anti-slop.md) | before building, to avoid the patterns, and at the gate, to check for them |
+| [reference/gate.md](reference/gate.md) | running the quality gate, applying the screenshot rubric, deciding what to rebuild |
 
 ## explore
 
 1. **Discover.** Follow `reference/discovery.md`: run `node scripts/discover.mjs` on the project, decide the product tags and the 2–3 key screens, gather real content, ask at most two questions, then write `.vitrina/brief.json` and check it with `node scripts/discover.mjs --check .vitrina/brief.json`. Skip this step when a brief already exists and the user has not asked to redo it.
 2. **Pick directions.** Follow `reference/directions.md`: exclude, score and choose 3–4 recipes, separate their accents, and adapt them to the brand and fonts. Check the distance rule again after any adaptation.
-3. **Build.** Start the run as `reference/runs.md` describes: its folder and `run.json`, with each direction's recipe and adaptations. For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen and state variant, named as in `reference/runs.md`, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
-4. **Gate.** Run the quality gate on every direction, including every check in `reference/anti-slop.md`. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
+3. **Build.** Start the run as `reference/runs.md` describes: its folder and `run.json`, with each direction's recipe and adaptations. For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen and state variant, named as in `reference/runs.md`, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies; `node scripts/tokens-css.mjs <tokens.json>` prints those definitions. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
+4. **Gate.** Follow `reference/gate.md`: run `node scripts/gate.mjs`, fix every block and every open warn, then apply the rubric to each contact sheet. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
 5. **Show.** Run `node scripts/serve.mjs --open` and give the user its URL, then one line per direction: its letter and name, its axis positions and its signature element. Then wait for the pick as `reference/runs.md` describes.
 
 ## refine
@@ -110,5 +111,9 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
         <screen>.html     one standalone preview per key screen
         <screen>.<state>.html   loading, empty and error variants
     002-refine/
+  gate/
+    001-explore/
+      gate.json           the gate's findings per direction
+      <direction>/        screenshots and one contact sheet per screen
   server.json             the running gallery's port; removed when it stops
 ```

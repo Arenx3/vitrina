@@ -125,4 +125,4 @@ Previews declare every token on `:root` (light) and `[data-theme="dark"]` (dark)
 | `modes.*.color.<role>` | `--color-<role>` |
 | `modes.*.shadow.<level>` | `--shadow-<level>` |
 
-Check: outside the `:root` and `[data-theme="dark"]` blocks, a preview's CSS contains no raw color and no duration, and its only px values are `1px` borders and media query breakpoints.
+Check: outside the `:root` and `[data-theme="dark"]` blocks, a preview's CSS contains no raw color and no raw duration. Spacing, type, radius, border, outline and shadow properties take their sizes from the variables; the only px literals there are 0 and ±1 or ±2 px (hairlines, focus ring width and offset). Layout sizes that are not tokens, such as `minmax(280px, 1fr)`, `max-width` and media query breakpoints, stay in px. `node scripts/slop-check.mjs` reports the rest as Hard-coded values.
