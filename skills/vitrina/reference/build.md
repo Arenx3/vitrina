@@ -91,6 +91,17 @@ Report each change in the reply, as `token before → after` and why, so it is r
 
 Fonts load through the `@import` at the top of `tokens.css`. When the project's own font is not on Google Fonts, copy its `woff2` files from the project into `fonts/` in the direction folder and declare them with `@font-face` at the top of `styles.css`, by relative URL. Never link fonts from the project's folders or from another site.
 
+## Variations
+
+In a `refine` run the folder starts as a copy of the picked direction, already built, with `tokens.json` and `tokens.css` changed. Edit; do not rebuild from scratch.
+
+- Keep the screens, the content, the copy and the order of the regions. The user compares the three variations with the direction they picked, so only what the variation changes may differ.
+- Make `styles.css` and the previews follow the new tokens: the task lists what each change needs on screen, such as rows per table after a density move or the new signature element.
+- subtle: change no markup. If something looks wrong with the new values, report it instead of fixing it outside the tokens.
+- medium and bold: change markup only where the moved axis or the new signature needs it.
+- Apply the user's notes, quoted in the task, to every variation.
+- Do not change `axes` in `tokens.json`; the gate checks each variation against its rule ([refine.md](refine.md)).
+
 ## Done
 
 1. `node scripts/slop-check.mjs <folder>` reports no block. Fix every warn, or keep it and give the reason in the reply.

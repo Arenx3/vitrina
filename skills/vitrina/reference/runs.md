@@ -33,6 +33,8 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
   "version": 1,
   "command": "refine",
   "parent": "001-explore",
+  "from": "pop",
+  "notes": "Menos rosa, más aire entre las tarjetas",
   "screens": [
     { "id": "pipeline", "name": "Pipeline de candidatos" },
     { "id": "candidate", "name": "Perfil del candidato" }
@@ -56,6 +58,8 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
 | `version` | `1` |
 | `command` | `explore` or `refine` |
 | `parent` | `null` for `explore`; the run that was refined for `refine` |
+| `from` | `refine` only: the id of the picked direction inside `parent` |
+| `notes` | `refine` only: the user's notes from that pick, verbatim; may be empty |
 | `screens` | the brief's key screens, `id` and `name`, in the order to show them; names in the project's language |
 | `directions` | display order: the first is A, the second B. Users say "I like B", so never reorder a run the user has seen |
 | `directions[].recipe` | the recipe the direction started from |

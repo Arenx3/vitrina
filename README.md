@@ -48,6 +48,16 @@ Before the gallery opens, every direction goes through `scripts/gate.mjs`:
 
 Directions that fail are rebuilt. The rendered checks use Chrome, Edge, Brave or Chromium if one is installed (nothing is downloaded); set `VITRINA_BROWSER` to pick one. Without a browser, the gate runs the rest and says what it skipped.
 
+## Refining
+
+Pick **Refine** on a direction, say what to keep and what to change, and your agent builds three variations of it on the same screens:
+
+- **Subtle**: same character, values nudged by one step (type size, accent chroma, hue, radius, spacing).
+- **Medium**: one axis moves one position, e.g. compact to regular density.
+- **Bold**: two axes move, or the signature element is replaced.
+
+Each refine run records the run and direction it came from and your notes, and passes the same quality gate, which also checks that each variation keeps to its rule. Most choices settle in two or three rounds.
+
 ## How it is different
 
 - **Recipes, not adjectives.** Every direction is defined by measurable values: type scale, tracking, OKLCH palettes, border alpha, radius, elevation model, density, motion curves.

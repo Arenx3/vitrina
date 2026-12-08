@@ -739,9 +739,12 @@ export function checkTokensUse(tokens, preview, name) {
 export function checkDirectionTokens(tokens, brief, name) {
   const findings = [];
   const add = (check, level, detail) => findings.push(finding(check, level, name, null, detail));
-  // Mono counts as a family when a text step is set in it (a sans-accent pairing), not when it only shows code.
-  const monoInText = Object.values(tokens?.text ?? {}).some((t) => t?.family === 'mono');
-  const families = [primaryFamily(tokens?.font?.sans), primaryFamily(tokens?.font?.display), monoInText ? primaryFamily(tokens?.font?.mono) : null].filter(Boolean);
+  // Mono counts as a family when a text step is set in it or the font import loads it (a sans-accent pairing),
+  // not when it only shows code in the system mono.
+  const loaded = (String(tokens?.font?.import ?? '').split('?')[1] ?? '').split('&').filter((p) => p.startsWith('family=')).map((p) => p.slice(7).split(':')[0].replace(/\+/g, ' ').toLowerCase());
+  const mono = primaryFamily(tokens?.font?.mono);
+  const monoAccent = Object.values(tokens?.text ?? {}).some((t) => t?.family === 'mono') || loaded.includes(mono);
+  const families = [primaryFamily(tokens?.font?.sans), primaryFamily(tokens?.font?.display), monoAccent ? mono : null].filter(Boolean);
   const own = new Set([...(brief?.stack?.fonts ?? []), ...(brief?.constraints?.brand?.fonts ?? [])].map((f) => (typeof f === 'string' ? f : f?.family ?? '').toLowerCase()));
   if (new Set(families).size === 1 && DEFAULT_FONTS.includes(families[0]) && !own.has(families[0])) add('Default font only', 'warn', `${families[0]} is the only family and the project does not use it`);
   const radius = tokens?.radius ?? {};

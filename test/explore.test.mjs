@@ -175,8 +175,9 @@ describe('accent color', () => {
   it('rotates to the nearest hue clear of the others and of the status colors', () => {
     const target = rotationTarget(recipe('harbor'), [262, 305]);
     assert.equal(target, 345);
-    const console = rotationTarget(recipe('console'), [90]);
-    assert.ok(console >= 60 && console <= 220 && hueDistance(console, 90) >= 40, 'a light accent stays in 60–220');
+    const console = rotationTarget(recipe('console'), [60]);
+    assert.ok(console >= 60 && console <= 220 && hueDistance(console, 60) >= 40, 'a light accent stays in 60–220');
+    assert.equal(rotationTarget(recipe('console'), [90]), null, 'no hue 40° away keeps a bold chroma inside 60–220');
   });
 });
 
@@ -334,7 +335,9 @@ describe('from plan to gate', () => {
     tokens.axes = { ...tokens.axes, density: 'regular', typography: 'single-sans', depth: 'one-shadow' };
     writeFileSync(path.join(runDir, 'console', 'tokens.json'), JSON.stringify(tokens));
     const again = await runGate(root, runId, { capture: false });
-    assert.deepEqual(again.directions.find((d) => d.id === 'console').findings.map((f) => f.check), ['Too close']);
+    const findings = again.directions.find((d) => d.id === 'console').findings;
+    assert.equal(findings[0].check, 'Too close');
+    assert.deepEqual(findings.filter((f) => f.check === 'Axis mismatch').map((f) => f.detail.split(':')[0]), ['density', 'density', 'depth', 'typography'], 'relabelled axes no longer match the tokens');
   });
 
   const executable = findBrowser();

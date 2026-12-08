@@ -48,6 +48,16 @@ Antes de abrir la galería, cada dirección pasa por `scripts/gate.mjs`:
 
 Las direcciones que fallan se rehacen. Las revisiones renderizadas usan Chrome, Edge, Brave o Chromium si hay uno instalado (no se descarga nada); define `VITRINA_BROWSER` para elegir uno. Sin navegador, el filtro corre lo demás y dice qué se saltó.
 
+## Refinar
+
+Elige **Refine** en una dirección, di qué conservar y qué cambiar, y tu agente construye tres variaciones de ella sobre las mismas pantallas:
+
+- **Sutil**: el mismo carácter, con valores movidos un paso (tamaño de texto, croma y tono del acento, radio, espaciado).
+- **Media**: un eje se mueve una posición, por ejemplo de densidad compacta a regular.
+- **Atrevida**: se mueven dos ejes, o se reemplaza el elemento distintivo.
+
+Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa por el mismo filtro de calidad, que además comprueba que cada variación cumpla su regla. La mayoría de las elecciones se resuelven en dos o tres rondas.
+
 ## En qué es distinta
 
 - **Recetas, no adjetivos.** Cada dirección se define con valores medibles: escala tipográfica, tracking, paletas OKLCH, opacidad de bordes, radio, modelo de elevación, densidad, curvas de animación.

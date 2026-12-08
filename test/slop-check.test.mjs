@@ -139,6 +139,10 @@ describe('type and shape', () => {
     assert.ok(checks(checkDirectionTokens(inter, brief, 't')).includes('Default font only'));
     assert.ok(!checks(checkDirectionTokens(inter, { stack: { fonts: [{ family: 'Inter' }] } }, 't')).includes('Default font only'));
     assert.ok(!checks(checkDirectionTokens(recipe('console'), brief, 't')).includes('Default font only'), 'a mono accent is a second family');
+    const loadedMono = { ...inter, font: { ...inter.font, mono: '"JetBrains Mono", ui-monospace, monospace', import: 'https://fonts.googleapis.com/css2?family=Inter:wght@400..600&family=JetBrains+Mono:wght@400;500&display=swap' } };
+    assert.ok(!checks(checkDirectionTokens(loadedMono, brief, 't')).includes('Default font only'), 'a loaded mono is a second family');
+    const systemMono = { ...loadedMono, font: { ...loadedMono.font, import: 'https://fonts.googleapis.com/css2?family=Inter:wght@400..600&display=swap' } };
+    assert.ok(checks(checkDirectionTokens(systemMono, brief, 't')).includes('Default font only'), 'a mono that is not loaded is not');
   });
 
   it('warns about round everything', () => {
