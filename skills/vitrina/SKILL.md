@@ -54,6 +54,7 @@ Load a reference when the step needs it, not before.
 
 | File | Load when |
 | --- | --- |
+| [reference/directions.md](reference/directions.md) | picking directions; then load only the recipes picked from `reference/directions/` |
 | [reference/tokens.md](reference/tokens.md) | writing or reading any `tokens.json` or preview CSS |
 | [reference/color.md](reference/color.md) | building the light and dark palettes, checking contrast |
 | [reference/typography.md](reference/typography.md) | choosing families and setting the type scale |
@@ -65,9 +66,9 @@ Load a reference when the step needs it, not before.
 
 ## explore
 
-1. **Discover.** Read the project and write `.vitrina/brief.json`: stack (framework, Tailwind version, component library, existing tokens and fonts), the 2–3 screens that matter most, real content for them, and constraints (locale, brand colors, accessibility needs).
-2. **Pick directions.** Choose 3–4 that fit the product, then check every pair against the distance rule and swap the weakest fit until it holds. If the project has brand colors, keep them in every direction and get the distance from the other axes.
-3. **Build.** For each direction, write its `tokens.json` and one standalone HTML file per key screen, using every reference in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
+1. **Discover.** Read the project and write `.vitrina/brief.json`: product tags from `reference/directions.md`, stack (framework, Tailwind version, component library, existing tokens and fonts), the 2–3 screens that matter most, real content for them, and constraints (locale, brand colors, accessibility needs).
+2. **Pick directions.** Follow `reference/directions.md`: exclude, score and choose 3–4 recipes, separate their accents, and adapt them to the brand and fonts. Check the distance rule again after any adaptation.
+3. **Build.** For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
 4. **Gate.** Run the quality gate on every direction, including every check in `reference/anti-slop.md`. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
 5. **Show.** Open the gallery and give one line per direction: its name, its axis positions and its signature element. Then wait for the pick.
 
