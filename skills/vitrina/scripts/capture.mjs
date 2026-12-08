@@ -1,0 +1,643 @@
+#!/usr/bin/env node
+/**
+ * Renders previews in a local Chrome, Edge, Brave or Chromium through the
+ * DevTools protocol: screenshots at 1440 × 900 and 390 × 844, a contact
+ * sheet per screen for the rubric, and the anti-slop checks that need
+ * layout (centering, weight, hierarchy, spacing, target size, overflow,
+ * rendered text contrast).
+ *
+ * Usage:
+ *   node scripts/capture.mjs --find
+ *   node scripts/capture.mjs <preview.html> [--theme light|dark] [--viewport desktop|mobile] [--out shot.png]
+ *
+ * Set VITRINA_BROWSER to a browser executable to choose one.
+ * Node 18+, no dependencies: the WebSocket client is built in.
+ */
+
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { contrastRatio, parseColor } from './contrast.mjs';
+
+export const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
+
+// ---------------------------------------------------------------------------
+// Browser
+// ---------------------------------------------------------------------------
+
+function playwrightBrowsers(env) {
+  const roots = [
+    env.PLAYWRIGHT_BROWSERS_PATH,
+    process.platform === 'win32' && env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'ms-playwright'),
+    process.platform === 'darwin' && path.join(os.homedir(), 'Library', 'Caches', 'ms-playwright'),
+    process.platform === 'linux' && path.join(os.homedir(), '.cache', 'ms-playwright'),
+  ].filter(Boolean);
+  const out = [];
+  for (const root of roots) {
+    let entries = [];
+    try {
+      entries = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
+    } catch {
+      continue;
+    }
+    for (const dir of entries) {
+      out.push(
+        path.join(root, dir, 'chrome-win', 'chrome.exe'),
+        path.join(root, dir, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
+        path.join(root, dir, 'chrome-linux', 'chrome'),
+      );
+    }
+  }
+  return out;
+}
+
+/** The first Chromium-based browser found: VITRINA_BROWSER, then the usual install paths, then Playwright's cache. */
+export function findBrowser(env = process.env) {
+  const candidates = [env.VITRINA_BROWSER, env.CHROME_PATH];
+  if (process.platform === 'win32') {
+    const roots = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean);
+    for (const rel of ['Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe', 'Chromium\\Application\\chrome.exe']) {
+      for (const root of roots) candidates.push(path.join(root, rel));
+    }
+  } else if (process.platform === 'darwin') {
+    for (const app of ['Google Chrome.app/Contents/MacOS/Google Chrome', 'Chromium.app/Contents/MacOS/Chromium', 'Microsoft Edge.app/Contents/MacOS/Microsoft Edge', 'Brave Browser.app/Contents/MacOS/Brave Browser']) {
+      candidates.push(path.join('/Applications', app), path.join(os.homedir(), 'Applications', app));
+    }
+  } else {
+    const dirs = (env.PATH ?? '').split(path.delimiter).filter(Boolean);
+    for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'microsoft-edge-stable', 'brave-browser']) {
+      for (const dir of dirs) candidates.push(path.join(dir, name));
+    }
+  }
+  candidates.push(...playwrightBrowsers(env));
+  return candidates.find((c) => c && existsSync(c)) ?? null;
+}
+
+function startBrowser(executable, { noSandbox = false, timeout = 20000 } = {}) {
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'vitrina-browser-'));
+  const args = [
+    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+    '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--disable-extensions', '--disable-sync', '--disable-background-networking',
+    '--disable-component-update', '--disable-default-apps', '--force-color-profile=srgb', '--font-render-hinting=none',
+    ...(noSandbox ? ['--no-sandbox'] : []),
+    'about:blank',
+  ];
+  const child = spawn(executable, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const cleanup = () => {
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // the OS cleans the temp folder eventually
+    }
+  };
+  return new Promise((resolve, reject) => {
+    let stderr = '';
+    const fail = (message) => {
+      clearTimeout(timer);
+      child.kill();
+      cleanup();
+      reject(new Error(message));
+    };
+    const timer = setTimeout(() => fail(`the browser did not start within ${timeout / 1000} s`), timeout);
+    child.on('error', (err) => fail(err.message));
+    child.on('exit', (code) => fail(`the browser exited with code ${code}: ${stderr.trim().split('\n').slice(-2).join(' ')}`));
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+      const m = /DevTools listening on (ws:\/\/\S+)/.exec(stderr);
+      if (m) {
+        clearTimeout(timer);
+        child.removeAllListeners('exit');
+        resolve({ child, wsUrl: m[1], cleanup });
+      }
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// WebSocket client (RFC 6455, text frames, client masking)
+// ---------------------------------------------------------------------------
+
+function encodeFrame(opcode, payload) {
+  const len = payload.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(2);
+    header[1] = 0x80 | len;
+  } else if (len < 65536) {
+    header = Buffer.alloc(4);
+    header[1] = 0x80 | 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[1] = 0x80 | 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  header[0] = 0x80 | opcode;
+  const mask = randomBytes(4);
+  const body = Buffer.alloc(len);
+  for (let i = 0; i < len; i++) body[i] = payload[i] ^ mask[i & 3];
+  return Buffer.concat([header, mask, body]);
+}
+
+function connectWebSocket(url) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const req = httpRequest({
+      host: target.hostname,
+      port: target.port,
+      path: target.pathname + target.search,
+      headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') },
+    });
+    req.on('error', reject);
+    req.on('response', (res) => reject(new Error(`WebSocket upgrade refused: ${res.statusCode}`)));
+    req.on('upgrade', (res, socket, head) => {
+      socket.setNoDelay(true);
+      const handlers = { message: () => {}, close: () => {} };
+      let buffer = head && head.length ? Buffer.from(head) : Buffer.alloc(0);
+      let fragments = [];
+      const parse = () => {
+        while (buffer.length >= 2) {
+          const fin = (buffer[0] & 0x80) !== 0;
+          const opcode = buffer[0] & 0x0f;
+          const masked = (buffer[1] & 0x80) !== 0;
+          let len = buffer[1] & 0x7f;
+          let offset = 2;
+          if (len === 126) {
+            if (buffer.length < 4) return;
+            len = buffer.readUInt16BE(2);
+            offset = 4;
+          } else if (len === 127) {
+            if (buffer.length < 10) return;
+            len = Number(buffer.readBigUInt64BE(2));
+            offset = 10;
+          }
+          const maskOffset = offset;
+          if (masked) offset += 4;
+          if (buffer.length < offset + len) return;
+          let payload = buffer.subarray(offset, offset + len);
+          if (masked) {
+            const mask = buffer.subarray(maskOffset, maskOffset + 4);
+            payload = Buffer.from(payload.map((b, i) => b ^ mask[i & 3]));
+          }
+          buffer = buffer.subarray(offset + len);
+          if (opcode === 0x8) {
+            socket.end();
+            return;
+          }
+          if (opcode === 0x9) socket.write(encodeFrame(0xa, payload));
+          else if (opcode === 0x1 || opcode === 0x2 || opcode === 0x0) {
+            fragments.push(Buffer.from(payload));
+            if (fin) {
+              const message = Buffer.concat(fragments).toString('utf8');
+              fragments = [];
+              handlers.message(message);
+            }
+          }
+        }
+      };
+      socket.on('data', (chunk) => {
+        buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
+        parse();
+      });
+      socket.on('close', () => handlers.close());
+      socket.on('error', () => handlers.close());
+      parse();
+      resolve({
+        send: (text) => socket.write(encodeFrame(0x1, Buffer.from(text, 'utf8'))),
+        onMessage: (fn) => { handlers.message = fn; },
+        onClose: (fn) => { handlers.close = fn; },
+        close: () => {
+          try {
+            socket.end(encodeFrame(0x8, Buffer.alloc(0)));
+          } catch {
+            // already closed
+          }
+        },
+      });
+    });
+    req.end();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// DevTools protocol
+// ---------------------------------------------------------------------------
+
+class Devtools {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 0;
+    this.pending = new Map();
+    this.listeners = new Set();
+    ws.onMessage((text) => {
+      const msg = JSON.parse(text);
+      if (msg.id !== undefined && this.pending.has(msg.id)) {
+        const { resolve, reject, timer } = this.pending.get(msg.id);
+        clearTimeout(timer);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(`${msg.error.message}${msg.error.data ? `: ${msg.error.data}` : ''}`));
+        else resolve(msg.result);
+      } else for (const fn of this.listeners) fn(msg);
+    });
+    ws.onClose(() => {
+      for (const { reject, timer } of this.pending.values()) {
+        clearTimeout(timer);
+        reject(new Error('the browser closed the connection'));
+      }
+      this.pending.clear();
+    });
+  }
+
+  send(method, params = {}, sessionId = undefined, timeout = 30000) {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${method} timed out`));
+      }, timeout);
+      this.pending.set(id, { resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  }
+
+  waitFor(method, sessionId, timeout = 20000) {
+    return new Promise((resolve, reject) => {
+      const fn = (msg) => {
+        if (msg.method === method && msg.sessionId === sessionId) {
+          clearTimeout(timer);
+          this.listeners.delete(fn);
+          resolve(msg.params);
+        }
+      };
+      const timer = setTimeout(() => {
+        this.listeners.delete(fn);
+        reject(new Error(`no ${method} within ${timeout / 1000} s`));
+      }, timeout);
+      this.listeners.add(fn);
+    });
+  }
+}
+
+/** Opens a headless browser. Resolves to { browser, open(), close() }; open() gives a page. */
+export async function launch(executable = findBrowser()) {
+  if (!executable) throw new Error('No Chrome, Edge, Brave or Chromium found. Set VITRINA_BROWSER to one.');
+  let started;
+  try {
+    started = await startBrowser(executable);
+  } catch (err) {
+    if (process.platform !== 'linux') throw err;
+    started = await startBrowser(executable, { noSandbox: true });
+  }
+  const ws = await connectWebSocket(started.wsUrl);
+  const devtools = new Devtools(ws);
+  const version = await devtools.send('Browser.getVersion').catch(() => ({ product: path.basename(executable) }));
+
+  async function open() {
+    const { targetId } = await devtools.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await devtools.send('Target.attachToTarget', { targetId, flatten: true });
+    const send = (method, params, timeout) => devtools.send(method, params, sessionId, timeout);
+    const errors = [];
+    devtools.listeners.add((msg) => {
+      if (msg.sessionId === sessionId && msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? msg.params.exceptionDetails?.text ?? 'script error');
+    });
+    await send('Page.enable');
+    await send('Runtime.enable');
+    const evaluate = async (expression) => {
+      const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+      return result.result.value;
+    };
+
+    /** Loads a file at a viewport, in light or dark, with motion settled and fonts loaded. */
+    async function load(file, { theme = 'light', viewport = 'desktop', width, height } = {}) {
+      const size = width ? { width, height } : VIEWPORTS[viewport];
+      errors.length = 0;
+      await send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: viewport === 'mobile' });
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: theme }] });
+      const loaded = devtools.waitFor('Page.loadEventFired', sessionId);
+      await send('Page.navigate', { url: pathToFileURL(file).href });
+      await loaded;
+      await evaluate(`(async () => {
+        const style = document.createElement('style');
+        style.textContent = '*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;caret-color:transparent!important}';
+        document.head.append(style);
+        ${theme === 'dark' ? "document.documentElement.setAttribute('data-theme', 'dark');" : "document.documentElement.removeAttribute('data-theme');"}
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 4000))]);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+    }
+
+    async function screenshot(out) {
+      const { data } = await send('Page.captureScreenshot', { format: 'png' }, 60000);
+      mkdirSync(path.dirname(out), { recursive: true });
+      writeFileSync(out, Buffer.from(data, 'base64'));
+      return out;
+    }
+
+    return {
+      load,
+      screenshot,
+      evaluate,
+      probe: () => evaluate(PROBE),
+      errors: () => [...errors],
+      close: () => devtools.send('Target.closeTarget', { targetId }).catch(() => {}),
+    };
+  }
+
+  async function close() {
+    await devtools.send('Browser.close', {}, undefined, 5000).catch(() => {});
+    ws.close();
+    await new Promise((resolve) => {
+      if (started.child.exitCode !== null) return resolve();
+      const timer = setTimeout(() => {
+        started.child.kill();
+        resolve();
+      }, 3000);
+      started.child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    started.cleanup();
+  }
+
+  return { browser: version.product ?? path.basename(executable), executable, open, close };
+}
+
+// ---------------------------------------------------------------------------
+// Probe: measured in the page, judged here
+// ---------------------------------------------------------------------------
+
+const PROBE = `(() => {
+  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '' };
+  const root = document.documentElement;
+  out.subtle = getComputedStyle(root).getPropertyValue('--color-text-subtle').trim();
+  out.overflow = Math.max(0, Math.round(root.scrollWidth - root.clientWidth));
+  const hidden = (el) => el.closest('[hidden],[aria-hidden="true"],template,noscript,svg,head');
+  const visible = (el) => {
+    const s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0;
+  };
+  const backgrounds = (el) => {
+    const chain = [];
+    for (let n = el; n; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.backgroundImage !== 'none') return null;
+      if (s.backgroundColor && s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent') chain.push(s.backgroundColor);
+    }
+    return chain;
+  };
+  const blocks = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const text = node.textContent.replace(/\\s+/g, ' ').trim();
+    const el = node.parentElement;
+    if (!text || !el || seen.has(el) || hidden(el) || !visible(el)) continue;
+    seen.add(el);
+    let block = el;
+    while (block.parentElement && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement;
+    if (!blocks.has(block)) blocks.set(block, blocks.size);
+    const s = getComputedStyle(el);
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    out.texts.push({
+      text: text.slice(0, 60), length: text.length, tag: el.tagName.toLowerCase(),
+      size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400,
+      align: getComputedStyle(block).textAlign, block: blocks.get(block), lines,
+      color: s.color, backgrounds: backgrounds(el), disabled: Boolean(el.closest(':disabled,[aria-disabled="true"]')),
+    });
+  }
+  const interactive = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=option],[tabindex]:not([tabindex="-1"])';
+  for (const el of document.querySelectorAll(interactive)) {
+    if (hidden(el) || !visible(el)) continue;
+    const s = getComputedStyle(el);
+    if (el.tagName === 'A' && s.display === 'inline' && (el.parentElement?.textContent.trim().length ?? 0) > el.textContent.trim().length) continue;
+    const r = el.getBoundingClientRect();
+    let w = r.width;
+    let h = r.height;
+    if (el.type === 'checkbox' || el.type === 'radio') {
+      const label = el.closest('label') || (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
+      if (label) {
+        const lr = label.getBoundingClientRect();
+        w = Math.max(w, lr.width);
+        h = Math.max(h, lr.height);
+      }
+    }
+    if (w < 24 || h < 24) out.targets.push({ tag: el.tagName.toLowerCase(), name: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('type') || '').trim().slice(0, 40), w: Math.round(w), h: Math.round(h) });
+  }
+  for (const parent of document.body.querySelectorAll('*')) {
+    if (hidden(parent) || parent.children.length < 3) continue;
+    const kids = [...parent.children].filter((k) => visible(k) && !['absolute', 'fixed'].includes(getComputedStyle(k).position));
+    for (let i = 1; i < kids.length; i++) {
+      const a = kids[i - 1].getBoundingClientRect();
+      const b = kids[i].getBoundingClientRect();
+      const gap = Math.round(b.top - a.bottom);
+      if (gap > 0 && Math.abs(b.left - a.left) < 2) out.gaps.push(gap);
+    }
+  }
+  return out;
+})()`;
+
+const near = (a, b) => a && b && Math.abs(a.r - b.r) < 0.01 && Math.abs(a.g - b.g) < 0.01 && Math.abs(a.b - b.b) < 0.01;
+
+/** Turns probe measurements into anti-slop findings. `where`: { file, viewport, theme }. */
+export function judgeProbe(probe, where = {}) {
+  const findings = [];
+  const add = (check, level, detail) => findings.push({ check, level, file: where.file ?? null, line: null, detail: `${detail} (${where.viewport ?? 'desktop'}, ${where.theme ?? 'light'})`, source: 'rendered' });
+  const texts = probe.texts ?? [];
+  const blocks = new Map(texts.map((t) => [t.block, t.align]));
+  const isCenter = (a) => a === 'center' || a === '-webkit-center';
+  const centered = [...blocks.values()].filter(isCenter).length;
+  if (blocks.size >= 5 && centered / blocks.size > 0.4) add('Everything centered', 'block', `${Math.round((centered / blocks.size) * 100)}% of text blocks are centered`);
+  if (where.viewport !== 'mobile') {
+    const long = texts.find((t) => isCenter(t.align) && t.lines > 2);
+    if (long) add('Everything centered', 'block', `centered text of ${long.lines} lines: "${long.text}"`);
+  }
+  if (texts.length >= 10) {
+    const bold = texts.filter((t) => t.weight >= 600).length / texts.length;
+    if (bold > 0.3) add('Everything bold', 'warn', `${Math.round(bold * 100)}% of text at weight 600 or more`);
+  }
+  if (texts.length >= 5) {
+    const sizes = texts.map((t) => t.size).filter((s) => s > 0);
+    const ratio = Math.max(...sizes) / Math.min(...sizes);
+    if (ratio < 1.5) add('Flat hierarchy', 'warn', `largest text is ${ratio.toFixed(2)}× the smallest`);
+  }
+  const gaps = probe.gaps ?? [];
+  if (gaps.length >= 8) {
+    const counts = new Map();
+    for (const g of gaps) counts.set(g, (counts.get(g) ?? 0) + 1);
+    const [value, count] = [...counts].sort((a, b) => b[1] - a[1])[0];
+    if (count / gaps.length > 0.75) add('Uniform spacing', 'warn', `${Math.round((count / gaps.length) * 100)}% of sibling gaps are ${value}px`);
+  }
+  if (probe.targets?.length) add('Tiny targets', 'block', `${probe.targets.length} target${probe.targets.length === 1 ? '' : 's'} under 24 × 24 px, e.g. ${probe.targets.slice(0, 3).map((t) => `<${t.tag}> "${t.name}" ${t.w}×${t.h}`).join('; ')}`);
+  if (where.viewport === 'mobile' && probe.overflow > 1) add('Horizontal overflow', 'block', `the page is ${probe.overflow}px wider than the 390px viewport`);
+  const subtle = parseColor(probe.subtle);
+  const low = [];
+  for (const t of texts) {
+    if (t.disabled || !t.backgrounds) continue;
+    const fg = parseColor(t.color);
+    if (!fg) continue;
+    let back = { r: where.theme === 'dark' ? 0 : 1, g: where.theme === 'dark' ? 0 : 1, b: where.theme === 'dark' ? 0 : 1, alpha: 1 };
+    let readable = true;
+    for (const c of [...t.backgrounds].reverse()) {
+      const color = parseColor(c);
+      if (!color) {
+        readable = false;
+        break;
+      }
+      back = color.alpha < 1 ? { ...back, r: color.alpha * color.r + (1 - color.alpha) * back.r, g: color.alpha * color.g + (1 - color.alpha) * back.g, b: color.alpha * color.b + (1 - color.alpha) * back.b } : color;
+    }
+    if (!readable) continue;
+    const large = t.size >= 24 || (t.size >= 18.66 && t.weight >= 700);
+    const min = large || near(fg, subtle) ? 3 : 4.5;
+    const ratio = contrastRatio(fg, back);
+    if (ratio + 0.005 < min) low.push(`"${t.text}" ${ratio.toFixed(2)}:1 < ${min}:1`);
+  }
+  if (low.length) add('Text contrast', 'block', `${low.length} text element${low.length === 1 ? '' : 's'} below the minimum, e.g. ${low.slice(0, 3).join('; ')}`);
+  return findings;
+}
+
+// ---------------------------------------------------------------------------
+// Directions and sheets
+// ---------------------------------------------------------------------------
+
+const PREVIEW_FILE = /^([a-z0-9][a-z0-9-]*?)(?:\.(loading|empty|error))?\.html$/;
+const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function sheetHtml(title, cells) {
+  const figure = (cell, width, height, extra = '') => (cell?.file
+    ? `<figure><figcaption>${escapeHtml(cell.label)}</figcaption><img src="${escapeHtml(path.basename(cell.file))}" width="${width}" height="${height}"${extra}></figure>`
+    : `<figure><figcaption>${escapeHtml(cell?.label ?? '')}</figcaption><div class="missing" style="width:${width}px;height:${height}px">not built</div></figure>`);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;padding:16px;width:1456px;background:#f4f4f5;color:#18181b;font:600 13px/1.3 system-ui,sans-serif}
+h1{margin:0 0 12px;font-size:16px}
+.row{display:flex;gap:16px;align-items:flex-start;margin-bottom:16px}
+figure{margin:0}figcaption{margin-bottom:6px}
+img,.missing{display:block;border:1px solid #d4d4d8;object-fit:cover;object-position:top left;background:#fff}
+.missing{display:grid;place-items:center;color:#71717a;font-weight:500}
+.squint{filter:blur(6px) grayscale(1)}
+</style></head><body><h1>${escapeHtml(title)}</h1>
+<div class="row">${figure(cells.main, 720, 450)}${figure(cells.mobile, 208, 450)}${figure(cells.squint, 464, 290, ' class="squint"')}</div>
+<div class="row">${figure(cells.other, 348, 218)}${figure(cells.loading, 348, 218)}${figure(cells.empty, 348, 218)}${figure(cells.error, 348, 218)}</div>
+</body></html>`;
+}
+
+/**
+ * Captures one direction: per screen, the default variant in its designed mode on desktop and
+ * mobile and in the other mode on desktop, plus each state variant on desktop; then a contact sheet.
+ * Returns { captures, sheets, findings }.
+ */
+export async function captureDirection(page, dir, outDir, { screens = null, name = path.basename(dir), mode = 'light' } = {}) {
+  const files = {};
+  for (const f of readdirSync(dir)) {
+    const m = PREVIEW_FILE.exec(f);
+    if (m) (files[m[1]] ??= {})[m[2] ?? 'default'] = path.join(dir, f);
+  }
+  const other = mode === 'dark' ? 'light' : 'dark';
+  const captures = [];
+  const sheets = [];
+  const findings = [];
+  for (const screen of screens ?? Object.keys(files).sort()) {
+    const variants = files[screen];
+    if (!variants) continue;
+    const cells = {};
+    const shots = [
+      ['main', 'default', mode, 'desktop', `Desktop · ${mode}`],
+      ['mobile', 'default', mode, 'mobile', `Mobile · ${mode}`],
+      ['other', 'default', other, 'desktop', `Desktop · ${other}`],
+      ['loading', 'loading', mode, 'desktop', 'Loading'],
+      ['empty', 'empty', mode, 'desktop', 'Empty'],
+      ['error', 'error', mode, 'desktop', 'Error'],
+    ];
+    for (const [cell, variant, theme, viewport, label] of shots) {
+      const file = variants[variant];
+      if (!file) {
+        cells[cell] = { label };
+        continue;
+      }
+      const out = path.join(outDir, `${screen}.${variant}.${theme}.${viewport}.png`);
+      await page.load(file, { theme, viewport });
+      await page.screenshot(out);
+      captures.push(out);
+      cells[cell] = { label, file: out };
+      const where = { file: path.basename(file), viewport, theme };
+      findings.push(...judgeProbe(await page.probe(), where));
+      for (const message of page.errors()) findings.push({ check: 'Script error', level: 'warn', file: where.file, line: null, detail: message, source: 'rendered' });
+    }
+    cells.squint = cells.main.file ? { label: 'Squint test', file: cells.main.file } : { label: 'Squint test' };
+    const sheetFile = path.join(outDir, `sheet-${screen}.html`);
+    writeFileSync(sheetFile, sheetHtml(`${name} · ${screen}`, cells));
+    await page.load(sheetFile, { width: 1488, height: 800 });
+    const height = await page.evaluate('document.documentElement.scrollHeight');
+    await page.load(sheetFile, { width: 1488, height: Math.min(4000, height) });
+    sheets.push(await page.screenshot(path.join(outDir, `sheet-${screen}.png`)));
+    unlinkSync(sheetFile);
+  }
+  const unique = new Map();
+  for (const f of findings) {
+    const key = `${f.check}|${f.file}`;
+    if (!unique.has(key)) unique.set(key, f);
+  }
+  return { captures, sheets, findings: [...unique.values()] };
+}
+
+// ---------------------------------------------------------------------------
+// Command line
+// ---------------------------------------------------------------------------
+
+export async function main(args, { log = console.log, error = console.error } = {}) {
+  if (args.includes('--find')) {
+    const found = findBrowser();
+    if (found) log(found);
+    else error('No Chrome, Edge, Brave or Chromium found. Set VITRINA_BROWSER to one.');
+    return found ? 0 : 1;
+  }
+  const get = (flag, fallback) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : fallback);
+  const file = args.find((a, i) => !a.startsWith('--') && !['--theme', '--viewport', '--out'].includes(args[i - 1]));
+  const theme = get('--theme', 'light');
+  const viewport = get('--viewport', 'desktop');
+  if (!file || !existsSync(file) || !['light', 'dark'].includes(theme) || !VIEWPORTS[viewport]) {
+    error('Usage: node scripts/capture.mjs --find\n       node scripts/capture.mjs <preview.html> [--theme light|dark] [--viewport desktop|mobile] [--out shot.png]');
+    return 1;
+  }
+  const out = path.resolve(get('--out', file.replace(/\.html$/, `.${theme}.${viewport}.png`)));
+  const browser = await launch();
+  try {
+    const page = await browser.open();
+    await page.load(path.resolve(file), { theme, viewport });
+    await page.screenshot(out);
+    const findings = judgeProbe(await page.probe(), { file: path.basename(file), theme, viewport });
+    log(`${browser.browser}: ${out}`);
+    for (const f of findings) log(`  ${f.level.padEnd(5)} ${f.check} · ${f.detail}`);
+    for (const message of page.errors()) log(`  warn  Script error · ${message}`);
+    return findings.some((f) => f.level === 'block') ? 1 : 0;
+  } finally {
+    await browser.close();
+  }
+}
+
+function invokedDirectly() {
+  if (!process.argv[1]) return false;
+  const self = fileURLToPath(import.meta.url);
+  const invoked = path.resolve(process.argv[1]);
+  return process.platform === 'win32' ? self.toLowerCase() === invoked.toLowerCase() : self === invoked;
+}
+
+if (invokedDirectly()) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => {
+    console.error(err.message);
+    process.exitCode = 1;
+  });
+}

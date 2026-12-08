@@ -1,0 +1,86 @@
+# Quality gate
+
+Nothing reaches the gallery until every direction in the run passes the gate. The gate has two halves: scripts that measure what can be measured, and a rubric the agent applies to the screenshots the scripts take. A direction that fails is rebuilt, never shown with a caveat.
+
+## Run it
+
+From the project root, after every direction of the run is built:
+
+```
+node scripts/gate.mjs                 # the latest run
+node scripts/gate.mjs 002-refine      # a run by id, or by its folder path
+```
+
+For each direction it runs, in order:
+
+1. **Token contrast**, `scripts/contrast.mjs`: every text and surface pair in [color.md](color.md) "Contrast minimums", in both modes, from `tokens.json`. Text roles must be opaque and every color must be inside the sRGB gamut.
+2. **Static checks**, `scripts/slop-check.mjs`: the anti-slop signals that can be read from HTML and CSS, plus the preview rules below.
+3. **Rendered checks**, `scripts/capture.mjs`: each screen loaded in a headless browser with reduced motion, measured, and captured: the default variant in its designed mode on desktop (1440 × 900) and mobile (390 × 844), the other mode on desktop, and the loading, empty and error variants. Then one contact sheet per screen.
+
+It prints one line per direction, `pass` or `FAIL`, with each open finding as `level check · file:line · detail`, then the contact sheet paths. The full report is `.vitrina/gate/<run>/gate.json`, next to the captures. It exits 1 when any direction fails.
+
+While fixing, run one part at a time:
+
+```
+node scripts/slop-check.mjs .vitrina/runs/001-explore/ledger
+node scripts/contrast.mjs .vitrina/runs/001-explore/ledger/tokens.json
+node scripts/capture.mjs .vitrina/runs/001-explore/ledger/pipeline.html --theme dark --viewport mobile
+node scripts/tokens-css.mjs .vitrina/runs/001-explore/ledger/tokens.json
+```
+
+The last one prints the `:root` and `[data-theme="dark"]` blocks for a `tokens.json`. Start every preview's `<style>` from its output so the preview and the tokens never drift apart.
+
+## Levels
+
+| Level | Means | To pass |
+| --- | --- | --- |
+| block | the direction is not shown as built | fix it; blocks are never accepted, whatever the recipe says |
+| warn | a pattern that is usually a shortcut | fix it, or keep it with a reason in `run.json` `directions[].warnings` as [runs.md](runs.md) shows; the gate reads that list and marks the finding accepted |
+
+A reason names something about this product ("the candidate panel floats over the board and the blur keeps the board legible"), not about taste ("it looks nice"). At most two accepted warnings per direction: the gate blocks a third as "Too many exceptions", because by then the direction is wrong for the product.
+
+## Preview rules
+
+Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules every preview follows:
+
+| Check | Signal | Level |
+| --- | --- | --- |
+| Token contrast | a pair below its minimum in [color.md](color.md), a translucent text role, a color outside sRGB | block |
+| Tokens out of sync | a color role of `tokens.json` missing from the preview or declared with another value, no `[data-theme="dark"]` block, or no `tokens.json` | block |
+| Hard-coded values | outside the two token blocks: a raw color, a raw duration, or a px value in a spacing, type, radius, border or shadow property other than 0, ±1 or ±2 px ([tokens.md](tokens.md)) | block |
+| Missing states | a key screen without its default, loading, empty and error files | block |
+| Missing viewport | no `<meta name="viewport" content="width=device-width, initial-scale=1">` | block |
+| Reduced motion | no `@media (prefers-reduced-motion: reduce)` block ([motion.md](motion.md)) | block |
+| Horizontal overflow | the mobile capture is wider than 390 px | block |
+| Text contrast | a rendered text below 4.5:1 against what it actually sits on; 3:1 for large text and `text-subtle` | block |
+| Language | `<html lang>` missing or different from the brief's locale | warn |
+| Loading state | the loading variant has no `aria-busy="true"` region | warn |
+| Error state | the error variant has no retry or recovery button | warn |
+| Script error | a preview throws while loading | warn |
+| Capture failed | the browser could not load or capture a preview | warn |
+
+## The browser
+
+`scripts/capture.mjs` drives a Chromium-based browser already on the machine (Chrome, Edge, Brave or Chromium, or Playwright's Chromium) through its DevTools protocol; nothing is installed. `node scripts/capture.mjs --find` prints the one it will use. Set `VITRINA_BROWSER` to a browser's executable path to choose another.
+
+With no browser, the gate still runs the token and static checks; the report lists the rendered checks it skipped in `notChecked`. If the agent has its own way to take screenshots, capture each preview with it at the two viewport sizes and apply the rubric to those. If it has none, say so in one line when showing the gallery: which checks did not run, and that setting `VITRINA_BROWSER` turns them on.
+
+## Rubric
+
+After the scripts pass, open each contact sheet (`.vitrina/gate/<run>/<direction>/sheet-<screen>.png`) and score the five criteria. The sheet shows, in its first row, the desktop capture in the designed mode, the mobile capture and the same desktop capture blurred and greyed for the squint test; in its second row, the other mode and the loading, empty and error variants.
+
+| Criterion | Look at | Passes when |
+| --- | --- | --- |
+| Focal point | desktop and squint | one element per screen reads first: the page title, the primary action or the key data. In the squint cell, exactly one region stands out by size, weight or contrast; none of the others competes with it |
+| Hierarchy | squint | three distinct levels are visible when blurred: page title, section headings, body and data. If headings and body merge into one grey, the steps are too close |
+| Spacing rhythm | desktop and mobile | space inside a group is visibly smaller than space between groups ([layout.md](layout.md) proximity rule); no region is crammed while a neighbor floats in empty space; the mobile capture keeps the same grouping |
+| Alignment | desktop | content blocks start on at most 3 vertical lines ([layout.md](layout.md)); numeric columns and row actions align right; nothing is off by a few pixels from the line beside it |
+| States | second row | the other mode keeps the same hierarchy with no washed-out or glaring surface; loading mirrors the layout it replaces; empty and error follow [states.md](states.md), with their message centered in the data region and the toolbar still visible |
+
+Also check the direction against its own recipe: the signature element is present and visible at first glance, and the axis positions in `run.json` are what the captures show. A direction that passes every script but fails a criterion is rebuilt like any other failure.
+
+## Rebuilding
+
+1. Fix every block and every open warn, then run the gate again on the same run.
+2. Rebuild a failing direction at most twice. If it still fails, replace it with the next recipe from [directions.md](directions.md) that keeps the distance rule against the others, and gate the replacement.
+3. Open the gallery only when every direction passes, scripts and rubric. Each new gate run replaces the previous captures, so the gallery and the sheets always show the same build.

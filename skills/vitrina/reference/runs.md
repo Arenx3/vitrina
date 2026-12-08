@@ -59,7 +59,7 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
 | `directions[].recipe` | the recipe the direction started from |
 | `directions[].variation` | `refine` only: `subtle`, `medium` or `bold` |
 | `directions[].adaptations` | every change from the recipe or the parent, one per entry, written as `token before → after` plus the reason |
-| `directions[].warnings` | anti-slop **warn** findings that stay, each with the entry name from [anti-slop.md](anti-slop.md) and the reason it fits this product |
+| `directions[].warnings` | anti-slop **warn** findings that stay, each with the check name the gate prints and the reason it fits this product; at most two, see [gate.md](gate.md) |
 
 Name, axes and signature come from each direction's `tokens.json`; do not repeat them here.
 

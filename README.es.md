@@ -37,6 +37,17 @@ Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para expl
 
 El servidor es un solo script de Node.js sin dependencias. Solo escucha en tu máquina y se apaga solo tras una hora sin pestañas abiertas.
 
+## El filtro de calidad
+
+Antes de abrir la galería, cada dirección pasa por `scripts/gate.mjs`:
+
+- **Contraste** de cada par de texto y superficie de los tokens, en claro y oscuro, contra los mínimos de WCAG.
+- **Patrones de plantilla** leídos del HTML y el CSS: degradados violeta-azul, emojis como íconos, resplandores, texto con degradado, lorem ipsum y nombres de relleno, valores fijos en el código, anillos de foco eliminados, acciones que solo aparecen con hover y más.
+- **Revisiones renderizadas** en un navegador headless: todo centrado, jerarquía plana, espaciado uniforme, objetivos de menos de 24 px, desbordamiento en móvil, contraste real del texto.
+- **Capturas y una hoja de contactos** por pantalla (escritorio, móvil, el otro tema, cada estado, una prueba de entrecerrar los ojos con desenfoque) que el agente revisa por punto focal, jerarquía, ritmo y alineación.
+
+Las direcciones que fallan se rehacen. Las revisiones renderizadas usan Chrome, Edge, Brave o Chromium si hay uno instalado (no se descarga nada); define `VITRINA_BROWSER` para elegir uno. Sin navegador, el filtro corre lo demás y dice qué se saltó.
+
 ## En qué es distinta
 
 - **Recetas, no adjetivos.** Cada dirección se define con valores medibles: escala tipográfica, tracking, paletas OKLCH, opacidad de bordes, radio, modelo de elevación, densidad, curvas de animación.

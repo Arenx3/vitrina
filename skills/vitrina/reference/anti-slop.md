@@ -2,7 +2,9 @@
 
 Patterns that make an interface look generated: chosen because they were the easy answer, not because the product needed them. Each entry has a signal that can be detected in the preview's HTML and CSS, and what to do instead. A direction with any **block** finding is rebuilt before the user sees it; **warn** findings need a reason written in `run.json` or a fix.
 
-A recipe may use one of these on purpose when it is the direction's signature element and the recipe says so. That exemption covers one pattern, not several.
+A recipe may keep one **warn** pattern on purpose when it is the direction's signature element and the recipe says so; it is recorded in `run.json` like any accepted warning. Block patterns have no exemption.
+
+The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Uniform spacing, Tiny targets).
 
 ## Color and surface
 
