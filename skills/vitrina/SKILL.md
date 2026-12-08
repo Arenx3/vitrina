@@ -23,7 +23,7 @@ When the request is ambiguous, look at `.vitrina/runs/` first:
 
 - no runs: `explore`
 - latest run has no `choice.json`: reopen its gallery and wait for a pick
-- latest run has a `choice.json`: `refine`, or `apply` if the user sounds done
+- latest run has a `choice.json`: its `action` says what comes next, `refine` or `choose` (then `apply`)
 
 ## Rules for every command
 
@@ -56,6 +56,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 | File | Load when |
 | --- | --- |
 | [reference/discovery.md](reference/discovery.md) | reading the project and writing `.vitrina/brief.json` |
+| [reference/runs.md](reference/runs.md) | starting a run, naming preview files, opening the gallery, reading `choice.json` |
 | [reference/directions.md](reference/directions.md) | picking directions; then load only the recipes picked from `reference/directions/` |
 | [reference/tokens.md](reference/tokens.md) | writing or reading any `tokens.json` or preview CSS |
 | [reference/color.md](reference/color.md) | building the light and dark palettes, checking contrast |
@@ -70,14 +71,14 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 
 1. **Discover.** Follow `reference/discovery.md`: run `node scripts/discover.mjs` on the project, decide the product tags and the 2–3 key screens, gather real content, ask at most two questions, then write `.vitrina/brief.json` and check it with `node scripts/discover.mjs --check .vitrina/brief.json`. Skip this step when a brief already exists and the user has not asked to redo it.
 2. **Pick directions.** Follow `reference/directions.md`: exclude, score and choose 3–4 recipes, separate their accents, and adapt them to the brand and fonts. Check the distance rule again after any adaptation.
-3. **Build.** For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
+3. **Build.** Start the run as `reference/runs.md` describes: its folder and `run.json`, with each direction's recipe and adaptations. For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen and state variant, named as in `reference/runs.md`, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
 4. **Gate.** Run the quality gate on every direction, including every check in `reference/anti-slop.md`. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
-5. **Show.** Open the gallery and give one line per direction: its name, its axis positions and its signature element. Then wait for the pick.
+5. **Show.** Run `node scripts/serve.mjs --open` and give the user its URL, then one line per direction: its letter and name, its axis positions and its signature element. Then wait for the pick as `reference/runs.md` describes.
 
 ## refine
 
 1. Read the latest `choice.json`: the chosen direction and the user's notes.
-2. Start a new run whose `run.json` names the parent run, and build three variations:
+2. Start a new run whose `run.json` names the parent run, and build three variations, each recorded with its `variation`:
    - **subtle**: same axis positions; adjust values only (one type scale step, chroma within ±0.03, radius within ±2 px, spacing one step).
    - **medium**: move one axis by one position.
    - **bold**: move two axes, or replace the signature element.
@@ -102,10 +103,12 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
   brief.json              discovery output
   runs/
     001-explore/
-      run.json            command, parent run, directions with their axis positions
-      choice.json         written when the user picks
+      run.json            command, parent run, screens, directions in display order
+      choice.json         written by the gallery when the user picks
       <direction>/
         tokens.json       source of truth for the direction's values
         <screen>.html     one standalone preview per key screen
+        <screen>.<state>.html   loading, empty and error variants
     002-refine/
+  server.json             the running gallery's port; removed when it stops
 ```
