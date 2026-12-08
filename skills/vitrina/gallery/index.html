@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Vitrina</title>
+  <link rel="stylesheet" href="/gallery/gallery.css">
+  <script type="module" src="/gallery/gallery.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to previews</a>
+
+  <header class="bar">
+    <div class="bar-start">
+      <span class="brand">Vitrina</span>
+      <label class="field">
+        <span class="visually-hidden">Run</span>
+        <select id="run" disabled></select>
+      </label>
+    </div>
+    <div class="seg" role="group" aria-label="View" id="view">
+      <button type="button" data-value="grid">Grid</button>
+      <button type="button" data-value="focus">Focus</button>
+      <button type="button" data-value="compare">Compare</button>
+    </div>
+    <div class="bar-end">
+      <span class="live" id="live" data-state="connecting">Connecting</span>
+      <button type="button" class="btn ghost" id="keys-open" aria-haspopup="dialog">Shortcuts <kbd>?</kbd></button>
+    </div>
+  </header>
+
+  <div class="toolbar" id="toolbar">
+    <div class="seg" role="group" aria-label="Screen" id="screen"></div>
+    <div class="toolbar-end">
+      <div class="seg" role="group" aria-label="State" id="state">
+        <button type="button" data-value="default">Default</button>
+        <button type="button" data-value="loading">Loading</button>
+        <button type="button" data-value="empty">Empty</button>
+        <button type="button" data-value="error">Error</button>
+      </div>
+      <div class="seg" role="group" aria-label="Theme" id="theme">
+        <button type="button" data-value="auto" title="Each direction in the mode it was designed for">Auto</button>
+        <button type="button" data-value="light">Light</button>
+        <button type="button" data-value="dark">Dark</button>
+      </div>
+      <div class="seg" role="group" aria-label="Viewport" id="viewport">
+        <button type="button" data-value="desktop" title="1440 × 900">Desktop</button>
+        <button type="button" data-value="mobile" title="390 × 844">Mobile</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="notice" id="notice" role="status" hidden></div>
+
+  <main id="main" tabindex="-1"></main>
+
+  <dialog id="pick" aria-labelledby="pick-title">
+    <form method="dialog" id="pick-form">
+      <h2 id="pick-title"></h2>
+      <p class="muted" id="pick-help"></p>
+      <label for="pick-notes">Notes for your agent <span class="muted">(optional)</span></label>
+      <textarea id="pick-notes" rows="4" maxlength="2000"></textarea>
+      <p class="error" id="pick-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="pick-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="pick-submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="keys" aria-labelledby="keys-title">
+    <h2 id="keys-title">Keyboard shortcuts</h2>
+    <dl class="keys">
+      <dt><kbd>G</kbd> <kbd>F</kbd> <kbd>C</kbd></dt><dd>Grid, focus, compare</dd>
+      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Focus direction A, B, C…</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next direction; in compare, move the split</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous or next screen</dd>
+      <dt><kbd>S</kbd></dt><dd>Next state: default, loading, empty, error</dd>
+      <dt><kbd>T</kbd></dt><dd>Next theme: auto, light, dark</dd>
+      <dt><kbd>V</kbd></dt><dd>Desktop or mobile</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
+    <form method="dialog" class="dialog-actions">
+      <button class="btn">Close</button>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
