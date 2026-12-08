@@ -2,8 +2,9 @@
 /**
  * The quality gate. For every direction of a run it checks token contrast,
  * the static anti-slop patterns and, with a local Chromium-based browser,
- * the rendered ones, plus the distance rule between the directions of an
- * explore run; it saves screenshots and one contact sheet per screen
+ * the rendered ones, that tokens match their declared axis positions, the
+ * distance rule between the directions of an explore run and the variation
+ * rule of a refine run; it saves screenshots and one contact sheet per screen
  * for the rubric in reference/gate.md, and writes .vitrina/gate/<run>/gate.json.
  *
  * Usage:
@@ -19,6 +20,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
+import { checkAxes, checkVariation } from './axes.mjs';
 import { captureDirection, findBrowser, launch } from './capture.mjs';
 import { checkTokens, oklchOf } from './contrast.mjs';
 import { checkDistance } from './explore.mjs';
@@ -86,6 +88,10 @@ export async function runGate(root, runId, { capture = true, executable, log = (
       return { id: d.id, letter: d.letter, name: d.name, axes: tokens?.axes ?? null, accent: accent ? oklchOf(accent) : null };
     }))
     : new Map();
+  const source = run.command === 'refine' && runJson.parent && runJson.from
+    ? readJson(path.join(root, '.vitrina', 'runs', String(runJson.parent), String(runJson.from), 'tokens.json'))
+    : null;
+  const variationOf = new Map((Array.isArray(runJson.directions) ? runJson.directions : []).map((d) => [d?.id, d?.variation]));
 
   const directions = [];
   try {
@@ -98,6 +104,14 @@ export async function runGate(root, runId, { capture = true, executable, log = (
       const tokens = tokensOf.get(d.id);
       if (tokens) {
         for (const f of checkTokens(tokens, d.id).failures) findings.push({ check: 'Token contrast', level: 'block', file: 'tokens.json', line: null, detail: `${f.mode}: ${f.detail}`, source: 'contrast' });
+        for (const m of checkAxes(tokens)) findings.push({ check: 'Axis mismatch', level: 'block', file: 'tokens.json', line: null, detail: `${m.axis}: ${m.detail}`, source: 'axes' });
+        if (run.command === 'refine') {
+          const variation = variationOf.get(d.id);
+          const problems = !source
+            ? ["the direction it refines was not found: run.json needs parent and from, and that folder's tokens.json"]
+            : !variation ? ['run.json gives this direction no variation'] : checkVariation(source, tokens, variation);
+          for (const detail of problems) findings.push({ check: 'Variation rule', level: 'block', file: 'tokens.json', line: null, detail, source: 'variation' });
+        }
       }
       let sheets = [];
       if (page) {

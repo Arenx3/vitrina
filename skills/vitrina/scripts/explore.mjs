@@ -197,16 +197,26 @@ export function maxChroma(l, h) {
 }
 
 /** The chroma to use: the wanted one, or 0.005 under the gamut limit (color.md). */
-const fitChroma = (l, c, h) => Math.max(0, Math.min(c, Math.floor((maxChroma(l, h) - 0.005) * 1000) / 1000));
+export const fitChroma = (l, c, h) => Math.max(0, Math.min(c, Math.floor((maxChroma(l, h) - 0.005) * 1000) / 1000));
 const num = (n, digits) => String(Number(n.toFixed(digits)));
 export const formatOklch = (l, c, h, alpha = 1) => `oklch(${num(l, 3)} ${num(c, 3)} ${num(c < 0.0005 ? 0 : h, 1)}${alpha < 1 ? ` / ${num(alpha, 2)}` : ''})`;
 
 const lch = (value) => oklchOf(value);
 export const accentHue = (tokens) => lch(tokens.modes.light.color.accent).h;
+
+/** Accent chroma per expressiveness position (color.md), checked on the stronger of the two modes. */
+export const ACCENT_CHROMA = { restrained: [0.08, 0.15], signature: [0.12, 0.2], bold: [0.16, 0.26] };
+export const accentChroma = (tokens) => Math.max(lch(tokens.modes.light.color.accent).c, lch(tokens.modes.dark.color.accent).c);
+/** True when the accent still reaches the chroma floor of the direction's expressiveness position. */
+export const holdsExpressiveness = (tokens) => {
+  const range = ACCENT_CHROMA[tokens?.axes?.expressiveness];
+  return !range || accentChroma(tokens) >= range[0] - 0.005;
+};
 const isLightForm = (tokens) => lch(tokens.modes.light.color['on-accent']).l < 0.5;
 const inLightBand = (h) => h >= 60 && h <= 220;
 
-function setRole(roles, role, l, c, h, alpha = 1) {
+/** Writes a role as OKLCH with its chroma fitted to the gamut. */
+export function setRole(roles, role, l, c, h, alpha = 1) {
   roles[role] = formatOklch(l, fitChroma(l, c, h), h, alpha);
 }
 
@@ -216,8 +226,10 @@ function nudge(roles, role, delta) {
   setRole(roles, role, l, o.c, o.h, o.alpha);
 }
 
-/** Moves accent roles in lightness, away from what they sit on, until color.md's minimums pass. Returns the failures left. */
-export function fixAccentContrast(tokens) {
+const NUDGED = /^(accent|accent-text|focus|text|text-muted|text-subtle|border-strong|success|warning|danger|info)$/;
+
+/** Moves failing roles in lightness, away from what they sit on, until color.md's minimums pass. Returns the failures left. */
+export function fixContrast(tokens) {
   for (let round = 0; round < 15; round++) {
     const failures = checkTokens(tokens).failures.filter((f) => f.kind === 'contrast');
     if (!failures.length) return [];
@@ -227,11 +239,11 @@ export function fixAccentContrast(tokens) {
       const away = f.mode === 'light' ? -0.02 : 0.02;
       let role = null;
       let delta = away;
-      if (['accent', 'accent-text', 'focus'].includes(f.fg)) role = f.fg;
+      if (NUDGED.test(f.fg)) role = f.fg;
       else if (f.fg === 'on-accent') {
         role = f.bg;
         delta = lch(roles['on-accent']).l > lch(roles[f.bg]).l ? -0.02 : 0.02;
-      } else if (/^(success|warning|danger|info)$/.test(f.fg)) role = f.fg;
+      }
       if (!role || done.has(`${f.mode}|${role}`)) continue;
       done.add(`${f.mode}|${role}`);
       nudge(roles, role, delta);
@@ -282,7 +294,7 @@ export function recolorAccent(tokens, hue, { allowFormChange = false } = {}) {
     light.focus = light['accent-text'];
     dark['on-accent'] = formatOklch(0.2, 0.03, hue);
   }
-  const left = fixAccentContrast(t);
+  const left = fixContrast(t);
   return { tokens: t, form, failures: left };
 }
 
@@ -307,7 +319,7 @@ export function separateStatus(tokens, hue) {
     }
     changes.push(`${role} hue ${Math.round(current)} → ${far}, ${STATUS_GAP}° clear of the accent`);
   }
-  fixAccentContrast(t);
+  fixContrast(t);
   return { tokens: t, changes, conflicts };
 }
 
@@ -318,11 +330,13 @@ export function rotationTarget(tokens, placed) {
   const d = lch(tokens.modes.dark.color.accent);
   const status = [lch(light.success).h, lch(light.danger).h];
   const lightForm = isLightForm(tokens);
+  const floor = ACCENT_CHROMA[tokens.axes?.expressiveness]?.[0];
   const ok = (h) => placed.every((p) => hueDistance(p, h) >= ACCENT_GAP)
     && status.every((s) => hueDistance(s, h) >= STATUS_GAP)
     && (!lightForm || inLightBand(h))
     && fitChroma(a.l, a.c, h) >= 0.8 * a.c
-    && fitChroma(d.l, d.c, h) >= 0.8 * d.c;
+    && fitChroma(d.l, d.c, h) >= 0.8 * d.c
+    && (!floor || Math.max(fitChroma(a.l, a.c, h), fitChroma(d.l, d.c, h)) >= floor - 0.005);
   const start = Math.round(a.h);
   for (let step = 1; step <= 180; step++) {
     for (const h of [(start + step) % 360, (start - step + 360) % 360]) if (ok(h)) return h;
@@ -404,9 +418,14 @@ export function planExplore(brief, options = {}) {
   };
 
   const brand = brandColor(brief);
+  let branded = null;
   if (brand && directions.length) {
     if (brand.c < 0.04) notes.push(`The brand color ${brand.value} is neutral; accents keep their recipe hues.`);
-    else recolor(directions[0], brand.h, `to match the brand color "${brand.name}" (${brand.value})`, true);
+    else {
+      branded = directions.find((d) => holdsExpressiveness(recolorAccent(d.tokens, brand.h, { allowFormChange: true }).tokens)) ?? directions[0];
+      if (branded !== directions[0]) notes.push(`${directions[0].letter} · ${directions[0].name} cannot hold its ${directions[0].axes.expressiveness} accent chroma at the brand hue, so ${branded.letter} · ${branded.name} takes it.`);
+      recolor(branded, brand.h, `to match the brand color "${brand.name}" (${brand.value})`, true);
+    }
   }
 
   const font = projectFont(brief);
@@ -421,9 +440,10 @@ export function planExplore(brief, options = {}) {
     }
   }
 
-  for (let i = 1; i < directions.length; i++) {
-    const d = directions[i];
-    const placed = directions.slice(0, i);
+  const order = branded ? [branded, ...directions.filter((d) => d !== branded)] : directions;
+  for (let i = 1; i < order.length; i++) {
+    const d = order[i];
+    const placed = order.slice(0, i);
     const hue = accentHue(d.tokens);
     const close = placed.filter((p) => hueDistance(accentHue(p.tokens), hue) < ACCENT_GAP);
     if (!close.length) continue;
