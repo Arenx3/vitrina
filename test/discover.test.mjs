@@ -1,0 +1,315 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { checkBrief, classifyRoute, productTags, routeFromFile, scan, walk } from '../skills/vitrina/scripts/discover.mjs';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const script = path.join(repoRoot, 'skills', 'vitrina', 'scripts', 'discover.mjs');
+
+let sandbox;
+let counter = 0;
+before(() => { sandbox = mkdtempSync(path.join(os.tmpdir(), 'vitrina-discover-')); });
+after(() => rmSync(sandbox, { recursive: true, force: true }));
+
+function project(files) {
+  const dir = path.join(sandbox, String(++counter));
+  for (const [rel, content] of Object.entries(files)) {
+    const file = path.join(dir, rel);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+  }
+  return dir;
+}
+
+const page = (lines) => `export default function Page() {\n${'  // content\n'.repeat(lines)}  return null;\n}\n`;
+const routeOf = (facts, route) => facts.routes.find((r) => r.route === route);
+
+describe('scan: Next.js app router, Tailwind v4, shadcn', () => {
+  let facts;
+  before(() => {
+    facts = scan(project({
+      'package.json': {
+        name: 'reclutia', description: 'Applicant tracking for hiring teams',
+        dependencies: { next: '15.1.0', react: '19.0.0', 'next-intl': '^3.0.0', 'lucide-react': '^0.460.0', '@radix-ui/react-dialog': '^1.1.0', 'next-themes': '^0.4.0' },
+        devDependencies: { tailwindcss: '^4.0.0', 'eslint-plugin-jsx-a11y': '^6.10.0' },
+      },
+      'components.json': { style: 'new-york', tailwind: { css: 'app/globals.css', baseColor: 'zinc', cssVariables: true } },
+      'app/globals.css': [
+        '@import "tailwindcss";',
+        '@custom-variant dark (&:is(.dark *));',
+        '@theme inline { --color-primary: var(--primary); --font-sans: "Geist", sans-serif; }',
+        ':root { --primary: oklch(0.55 0.2 262); --primary-foreground: oklch(0.98 0 0); --radius: 0.5rem; }',
+        '.dark { --primary: oklch(0.7 0.15 262); }',
+        '@media (prefers-reduced-motion: reduce) { * { animation: none; } }',
+      ].join('\n'),
+      'app/layout.tsx': "import { Inter, Roboto_Mono } from 'next/font/google';\nexport default function L({ children }) { return <html lang=\"es\"><body>{children}</body></html>; }\n",
+      'app/page.tsx': page(2),
+      'app/(app)/dashboard/page.tsx': page(80),
+      'app/(app)/jobs/page.tsx': page(40),
+      'app/(app)/jobs/[id]/page.tsx': page(60),
+      'app/(app)/jobs/new/page.tsx': page(30),
+      'app/(auth)/login/page.tsx': page(120),
+      'app/_internal/page.tsx': page(5),
+      'app/components/somepage.tsx': page(5),
+      'app/api/jobs/route.ts': 'export async function GET() {}\n',
+      'i18n/routing.ts': "export const routing = defineRouting({ locales: ['es', 'en'], defaultLocale: 'es' });\n",
+      'messages/es.json': { nav: { jobs: 'Vacantes' } },
+      'messages/en.json': { nav: { jobs: 'Jobs' } },
+      'prisma/schema.prisma': 'model Candidate {\n  id String @id\n  name String\n  stage Stage\n  applications Application[]\n}\n\nmodel Job {\n  id String @id\n  title String\n}\n',
+      'prisma/seed.ts': "await db.candidate.create({ data: { name: 'Mariana Robles' } });\n",
+      '.env': "DATABASE_URL=postgres://secret\ndefaultLocale: 'fr'\n",
+      'node_modules/next/package.json': { name: 'next' },
+      'public/logo.svg': '<svg/>',
+      'public/manifest.json': { theme_color: '#1d4ed8' },
+      '.gitignore': 'node_modules\n.vitrina/\n',
+      'README.md': '# Reclutia\n\nApplicant tracking for small hiring teams: post jobs, move candidates through stages and schedule interviews.\n',
+    }));
+  });
+
+  it('detects the stack', () => {
+    assert.equal(facts.stack.framework, 'next');
+    assert.equal(facts.stack.frameworkVersion, '15.1.0');
+    assert.equal(facts.stack.tailwind.major, 4);
+    assert.equal(facts.stack.tailwind.css, 'app/globals.css');
+    assert.ok(facts.stack.styling.includes('tailwind-v4'));
+    assert.equal(facts.stack.shadcn.style, 'new-york');
+    assert.deepEqual(facts.stack.componentLibraries, ['shadcn', 'radix']);
+    assert.deepEqual(facts.stack.icons, ['lucide']);
+    assert.equal(facts.stack.darkMode, 'class');
+  });
+
+  it('reads tokens and fonts', () => {
+    assert.equal(facts.tokens.format, 'tailwind-v4-theme');
+    const primary = facts.tokens.items.filter((t) => t.name === '--primary');
+    assert.deepEqual(primary.map((t) => t.scope).sort(), ['dark', 'root']);
+    const families = facts.fonts.map((f) => f.family);
+    for (const family of ['Inter', 'Roboto Mono', 'Geist']) assert.ok(families.includes(family), family);
+  });
+
+  it('maps app router files to routes and ranks them', () => {
+    const routes = facts.routes.map((r) => r.route).sort();
+    assert.deepEqual(routes, ['/', '/dashboard', '/jobs', '/jobs/[id]', '/jobs/new', '/login']);
+    assert.equal(facts.routes[0].route, '/dashboard');
+    assert.equal(routeOf(facts, '/jobs/[id]').kind, 'detail');
+    assert.equal(routeOf(facts, '/jobs/new').kind, 'form');
+    assert.equal(routeOf(facts, '/login').kind, 'auth');
+    assert.ok(routeOf(facts, '/login').score < 0, 'auth pages rank low even when large');
+  });
+
+  it('finds models, content sources and the locale', () => {
+    const candidate = facts.models.find((m) => m.name === 'Candidate');
+    assert.equal(candidate.source, 'prisma');
+    assert.ok(candidate.fields.includes('stage: Stage'));
+    assert.ok(facts.models.some((m) => m.name === 'Job'));
+    const kinds = Object.fromEntries(facts.content.sources.map((s) => [s.file, s.kind]));
+    assert.equal(kinds['prisma/seed.ts'], 'fixture');
+    assert.equal(kinds['messages/es.json'], 'i18n');
+    assert.equal(facts.locale.primary, 'es');
+    assert.deepEqual(facts.locale.available, ['en', 'es']);
+  });
+
+  it('reports brand, accessibility and workspace signals', () => {
+    assert.ok(facts.brand.colors.some((c) => c.name === '--primary' && c.value === 'oklch(0.55 0.2 262)'));
+    assert.ok(!facts.brand.colors.some((c) => c.name === '--primary-foreground'));
+    assert.deepEqual(facts.brand.themeColor, { value: '#1d4ed8', source: 'public/manifest.json' });
+    assert.deepEqual(facts.brand.logos, ['public/logo.svg']);
+    assert.ok(facts.accessibility.signals.some((s) => s.includes('eslint-plugin-jsx-a11y')));
+    assert.ok(facts.accessibility.signals.some((s) => s.includes('prefers-reduced-motion')));
+    assert.equal(facts.vitrina.ignored, true);
+    assert.match(facts.project.readme.summary, /^Applicant tracking for small hiring teams/);
+  });
+
+  it('never reads secrets or dependencies', () => {
+    assert.ok(!facts.locale.candidates.some((c) => c.locale === 'fr'), '.env must not be read');
+    assert.ok(!JSON.stringify(facts).includes('postgres://secret'));
+    const { files } = walk(facts.root);
+    assert.ok(!files.some((f) => f.rel === '.env' || f.rel.startsWith('node_modules/')));
+  });
+});
+
+describe('scan: Vite React SPA, Tailwind v3, code routes', () => {
+  let facts;
+  before(() => {
+    facts = scan(project({
+      'package.json': { dependencies: { react: '^18.3.1', 'react-router-dom': '^6.26.0', i18next: '^23.0.0', '@heroicons/react': '^2.1.0' }, devDependencies: { tailwindcss: '^3.4.1' } },
+      'tailwind.config.js': "module.exports = { darkMode: 'class', theme: { extend: { colors: { brand: '#0f766e', ink: { 900: '#111111' } }, fontFamily: { sans: ['Manrope', 'sans-serif'] } } } };\n",
+      'src/index.css': '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n',
+      'src/main.tsx': "const router = createBrowserRouter([\n  { path: '/', element: <Home /> },\n  { path: '/orders', element: <Orders /> },\n  { path: '/orders/:orderId', element: <Order /> },\n  { path: 'settings', element: <Settings /> },\n  { path: '*', element: <NotFound /> },\n]);\n",
+      'src/i18n.ts': "i18n.init({ lng: 'pt-BR', fallbackLng: 'en' });\n",
+      'src/locales/pt-BR/common.json': { orders: 'Pedidos' },
+      'src/mocks/orders.json': [{ id: 'PED-1042', customer: 'Lívia Andrade' }],
+      'index.html': '<!doctype html><html lang="pt-BR"><head><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&display=swap" rel="stylesheet"></head></html>',
+    }));
+  });
+
+  it('detects React with Tailwind v3 and its config tokens', () => {
+    assert.equal(facts.stack.framework, 'react');
+    assert.equal(facts.stack.tailwind.major, 3);
+    assert.equal(facts.stack.tailwind.config, 'tailwind.config.js');
+    assert.equal(facts.tokens.format, 'tailwind-v3-config');
+    assert.ok(facts.tokens.items.some((t) => t.name === 'brand' && t.value === '#0f766e'));
+    assert.equal(facts.stack.darkMode, 'class');
+    assert.deepEqual(facts.stack.icons, ['heroicons']);
+  });
+
+  it('reads routes from router code', () => {
+    assert.deepEqual(facts.routes.map((r) => r.route).sort(), ['/', '/orders', '/orders/:orderId', '/settings']);
+    assert.equal(routeOf(facts, '/orders/:orderId').kind, 'detail');
+    assert.equal(routeOf(facts, '/orders').kind, 'list');
+    assert.equal(routeOf(facts, '/settings').kind, 'settings');
+  });
+
+  it('finds fonts, the locale and mock data', () => {
+    const sources = facts.fonts.filter((f) => f.family === 'Manrope').map((f) => f.source).sort();
+    assert.deepEqual(sources, ['google-fonts', 'tailwind-config']);
+    assert.equal(facts.locale.primary, 'pt-BR');
+    assert.ok(facts.locale.available.includes('pt-BR'));
+    assert.ok(facts.content.sources.some((s) => s.file === 'src/mocks/orders.json' && s.kind === 'fixture'));
+  });
+});
+
+describe('routeFromFile across frameworks', () => {
+  const cases = [
+    ['sveltekit', 'src/routes/+page.svelte', '/'],
+    ['sveltekit', 'src/routes/(app)/invoices/[id]/+page.svelte', '/invoices/[id]'],
+    ['sveltekit', 'src/routes/+layout.svelte', null],
+    ['nuxt', 'pages/index.vue', '/'],
+    ['nuxt', 'pages/patients/[id].vue', '/patients/[id]'],
+    ['nuxt', 'app/pages/patients/index.vue', '/patients'],
+    ['astro', 'src/pages/blog/index.astro', '/blog'],
+    ['astro', 'src/pages/api/feed.ts', null],
+    ['remix', 'app/routes/_index.tsx', '/'],
+    ['remix', 'app/routes/jobs.$id.tsx', '/jobs/:id'],
+    ['remix', 'app/routes/_auth.login.tsx', '/login'],
+    ['remix', 'app/routes/jobs.$id/route.tsx', '/jobs/:id'],
+    ['next', 'pages/index.tsx', '/'],
+    ['next', 'pages/_app.tsx', null],
+    ['next', 'pages/api/hello.ts', null],
+    ['next', 'src/app/(marketing)/@modal/pricing/page.mdx', '/pricing'],
+    ['next', 'app/components/somepage.tsx', null],
+    ['solid-start', 'src/routes/(shop)/products/[slug].tsx', '/products/[slug]'],
+    ['html', 'legal/privacy.html', '/legal/privacy'],
+    ['html', 'index.html', '/'],
+  ];
+  for (const [framework, file, expected] of cases) {
+    it(`${framework}: ${file} → ${expected}`, () => assert.equal(routeFromFile(file, framework), expected));
+  }
+});
+
+describe('scan: plain HTML site', () => {
+  it('treats html files as routes', () => {
+    const facts = scan(project({ 'index.html': '<html lang="en"></html>', 'about.html': '<html></html>', 'legal/privacy.html': '<html></html>' }));
+    assert.equal(facts.stack.framework, 'html');
+    assert.deepEqual(facts.routes.map((r) => r.route).sort(), ['/', '/about', '/legal/privacy']);
+    assert.equal(routeOf(facts, '/legal/privacy').kind, 'legal');
+    assert.equal(facts.locale.primary, 'en');
+  });
+});
+
+describe('scan: workspaces', () => {
+  it('lists workspace apps with their frameworks', () => {
+    const facts = scan(project({
+      'package.json': { name: 'mono', workspaces: ['apps/*'] },
+      'apps/web/package.json': { name: '@mono/web', dependencies: { next: '15.0.0' } },
+      'apps/admin/package.json': { name: '@mono/admin', dependencies: { vue: '3.5.0' } },
+    }));
+    const byName = Object.fromEntries(facts.workspaces.map((w) => [w.name, w.framework]));
+    assert.deepEqual(byName, { '@mono/web': 'next', '@mono/admin': 'vue' });
+  });
+});
+
+describe('scan: test code', () => {
+  it('ignores config inside tests but keeps their fixtures and real routes named test', () => {
+    const facts = scan(project({
+      'package.json': { name: 'shop', dependencies: { next: '15.1.0' } },
+      'app/layout.tsx': 'export default function Root({ children }) { return <html lang="es">{children}</html>; }\n',
+      'app/page.tsx': page(10),
+      'app/test/page.tsx': page(10),
+      'tests/setup.test.ts': "import { Inter } from 'next/font/google';\nexport const config = { defaultLocale: 'fr' };\n",
+      'src/__tests__/theme.ts': "export const fonts = { sans: ['Manrope'] }; const lng = { lng: 'de' };\n",
+      'e2e/fixtures/theme.css': ':root { --color-primary: oklch(0.6 0.2 30); }\n',
+      'components/cart.spec.tsx': "import { Lora } from 'next/font/google';\n",
+      'tests/fixtures/orders.json': [{ id: 'A-1042', total: 1290 }],
+      'tests/fixtures/locales/fr.json': { title: 'Panier' },
+    }));
+    assert.deepEqual(facts.fonts, []);
+    assert.equal(facts.tokens.items.length, 0);
+    assert.equal(facts.locale.primary, 'es');
+    assert.ok(!facts.locale.candidates.some((c) => c.locale !== 'es'));
+    assert.deepEqual(facts.locale.available, []);
+    assert.ok(routeOf(facts, '/test'));
+    assert.ok(facts.content.sources.some((s) => s.file === 'tests/fixtures/orders.json' && s.kind === 'fixture'));
+    assert.equal(facts.stats.testFiles, 6);
+  });
+});
+
+describe('classifyRoute', () => {
+  const cases = { '/': 'home', '/dashboard': 'dashboard', '/sign-in': 'auth', '/auth/callback': 'auth', '/terms': 'legal', '/404': 'error', '/settings/billing': 'settings', '/invoices': 'list', '/invoices/[id]': 'detail', '/jobs/:id': 'detail', '/jobs/$id': 'detail', '/invoices/new': 'form', '/about': 'page' };
+  for (const [route, kind] of Object.entries(cases)) it(`${route} is ${kind}`, () => assert.equal(classifyRoute(route), kind));
+});
+
+describe('checkBrief', () => {
+  const discovery = readFileSync(path.join(repoRoot, 'skills', 'vitrina', 'reference', 'discovery.md'), 'utf8').replace(/\r\n/g, '\n');
+  const example = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(discovery)[1]);
+  const variant = (change) => { const copy = structuredClone(example); change(copy); return checkBrief(copy); };
+
+  it('reads the 12 product tags from directions.md', () => {
+    const tags = productTags();
+    assert.equal(tags.length, 12);
+    assert.ok(tags.includes('b2b-saas') && tags.includes('public-service'));
+  });
+
+  it('accepts the example brief in discovery.md', () => {
+    assert.deepEqual(checkBrief(example), []);
+  });
+
+  const rejections = {
+    'an unknown product tag': (b) => { b.product = ['saas']; },
+    'four product tags': (b) => { b.product = ['b2b-saas', 'data-dense', 'analytics', 'consumer']; },
+    'a single screen': (b) => { b.screens = b.screens.slice(0, 1); },
+    'four screens': (b) => { b.screens = [...b.screens, ...b.screens].slice(0, 4).map((s, i) => ({ ...s, id: `s-${i}` })); },
+    'a screen without regions': (b) => { b.screens[0].regions = []; },
+    'repeated screen ids': (b) => { b.screens[1].id = b.screens[0].id; },
+    'placeholder people': (b) => { Object.values(b.content.entities)[0][0].name = 'John Doe'; },
+    'lorem ipsum strings': (b) => { b.content.strings = { title: 'Lorem ipsum dolor' }; },
+    'junk values': (b) => { Object.values(b.content.entities)[0][0].name = 'test'; },
+    'no records': (b) => { b.content.entities = {}; },
+    'three questions': (b) => { b.questions = [{ q: 'a', a: 'b' }, { q: 'c', a: 'd' }, { q: 'e', a: 'f' }]; },
+    'a malformed locale': (b) => { b.constraints.locale = 'Spanish'; },
+    'an unreadable brand color': (b) => { b.constraints.brand.colors = [{ name: 'primary', value: 'blue-ish' }]; },
+    'an unknown framework': (b) => { b.stack.framework = 'jquery'; },
+  };
+  for (const [label, change] of Object.entries(rejections)) {
+    it(`rejects ${label}`, () => assert.notDeepEqual(variant(change), []));
+  }
+});
+
+describe('command line', () => {
+  const run = (args, cwd = repoRoot) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', cwd });
+
+  it('prints facts as JSON', () => {
+    const dir = project({ 'package.json': { dependencies: { vue: '^3.5.0' } }, 'src/router.ts': "createRouter({ routes: [{ path: '/patients' }] })\n" });
+    const result = run([dir]);
+    assert.equal(result.status, 0, result.stderr);
+    const facts = JSON.parse(result.stdout);
+    assert.equal(facts.stack.framework, 'vue');
+    assert.deepEqual(facts.routes.map((r) => r.route), ['/patients']);
+  });
+
+  it('checks a brief and sets the exit code', () => {
+    const good = path.join(sandbox, 'good.json');
+    const bad = path.join(sandbox, 'bad.json');
+    const discovery = readFileSync(path.join(repoRoot, 'skills', 'vitrina', 'reference', 'discovery.md'), 'utf8').replace(/\r\n/g, '\n');
+    writeFileSync(good, /```json\n([\s\S]*?)\n```/.exec(discovery)[1]);
+    writeFileSync(bad, JSON.stringify({ version: 1 }));
+    assert.equal(run(['--check', good]).status, 0);
+    const failed = run(['--check', bad]);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /error: "product" must list 1–3 tags/);
+  });
+});
