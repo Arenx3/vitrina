@@ -1,0 +1,11 @@
+{
+  "nav.vacantes": "Vacantes",
+  "nav.candidatos": "Candidatos",
+  "nav.entrevistas": "Entrevistas",
+  "vacantes.titulo": "Vacantes abiertas",
+  "vacantes.nueva": "Nueva vacante",
+  "pipeline.etapas": "Nuevo, Revisión de CV, Entrevista técnica, Entrevista final, Oferta",
+  "pipeline.buscar": "Buscar por nombre o habilidad",
+  "pipeline.vacio": "Todavía no hay candidatos en esta vacante",
+  "error.carga": "No pudimos cargar la información. Intenta de nuevo."
+}

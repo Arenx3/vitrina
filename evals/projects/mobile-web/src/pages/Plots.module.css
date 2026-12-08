@@ -1,0 +1,6 @@
+.page { padding: 16px 16px 80px; font-family: system-ui, sans-serif; }
+.filters { display: flex; gap: 8px; overflow-x: auto; }
+.filters button { border: 1px solid #2f6b3a; color: #2f6b3a; background: #fff; border-radius: 20px; padding: 6px 12px; }
+.list { list-style: none; padding: 0; }
+.list a { display: grid; gap: 4px; padding: 12px; margin-bottom: 8px; border-radius: 14px; background: #e3f0e5; color: #1b1f1c; text-decoration: none; }
+.tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; padding: 12px; background: #fff; border-top: 1px solid #ddd; }

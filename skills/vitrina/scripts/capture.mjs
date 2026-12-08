@@ -315,12 +315,16 @@ export async function launch(executable = findBrowser()) {
       return result.result.value;
     };
 
-    /** Loads a file at a viewport, in light or dark, with motion settled and fonts loaded. */
+    /**
+     * Loads a file at a viewport, in light or dark, with motion settled and fonts loaded.
+     * `theme: null` is for pages that do not follow Vitrina's data-theme convention: the system
+     * preference is light and the page's own markup decides the rest.
+     */
     async function load(file, { theme = 'light', viewport = 'desktop', width, height } = {}) {
       const size = width ? { width, height } : VIEWPORTS[viewport];
       errors.length = 0;
       await send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: viewport === 'mobile' });
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: theme }] });
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: theme ?? 'light' }] });
       const loaded = devtools.waitFor('Page.loadEventFired', sessionId);
       await send('Page.navigate', { url: pathToFileURL(file).href });
       await loaded;
@@ -328,7 +332,7 @@ export async function launch(executable = findBrowser()) {
         const style = document.createElement('style');
         style.textContent = '*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;caret-color:transparent!important}';
         document.head.append(style);
-        ${theme === 'dark' ? "document.documentElement.setAttribute('data-theme', 'dark');" : "document.documentElement.removeAttribute('data-theme');"}
+        ${theme === 'dark' ? "document.documentElement.setAttribute('data-theme', 'dark');" : theme === 'light' ? "document.documentElement.removeAttribute('data-theme');" : ''}
         await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 4000))]);
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       })()`);

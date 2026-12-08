@@ -1,0 +1,14 @@
+{
+  "id": "ats",
+  "name": "Reclutia",
+  "kind": "Applicant tracking system",
+  "product": ["b2b-saas", "data-dense"],
+  "locale": "es-MX",
+  "screens": [
+    { "id": "pipeline", "name": "Pipeline de candidatos", "file": "src/routes/vacantes/[id]/pipeline/+page.svelte" },
+    { "id": "vacantes", "name": "Vacantes abiertas", "file": "src/routes/vacantes/+page.svelte" },
+    { "id": "candidato", "name": "Perfil del candidato", "file": "src/routes/candidatos/[id]/+page.svelte" }
+  ],
+  "expect": { "framework": "sveltekit", "tokens": "tailwind-v3-config" },
+  "prompt": "Los reclutadores pasan el día en Reclutia y se ve como una plantilla. Rediseña el pipeline, la lista de vacantes y el perfil del candidato."
+}

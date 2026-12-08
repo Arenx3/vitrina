@@ -1,0 +1,5 @@
+[
+  { "id": "consultorio", "nome": "Consultório", "preco": 89, "paraQuem": "Para quem atende sozinho.", "recursos": ["Agenda online", "Lembretes por WhatsApp", "Prontuário"] },
+  { "id": "clinica", "nome": "Clínica", "preco": 129, "paraQuem": "Para equipes de 2 a 15 profissionais.", "recursos": ["Tudo do Consultório", "Pacotes e convênios", "Relatórios de faltas", "Várias salas"] },
+  { "id": "rede", "nome": "Rede", "preco": 169, "paraQuem": "Para redes com mais de uma unidade.", "recursos": ["Tudo do Clínica", "Várias unidades", "Gerente de conta", "Integração com ERP"] }
+]

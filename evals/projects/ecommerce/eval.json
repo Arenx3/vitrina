@@ -1,0 +1,14 @@
+{
+  "id": "ecommerce",
+  "name": "Tostadero Brasa",
+  "kind": "E-commerce",
+  "product": ["ecommerce", "consumer"],
+  "locale": "es-ES",
+  "screens": [
+    { "id": "catalogo", "name": "Catálogo", "file": "pages/index.vue" },
+    { "id": "ficha", "name": "Ficha de café", "file": "pages/cafes/[slug].vue" },
+    { "id": "cesta", "name": "Cesta", "file": "pages/carrito.vue" }
+  ],
+  "expect": { "framework": "nuxt", "tokens": "css-variables" },
+  "prompt": "La tienda vende bien en la tienda física pero la web no transmite lo que hacemos. Rediseña el catálogo, la ficha de cada café y la cesta."
+}

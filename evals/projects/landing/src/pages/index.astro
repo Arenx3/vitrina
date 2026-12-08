@@ -1,0 +1,26 @@
+---
+import Base from '../layouts/Base.astro';
+const recursos = [
+  { titulo: 'Agenda online 24 h', texto: 'Seus pacientes marcam e remarcam sessões pelo link da clínica, sem ligar para a recepção.' },
+  { titulo: 'Lembretes por WhatsApp', texto: 'Confirmação automática 24 h antes. Clínicas que usam reduzem as faltas em média de 22% para 9%.' },
+  { titulo: 'Prontuário de fisioterapia', texto: 'Avaliação, evolução por sessão e escalas como EVA e Oswestry, prontos para o convênio.' },
+  { titulo: 'Pacotes e convênios', texto: 'Controle de sessões restantes por pacote e guias de convênio sem planilha.' },
+];
+---
+<Base title="Agenda e prontuário para clínicas de fisioterapia">
+  <main>
+    <section class="container hero">
+      <h1>Menos faltas, mais sessões realizadas.</h1>
+      <p>Agenda online, lembretes por WhatsApp e prontuário feitos para fisioterapeutas. Usado por 1.380 clínicas no Brasil.</p>
+      <a class="btn" href="/cadastro">Começar teste grátis</a>
+      <a class="btn btn-outline" href="/demonstracao">Ver demonstração de 3 minutos</a>
+    </section>
+    <section id="recursos" class="container">
+      <h2>Tudo o que a recepção faz hoje no papel</h2>
+      {recursos.map((r) => <article class="card"><h3>{r.titulo}</h3><p>{r.texto}</p></article>)}
+    </section>
+    <section class="container">
+      <blockquote>“Saímos de 31 faltas por mês para 11 no primeiro trimestre.”<cite>Dra. Renata Okuma, Clínica Movimento, Londrina</cite></blockquote>
+    </section>
+  </main>
+</Base>

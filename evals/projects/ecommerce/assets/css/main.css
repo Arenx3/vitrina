@@ -1,0 +1,13 @@
+:root {
+  --color-fondo: #fffaf3;
+  --color-texto: #2b1d14;
+  --color-marca: #b4532a;
+  --color-marca-hover: #8f3f1d;
+  --color-borde: #e8dccd;
+  --radio: 12px;
+  --fuente: "Work Sans", sans-serif;
+}
+
+body { margin: 0; background: var(--color-fondo); color: var(--color-texto); font-family: var(--fuente); }
+.boton { background: var(--color-marca); color: #fff; border-radius: var(--radio); padding: 12px 20px; border: 0; }
+.tarjeta { border: 1px solid var(--color-borde); border-radius: var(--radio); padding: 16px; background: #fff; }

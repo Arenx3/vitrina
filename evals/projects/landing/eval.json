@@ -1,0 +1,14 @@
+{
+  "id": "landing",
+  "name": "Fisiocita",
+  "kind": "Landing page",
+  "product": ["marketing", "health"],
+  "locale": "pt-BR",
+  "screens": [
+    { "id": "inicio", "name": "Página inicial", "file": "src/pages/index.astro" },
+    { "id": "precos", "name": "Preços", "file": "src/pages/precos.astro" },
+    { "id": "cadastro", "name": "Cadastro", "file": "src/pages/cadastro.astro" }
+  ],
+  "expect": { "framework": "astro", "tokens": "none" },
+  "prompt": "Nosso site parece igual ao de qualquer startup. Redesenhe a página inicial, a de preços e o cadastro para clínicas de fisioterapia confiarem em nós."
+}
