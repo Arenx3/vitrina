@@ -2,6 +2,7 @@
 name: vitrina
 description: Shows frontend design directions instead of describing them. Reads the project, renders its key screens with real domain data in 3-4 measurably distinct visual directions, opens a local gallery to compare them, refines the chosen one, and writes the result back as design tokens (Tailwind v4 @theme, Tailwind v3 config, CSS variables, shadcn theme) plus a DESIGN.md. Use when the user wants to redesign or restyle an existing app, explore a new look or visual direction, compare design options, build a theme or design system from an existing codebase, or mentions vitrina.
 license: MIT
+compatibility: Requires Node.js 18 or later to run the bundled scripts.
 ---
 
 # Vitrina
@@ -48,12 +49,13 @@ Each axis has three positions. Two directions differ on an axis when they sit in
 
 The values behind each position are in the references.
 
-## References
+## References and scripts
 
-Load a reference when the step needs it, not before.
+Load a reference when the step needs it, not before. Paths to scripts are relative to the folder that holds this file; run them with `node` from the project root. They need Node.js 18+ and nothing else.
 
 | File | Load when |
 | --- | --- |
+| [reference/discovery.md](reference/discovery.md) | reading the project and writing `.vitrina/brief.json` |
 | [reference/directions.md](reference/directions.md) | picking directions; then load only the recipes picked from `reference/directions/` |
 | [reference/tokens.md](reference/tokens.md) | writing or reading any `tokens.json` or preview CSS |
 | [reference/color.md](reference/color.md) | building the light and dark palettes, checking contrast |
@@ -66,7 +68,7 @@ Load a reference when the step needs it, not before.
 
 ## explore
 
-1. **Discover.** Read the project and write `.vitrina/brief.json`: product tags from `reference/directions.md`, stack (framework, Tailwind version, component library, existing tokens and fonts), the 2–3 screens that matter most, real content for them, and constraints (locale, brand colors, accessibility needs).
+1. **Discover.** Follow `reference/discovery.md`: run `node scripts/discover.mjs` on the project, decide the product tags and the 2–3 key screens, gather real content, ask at most two questions, then write `.vitrina/brief.json` and check it with `node scripts/discover.mjs --check .vitrina/brief.json`. Skip this step when a brief already exists and the user has not asked to redo it.
 2. **Pick directions.** Follow `reference/directions.md`: exclude, score and choose 3–4 recipes, separate their accents, and adapt them to the brand and fonts. Check the distance rule again after any adaptation.
 3. **Build.** For each direction, start from its recipe's tokens and write `tokens.json` and one standalone HTML file per key screen, following the recipe's signature and build notes and the references in the table above. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens, as `reference/tokens.md` specifies. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe, these rules and the reference files.
 4. **Gate.** Run the quality gate on every direction, including every check in `reference/anti-slop.md`. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
