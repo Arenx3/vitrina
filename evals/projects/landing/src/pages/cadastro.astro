@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Teste grátis">
+  <main class="container">
+    <h1>Comece seu teste de 14 dias</h1>
+    <p>Sem cartão de crédito. Importamos sua agenda atual em até 2 dias úteis.</p>
+    <form method="post" action="/api/cadastro">
+      <label>Nome da clínica <input name="clinica" required /></label>
+      <label>Seu nome <input name="nome" required /></label>
+      <label>E-mail profissional <input name="email" type="email" required /></label>
+      <label>WhatsApp <input name="whatsapp" type="tel" required /></label>
+      <label>Quantos fisioterapeutas atendem? <select name="profissionais"><option>1</option><option>2 a 5</option><option>6 a 15</option><option>Mais de 15</option></select></label>
+      <button class="btn" type="submit">Criar conta</button>
+    </form>
+  </main>
+</Base>

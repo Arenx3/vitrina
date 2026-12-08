@@ -1,0 +1,19 @@
+---
+import '../styles/global.css';
+const { title } = Astro.props;
+---
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · Fisiocita</title>
+  </head>
+  <body>
+    <header class="container">
+      <a href="/">Fisiocita</a>
+      <nav><a href="/#recursos">Recursos</a> <a href="/precos">Preços</a> <a href="/entrar">Entrar</a> <a class="btn" href="/cadastro">Teste grátis por 14 dias</a></nav>
+    </header>
+    <slot />
+    <footer class="container">Fisiocita Tecnologia em Saúde Ltda. · Curitiba, PR</footer>
+  </body>
+</html>

@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import planos from '../data/planos.json';
+---
+<Base title="Preços">
+  <main class="container">
+    <h1>Planos para clínicas de todos os tamanhos</h1>
+    <p>Preço por profissional, cobrado mensalmente. Cancele quando quiser.</p>
+    <div class="planos">
+      {planos.map((p) => (
+        <article class="card">
+          <h2>{p.nome}</h2>
+          <p><strong>R$ {p.preco}</strong> por profissional/mês</p>
+          <p>{p.paraQuem}</p>
+          <ul>{p.recursos.map((r) => <li>{r}</li>)}</ul>
+          <a class="btn" href={`/cadastro?plano=${p.id}`}>Escolher {p.nome}</a>
+        </article>
+      ))}
+    </div>
+    <h2>Perguntas frequentes</h2>
+    <details><summary>Preciso instalar alguma coisa?</summary><p>Não. O Fisiocita funciona no navegador e no celular.</p></details>
+    <details><summary>Os dados dos pacientes ficam seguros?</summary><p>Sim. Seguimos a LGPD e os dados ficam em servidores no Brasil.</p></details>
+  </main>
+</Base>

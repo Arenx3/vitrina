@@ -116,6 +116,19 @@ describe('in a browser', { skip: executable ? false : 'no Chromium-based browser
     assert.deepEqual(page.errors(), []);
   });
 
+  it('leaves a page\'s own theme alone with theme: null, after any earlier load', async () => {
+    const file = path.join(sandbox, 'own-theme.html');
+    writeFileSync(file, `<!DOCTYPE html><html lang="en" data-theme="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body { background: #fff; } @media (prefers-color-scheme: dark) { body { background: #000; } }</style></head><body><p>Plot 14B</p></body></html>`);
+    const state = () => page.evaluate('[document.documentElement.dataset.theme ?? null, getComputedStyle(document.body).backgroundColor].join(" ")');
+    await page.load(file, { theme: 'dark' });
+    assert.equal(await state(), 'dark rgb(0, 0, 0)');
+    await page.load(file, { theme: null });
+    assert.equal(await state(), 'dark rgb(255, 255, 255)');
+    await page.load(file, { theme: 'light' });
+    assert.equal(await state(), ' rgb(255, 255, 255)');
+  });
+
   it('measures tiny targets, centered walls of text, overflow and script errors', async () => {
     const file = path.join(sandbox, 'bad.html');
     const para = 'Revisa cada postulación antes del viernes para que el equipo de contratación pueda agendar las entrevistas finales con tiempo suficiente y sin choques de calendario.';

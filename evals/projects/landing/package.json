@@ -1,0 +1,8 @@
+{
+  "name": "fisiocita-site",
+  "description": "Site de marketing do Fisiocita: agenda online, prontuário e lembretes por WhatsApp para clínicas de fisioterapia.",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "astro dev", "build": "astro build" },
+  "dependencies": { "astro": "5.0.0" }
+}

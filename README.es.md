@@ -85,6 +85,8 @@ npm test    # valida la skill y luego corre las pruebas unitarias
 
 `scripts/validate-skill.mjs` revisa el frontmatter contra la [especificación de Agent Skills](https://agentskills.io/specification) y comprueba que existan todos los archivos a los que apunta la skill.
 
+[`evals/`](evals/) mide la skill contra el mismo agente sin ella: cinco proyectos de muestra (dashboard SaaS, ATS, e-commerce, landing y app web móvil), capturas comparadas a ciegas por una persona y los propios checks de la skill corridos sobre ambos. Los resultados quedan registrados por commit en [`evals/results/`](evals/results/), así que un cambio en las recetas se puede medir antes de publicarlo. El protocolo está en [`evals/README.md`](evals/README.md) (en inglés).
+
 ## Licencia
 
 [MIT](LICENSE)

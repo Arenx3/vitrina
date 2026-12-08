@@ -1,0 +1,14 @@
+{
+  "id": "saas-dashboard",
+  "name": "Recurra",
+  "kind": "SaaS dashboard",
+  "product": ["b2b-saas", "analytics", "data-dense"],
+  "locale": "en-US",
+  "screens": [
+    { "id": "overview", "name": "Overview", "file": "app/(dashboard)/overview/page.tsx" },
+    { "id": "customers", "name": "Customers", "file": "app/(dashboard)/customers/page.tsx" },
+    { "id": "invoice", "name": "Invoice detail", "file": "app/(dashboard)/invoices/[id]/page.tsx" }
+  ],
+  "expect": { "framework": "next", "tokens": "tailwind-v4-theme" },
+  "prompt": "Our billing dashboard looks like every other shadcn starter. Redesign the overview, customers and invoice detail screens so finance teams trust it at a glance."
+}

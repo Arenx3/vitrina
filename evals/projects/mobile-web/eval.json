@@ -1,0 +1,15 @@
+{
+  "id": "mobile-web",
+  "name": "Plotshare",
+  "kind": "Mobile web app",
+  "product": ["public-service", "consumer"],
+  "locale": "en-GB",
+  "screens": [
+    { "id": "plots", "name": "Find a plot", "file": "src/pages/Plots.tsx" },
+    { "id": "plot", "name": "Plot detail", "file": "src/pages/Plot.tsx" },
+    { "id": "bookings", "name": "My bookings", "file": "src/pages/Bookings.tsx" }
+  ],
+  "viewport": "mobile",
+  "expect": { "framework": "react", "tokens": "tokens-json" },
+  "prompt": "Most residents open Plotshare on their phone at the allotment gate. Redesign the plot list, the plot page and my bookings so they work one-handed and still look like a council service people trust."
+}
