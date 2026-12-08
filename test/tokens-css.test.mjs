@@ -1,10 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { fontLink, main, tokensToCss } from '../skills/vitrina/scripts/tokens-css.mjs';
+import { parseCss } from '../skills/vitrina/scripts/slop-check.mjs';
+import { fontLink, main, tokensStylesheet, tokensToCss } from '../skills/vitrina/scripts/tokens-css.mjs';
 import { recipe } from './helpers/preview.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -47,15 +49,41 @@ describe('tokensToCss', () => {
   });
 });
 
+describe('tokensStylesheet', () => {
+  it('imports the fonts first, then the token blocks and a base layer built only from variables', () => {
+    const tokens = recipe('pop');
+    const css = tokensStylesheet(tokens);
+    assert.match(css, /^\/\* tokens\.css for Pop: generated/);
+    assert.equal(css.split('\n')[1], `@import url("${tokens.font.import}");`);
+    assert.ok(css.includes(tokensToCss(tokens)));
+    const base = css.slice(css.indexOf('/* Base */'));
+    assert.ok(base.includes(':focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }'));
+    assert.ok(base.includes('@media (prefers-reduced-motion: reduce)'));
+    assert.doesNotMatch(base, /#[0-9a-f]{3,8}\b|\b\d+ms\b|oklch\(/i);
+    assert.ok(parseCss(css).rules.length > 10);
+    const plain = { ...tokens, font: { ...tokens.font, import: null } };
+    assert.doesNotMatch(tokensStylesheet(plain), /@import/, 'a system font stack imports nothing');
+  });
+});
+
 describe('command line', () => {
-  it('prints the blocks for a tokens file and fails without one', () => {
+  it('prints the stylesheet, writes it with --write, and fails without a file', () => {
     const out = [];
     const err = [];
-    const io = { log: (m) => out.push(m), error: (m) => err.push(m), cwd: here };
-    assert.equal(main(['missing.json'], io), 1);
-    assert.equal(main([], io), 1);
-    assert.match(err.at(-1), /Usage/);
-    assert.equal(main([path.join('..', 'package.json')], io), 0);
-    assert.match(out[0], /^:root \{/);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'vitrina-tokens-css-'));
+    try {
+      writeFileSync(path.join(dir, 'tokens.json'), JSON.stringify(recipe('ledger')));
+      const io = { log: (m) => out.push(m), error: (m) => err.push(m), cwd: dir };
+      assert.equal(main(['missing.json'], io), 1);
+      assert.equal(main([], io), 1);
+      assert.match(err.at(-1), /Usage/);
+      assert.equal(main(['tokens.json'], io), 0);
+      assert.match(out[0], /^\/\* tokens\.css for Ledger/);
+      assert.equal(main(['tokens.json', '--write'], io), 0);
+      assert.equal(out.at(-1), 'wrote tokens.css');
+      assert.equal(readFileSync(path.join(dir, 'tokens.css'), 'utf8'), out[0]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

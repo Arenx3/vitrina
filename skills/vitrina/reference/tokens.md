@@ -111,7 +111,7 @@ Each mode defines all of them. Contrast minimums are in [color.md](color.md).
 
 ## CSS custom properties
 
-Previews declare every token on `:root` (light) and `[data-theme="dark"]` (dark), then use only these variables:
+Each direction's `tokens.css`, written by `node scripts/tokens-css.mjs <tokens.json> --write`, declares every token on `:root` (light) and `[data-theme="dark"]` (dark). Previews link it first and then use only these variables:
 
 | Token | Property |
 | --- | --- |
