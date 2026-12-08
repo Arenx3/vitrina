@@ -77,7 +77,7 @@ A recipe changes only in these ways. Anything else means picking a different rec
 
 | Change | When | Then check |
 | --- | --- | --- |
-| accent hue → brand hue | the brief has a brand color: direction A takes it, the others keep their own hues | keep each role's L and C, clamp to gamut, check contrast; a brand hue in 60–220 that cannot hold its chroma at L 0.48 uses the light-accent form from [color.md](color.md), and a light accent outside 60–220 becomes the usual dark one |
+| accent hue → brand hue | the brief has a brand color: the first direction whose expressiveness holds its chroma at the brand hue takes it (usually A), the others keep their own hues | keep each role's L and C, clamp to gamut, check contrast; a brand hue in 60–220 that cannot hold its chroma at L 0.48 uses the light-accent form from [color.md](color.md), and a light accent outside 60–220 becomes the usual dark one |
 | primary family → project font | the project ships a font and no picked recipe uses it: direction A takes it ([typography.md](typography.md)) | the typography position, then the distance rule |
 | density by one position | the key screens demand it (a `spacious` recipe for a product made of large tables) | every density token from [layout.md](layout.md), then the distance rule |
 | accent hue rotation | step 4 above | contrast |

@@ -47,6 +47,8 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | --- | --- | --- |
 | Too close | in an `explore` run, two directions that differ on fewer than 3 of the 5 axes | block |
 | Accent clash | in an `explore` run, two accent hues less than 40° apart | block |
+| Axis mismatch | a direction's tokens outside the positions its `axes` claim: control and row height for density, background chroma for theme, shadows for depth, accent chroma and spring easing for expressiveness, faces for typography | block |
+| Variation rule | in a `refine` run, a variation that breaks its rule against `runs/<parent>/<from>/tokens.json` ([refine.md](refine.md)), or `run.json` without `parent`, `from` or the direction's `variation` | block |
 | Token contrast | a pair below its minimum in [color.md](color.md), a translucent text role, a color outside sRGB | block |
 | Tokens out of sync | a color role of `tokens.json` missing from the preview or declared with another value, no `[data-theme="dark"]` block, or no `tokens.json` | block |
 | Hard-coded values | outside the two token blocks: a raw color, a raw duration, or a px value in a spacing, type, radius, border or shadow property other than 0, ±1 or ±2 px ([tokens.md](tokens.md)) | block |
@@ -84,5 +86,5 @@ Also check the direction against its own recipe: the signature element is presen
 ## Rebuilding
 
 1. Fix every block and every open warn, then run the gate again on the same run.
-2. Rebuild a failing direction at most twice. If it still fails, replace it with the first recipe in the plan's "Next in line": run `node scripts/explore.mjs --only <kept ids>,<new id> --start`, replace the kept directions' folders and `run.json` entries with the ones from the old run, so their built previews and adaptations carry over, build only the new direction, and gate the new run. The gallery always shows the latest run.
+2. Rebuild a failing direction at most twice. If it still fails, replace it with the first recipe in the plan's "Next in line": run `node scripts/explore.mjs --only <kept ids>,<new id> --start`, replace the kept directions' folders and `run.json` entries with the ones from the old run, so their built previews and adaptations carry over, build only the new direction, and gate the new run. The gallery always shows the latest run. In a `refine` run, replace a failing variation by starting the round again with another adjustment or move for it, as [refine.md](refine.md) describes.
 3. Open the gallery only when every direction passes, scripts and rubric. Each new gate run replaces the previous captures, so the gallery and the sheets always show the same build.

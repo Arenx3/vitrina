@@ -67,6 +67,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 | [reference/motion.md](reference/motion.md) | transitions, loading timing, reduced motion |
 | [reference/states.md](reference/states.md) | interactive states and the loading, empty and error variants |
 | [reference/anti-slop.md](reference/anti-slop.md) | before building, to avoid the patterns, and at the gate, to check for them |
+| [reference/refine.md](reference/refine.md) | choosing the three variations of a refine round, reading its lineage |
 | [reference/gate.md](reference/gate.md) | running the quality gate, applying the screenshot rubric, deciding what to rebuild |
 
 ## explore
@@ -79,14 +80,12 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 
 ## refine
 
-1. Read the latest `choice.json`: the chosen direction and the user's notes.
-2. Start a new run whose `run.json` names the parent run, and build three variations, each recorded with its `variation`:
-   - **subtle**: same axis positions; adjust values only (one type scale step, chroma within ±0.03, radius within ±2 px, spacing one step).
-   - **medium**: move one axis by one position.
-   - **bold**: move two axes, or replace the signature element.
-
-   Apply the user's notes to all three.
-3. Gate and show as in `explore`. Aim to converge in 2–3 rounds; after the third, suggest `apply`.
+1. **Read the pick.** Run `node scripts/refine.mjs`. It reads the latest `choice.json` and prints the picked direction, the user's notes, the round, and every legal move. Follow `reference/refine.md` to choose three variations that answer the notes:
+   - **subtle**: same axis positions; values move one step at most (type, accent chroma ±0.03, hue ±15°, radius ±2 px, spacing).
+   - **medium**: one axis moves one position.
+   - **bold**: two axes move, or the signature element is replaced.
+2. **Start.** Run it again with the three choices and `--start`: it copies the picked direction's build into each variation, rewrites `tokens.json` and `tokens.css`, records the lineage in `run.json`, and prints one build task per variation.
+3. **Build, gate and show** as in `explore`. The gate also checks each variation against its rule. Aim to converge in 2–3 rounds; after the third, suggest `apply`.
 
 ## apply
 
