@@ -14,7 +14,7 @@ Vitrina es una skill de diseño frontend para agentes. Lee tu proyecto y abre en
 npx skills add Arenx3/vitrina
 ```
 
-Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI de skills](https://github.com/vercel-labs/skills). Requiere Node.js 18+.
+Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI de skills](https://github.com/vercel-labs/skills). El instalador requiere Node.js 22.20+; los scripts de la skill funcionan con Node.js 18+.
 
 ## Uso
 
@@ -40,6 +40,16 @@ Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para expl
 - `.vitrina/`: corridas de la galería y tus elecciones (agrégalo a `.gitignore`).
 - Tokens de diseño en el formato que usa tu stack.
 - `DESIGN.md`: el sistema elegido y su razonamiento, para que el trabajo futuro sea consistente.
+
+## Desarrollo
+
+La skill vive en [`skills/vitrina/`](skills/vitrina/). Los scripts usan solo la biblioteca estándar de Node.js.
+
+```bash
+npm test    # valida la skill y luego corre las pruebas unitarias
+```
+
+`scripts/validate-skill.mjs` revisa el frontmatter contra la [especificación de Agent Skills](https://agentskills.io/specification) y comprueba que existan todos los archivos a los que apunta la skill.
 
 ## Licencia
 
