@@ -362,7 +362,7 @@ function renderControls() {
   select.replaceChildren(...S.runs.map((r) => h('option', {
     value: r.id,
     selected: r.id === S.run,
-    text: `${r.id} · ${r.directions} direction${r.directions === 1 ? '' : 's'}${r.choice ? ' · picked' : ''}`,
+    text: `${r.id}${r.parent ? ` (from ${r.parent})` : ''} · ${r.directions} direction${r.directions === 1 ? '' : 's'}${r.choice ? ' · picked' : ''}`,
   })));
   select.disabled = !S.runs.length;
 
