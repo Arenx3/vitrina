@@ -1,0 +1,91 @@
+---
+name: vitrina
+description: Shows frontend design directions instead of describing them. Reads the project, renders its key screens with real domain data in 3-4 measurably distinct visual directions, opens a local gallery to compare them, refines the chosen one, and writes the result back as design tokens (Tailwind v4 @theme, Tailwind v3 config, CSS variables, shadcn theme) plus a DESIGN.md. Use when the user wants to redesign or restyle an existing app, explore a new look or visual direction, compare design options, build a theme or design system from an existing codebase, or mentions vitrina.
+license: MIT
+---
+
+# Vitrina
+
+Show, don't describe. Vitrina turns "make it look better" into 3–4 concrete directions rendered on the project's own screens, filled with the project's own data, side by side in the browser. The user picks with their eyes; Vitrina writes the decision back into the code.
+
+## Commands
+
+Users rarely say the command name. Map the request:
+
+| The user says something like | Run |
+| --- | --- |
+| "redesign the dashboard", "show me options", "explore a new look" | `explore` |
+| "I like B", "this one but calmer", "push it further" | `refine` |
+| "go with this one", "apply it", "write the theme" | `apply` |
+
+When the request is ambiguous, look at `.vitrina/runs/` first:
+
+- no runs: `explore`
+- latest run has no `choice.json`: reopen its gallery and wait for a pick
+- latest run has a `choice.json`: `refine`, or `apply` if the user sounds done
+
+## Rules for every command
+
+1. **Values, not adjectives.** Every visual decision is a token with a number: size in px, weight, tracking in em, color in OKLCH, border alpha, radius, shadow layers, spacing step, duration in ms, easing curve. "Clean" or "modern" is never a spec.
+2. **Real distance.** Every pair of directions shown together differs on at least 3 of the 5 axes below. A different accent color alone is not a different direction.
+3. **The project's screens, the project's data.** Previews reproduce the structure of the real screens (same regions, same components, same copy) and fill them with content from the codebase: models, fixtures, seed data, i18n strings, in the project's locale. No lorem ipsum, no "John Doe" or "Acme", no invented product.
+4. **Complete states.** Interactive elements implement hover, active, focus-visible and disabled. Each screen also has loading (skeleton), empty and error variants.
+5. **Gate before showing.** Nothing reaches the user without passing the quality gate. A failing direction is rebuilt, never shown with a caveat.
+6. **Two questions at most** per command, only for what the code cannot answer. Infer the rest and state each assumption in one line.
+7. **Never overwrite silently.** Any write outside `.vitrina/` is shown as a diff and confirmed first.
+
+## The five axes
+
+Each axis has three positions. Two directions differ on an axis when they sit in different positions.
+
+| Axis | Positions | Measured by |
+| --- | --- | --- |
+| theme | light neutral · light tinted · dark | page background lightness and chroma in OKLCH |
+| density | compact · regular · spacious | control height (28–32 · 36–40 · 44–48 px) and base spacing step |
+| typography | single sans · sans with mono or display accent · serif or display-led | families used and size ratio between display and body |
+| depth | borders only · one shadow level · layered elevation | number of elevation levels and how surfaces separate |
+| expressiveness | restrained · one signature element · bold | share of accent color, decoration and motion |
+
+## explore
+
+1. **Discover.** Read the project and write `.vitrina/brief.json`: stack (framework, Tailwind version, component library, existing tokens and fonts), the 2–3 screens that matter most, real content for them, and constraints (locale, brand colors, accessibility needs).
+2. **Pick directions.** Choose 3–4 that fit the product, then check every pair against the distance rule and swap the weakest fit until it holds. If the project has brand colors, keep them in every direction and get the distance from the other axes.
+3. **Build.** For each direction, write its tokens and one standalone HTML file per key screen. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Every color, size and duration in a preview comes from a CSS custom property defined from the tokens. If the agent can run subagents, build one direction per subagent in parallel, each given the brief, its recipe and these rules.
+4. **Gate.** Run the quality gate on every direction. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
+5. **Show.** Open the gallery and give one line per direction: its name, its axis positions and its signature element. Then wait for the pick.
+
+## refine
+
+1. Read the latest `choice.json`: the chosen direction and the user's notes.
+2. Start a new run whose `run.json` names the parent run, and build three variations:
+   - **subtle**: same axis positions; adjust values only (one type scale step, chroma within ±0.03, radius within ±2 px, spacing one step).
+   - **medium**: move one axis by one position.
+   - **bold**: move two axes, or replace the signature element.
+
+   Apply the user's notes to all three.
+3. Gate and show as in `explore`. Aim to converge in 2–3 rounds; after the third, suggest `apply`.
+
+## apply
+
+1. Pick the output format from the brief: Tailwind v4 `@theme`, Tailwind v3 config, CSS variables, shadcn theme, or a `tokens.json` when the stack has no convention.
+2. Map the chosen tokens onto the token names the project already uses; add new names only where none exist.
+3. Show the diff for every file and wait for confirmation.
+4. Write the tokens and a `DESIGN.md` at the project root: the system with its values, why it fits this product, and do/don't rules that keep later work consistent.
+5. List the components that still hard-code values and bypass the new tokens.
+
+## Workspace
+
+Everything Vitrina generates lives in `.vitrina/` at the project root. The first time it is created, suggest adding it to `.gitignore`.
+
+```
+.vitrina/
+  brief.json              discovery output
+  runs/
+    001-explore/
+      run.json            command, parent run, directions with their axis positions
+      choice.json         written when the user picks
+      <direction>/
+        tokens.json       source of truth for the direction's values
+        <screen>.html     one standalone preview per key screen
+    002-refine/
+```
