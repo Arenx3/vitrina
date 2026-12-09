@@ -44,6 +44,8 @@ Tailwind projects keep Tailwind's spacing scale: `--space-*` is not written ther
 
 Dark values go where the project keeps its dark mode: the selector it already uses (`.dark`, `[data-theme="dark"]`), or `@media (prefers-color-scheme: dark)`. A project without dark mode gets no dark values in code unless the brief lists dark among its modes; then `.dark` is used and the to-do list says the project needs a switch.
 
+Only top-level theme blocks hold the tokens. A theme block inside a condition, such as `@media print { .dark { … } }` or a breakpoint, is the project's own override: it stays as it is and the to-do list names it.
+
 ## Names
 
 Each token is written once, under the name the project already uses for it, in this order:
@@ -51,7 +53,7 @@ Each token is written once, under the name the project already uses for it, in t
 1. `--map <file.json>`: an object from the Vitrina name to the project's name, such as `{ "--color-bg": "--page-bg", "--color-overlay": null }`. `null` leaves the token out.
 2. The shadcn/ui names in the table below, when the project declares them.
 3. The token's own name (`--color-bg`), when the project declares it.
-4. Common aliases: `--color-background`, `--color-primary`, `--color-brand`, `--color-destructive`, `--color-ring` and similar.
+4. Common aliases: `--color-background`, `--color-primary`, `--color-brand`, `--color-destructive`, `--color-ring`, `--font-heading` for `--font-display`, and similar.
 5. Otherwise the token's own name, in the Vitrina block.
 
 | Vitrina | shadcn/ui |
@@ -72,7 +74,9 @@ Each token is written once, under the name the project already uses for it, in t
 | `--color-focus` | `--ring`, `--sidebar-ring` |
 | `--radius-lg` | `--radius` |
 
-A value is written the way the value it replaces was written: HSL channels (`222.2 47.4% 11.2%`) stay channels, RGB channels stay channels, `hsl()` stays `hsl()`, hex stays hex; everything else is OKLCH. When the project's name points at another variable (`--color-primary: var(--primary)`), the value goes into the variable it points at. When that variable is set outside the file, such as a font from `next/font`, the script leaves it and adds a to-do line, unless the project already loads that font.
+One project variable takes one token per mode. When two tokens land on the same variable, the earlier step in the list above wins, and the to-do list names the token left out. A value never changes kind: a size is not written over a color, nor a color over a size, so a recipe's `--sidebar` width leaves shadcn's `--sidebar` color alone. Give such a token a name of its own with `--map`.
+
+A value is written the way the value it replaces was written: HSL channels (`222.2 47.4% 11.2%`) stay channels, RGB channels stay channels, `hsl()` stays `hsl()`, hex stays hex; everything else is OKLCH. When the project's name points at another variable (`--color-primary: var(--primary)`), the value goes into the variable it points at. When that variable is set outside the file, such as a font from `next/font`, the script leaves it and adds a to-do line, unless the project already loads that font. A value written under a project name never points at a Vitrina name the project may lack: `--font-heading` gets the font stack itself, not `var(--font-sans)`.
 
 ## The Vitrina block
 
@@ -104,7 +108,10 @@ The block goes at the end of the file the first time and stays where it is after
 
 The to-do list names what the script does not change itself:
 
-- fonts the direction uses that the project does not load yet, and how to load them for its framework
+- fonts the direction uses that the project does not load yet, and how to load them the way the project loads its fonts: Fontsource packages and their per-weight imports when it uses Fontsource, `next/font/google` in Next.js, else the stylesheet link; and the Fontsource packages no `--font-*` variable names any more
+- project colors no token maps to, which keep the old palette; when one held the same color as a variable apply fills, in every mode, the `--map` that moves it along with that role
+- a token left out because its project variable took another, or holds another kind of value
+- theme blocks inside a condition, left as they were
 - a project variable whose value is set outside the stylesheet
 - the Tailwind v3 preset line to add to the config
 - a new stylesheet to import, or a dark mode switch the project lacks

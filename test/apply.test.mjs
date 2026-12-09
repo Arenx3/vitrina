@@ -13,8 +13,11 @@ import {
   designDoc,
   detectTarget,
   findHardcoded,
+  fontTodo,
   formatLike,
   history,
+  importedWeights,
+  kindOf,
   namesFor,
   planApply,
   putRegion,
@@ -88,6 +91,59 @@ const SHADCN_V3 = `@tailwind base;
 }
 `;
 
+/** A Vite app with shadcn on Tailwind v4: fonts from Fontsource, a heading font, colors of its own, a print override. */
+const PRINT = `@media print {
+  .dark {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.2 0.01 60);
+  }
+}
+`;
+
+const VITE_V4 = `@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/bricolage-grotesque";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: "Bricolage Grotesque Variable", "Geist Variable", sans-serif;
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --color-marker: var(--marker);
+  --color-success: var(--success);
+  --color-sidebar: var(--sidebar);
+  --radius-sm: calc(var(--radius) * 0.6);
+}
+
+:root {
+  --background: oklch(0.985 0.004 85);
+  --foreground: oklch(0.2 0.01 60);
+  --primary: oklch(0.8 0.155 68);
+  --primary-edge: oklch(0.6 0.15 58);
+  --ring: oklch(0.6 0.15 58);
+  --success: oklch(0.5 0.11 155);
+  --marker: oklch(0.86 0.15 82 / 60%);
+  --chart-1: oklch(0.8 0.155 68);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0.004 85);
+  --sidebar-foreground: oklch(0.2 0.01 60);
+}
+
+.dark {
+  --background: oklch(0.175 0.006 70);
+  --foreground: oklch(0.95 0.008 85);
+  --primary: oklch(0.8 0.155 68);
+  --primary-edge: oklch(0.8 0.155 68);
+  --ring: oklch(0.8 0.155 68);
+  --success: oklch(0.74 0.12 152);
+  --marker: oklch(0.8 0.155 68 / 92%);
+  --chart-1: oklch(0.8 0.155 68);
+  --sidebar: oklch(0.175 0.006 70);
+  --sidebar-foreground: oklch(0.95 0.008 85);
+}
+
+${PRINT}`;
+
 const FIXTURES = {
   'shadcn-v4': {
     'package.json': JSON.stringify({ name: 'reclutia', dependencies: { next: '15.1.0', react: '19.0.0', tailwindcss: '^4.0.0', 'next-themes': '^0.4.0' } }),
@@ -113,6 +169,11 @@ const FIXTURES = {
   css: {
     'package.json': JSON.stringify({ name: 'reclutia', dependencies: { vite: '5.0.0' } }),
     'src/styles/theme.css': ':root {\n  --color-primary: hsl(221 83% 53%);\n  --bg: #ffffff;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --color-primary: hsl(213 94% 68%);\n    --bg: #0b0f19;\n  }\n}\n',
+  },
+  'shadcn-vite': {
+    'package.json': JSON.stringify({ name: 'reclutia', dependencies: { react: '19.0.0', vite: '6.0.0', tailwindcss: '^4.0.0' } }),
+    'components.json': JSON.stringify({ style: 'base-nova', tailwind: { config: '', css: 'src/index.css', cssVariables: true } }),
+    'src/index.css': VITE_V4,
   },
   none: {
     'package.json': JSON.stringify({ name: 'reclutia', dependencies: { express: '4.0.0' } }),
@@ -182,6 +243,20 @@ describe('reading a stylesheet', () => {
     assert.deepEqual(cssBlocks(SHADCN_V4).map((b) => [b.mode, b.selector]), [['light', '@theme inline'], ['light', ':root'], ['dark', '.dark']]);
   });
 
+  it('leaves theme blocks inside a condition out, and can list them', () => {
+    assert.deepEqual(cssBlocks(VITE_V4).map((b) => [b.mode, b.selector]), [['light', '@theme inline'], ['light', ':root'], ['dark', '.dark']]);
+    assert.deepEqual(cssBlocks(VITE_V4, { nested: true }).filter((b) => b.nested).map((b) => [b.selector, b.within]), [['.dark', '@media print']]);
+    assert.deepEqual(cssDeclarations(VITE_V4).get('--background').map((d) => d.mode), ['light', 'dark'], 'the print override is not a declaration of the theme');
+    const media = '@media (prefers-color-scheme: dark) {\n  :root { --bg: #000; }\n}\n@media (min-width: 40em) {\n  :root { --pad: 24px; }\n}\n';
+    assert.deepEqual(cssBlocks(media).map((b) => [b.mode, b.selector]), [['dark', '@media (prefers-color-scheme: dark)']]);
+  });
+
+  it('tells colors from sizes', () => {
+    for (const v of ['oklch(1 0 0)', 'oklch(0.2 0.01 60 / 9%)', '222.2 47.4% 11.2%', '29 78 216', '#fff', 'hsl(221 83% 53%)', 'white']) assert.equal(kindOf(v), 'color', v);
+    for (const v of ['224px', '0.625rem', '0', 'calc(var(--radius) - 4px)']) assert.equal(kindOf(v), 'size', v);
+    for (const v of ['var(--primary)', '"Inter", sans-serif', '0 1px 2px oklch(0 0 0 / 0.1)', '']) assert.equal(kindOf(v), null, v);
+  });
+
   it('maps tokens onto shadcn names, aliases, then their own name', () => {
     const declared = new Set(['--background', '--foreground', '--card-foreground', '--color-primary']);
     assert.deepEqual(namesFor('--color-bg', declared), ['--background']);
@@ -190,6 +265,7 @@ describe('reading a stylesheet', () => {
     assert.deepEqual(namesFor('--color-success', declared), ['--color-success']);
     assert.deepEqual(namesFor('--color-bg', declared, { '--color-bg': '--page' }), ['--page']);
     assert.deepEqual(namesFor('--color-bg', declared, { '--color-bg': null }), []);
+    assert.deepEqual(namesFor('--font-display', new Set(['--font-heading'])), ['--font-heading']);
     assert.ok(Object.values(SHADCN).every((names) => names.every((n) => n.startsWith('--'))));
   });
 
@@ -267,6 +343,32 @@ describe('stylesheetFor', () => {
     assert.match(out.text, /@media \(prefers-color-scheme: dark\) \{\n {2}:root \{\n {4}--color-surface-2: /);
     assert.ok(!/^ {2}--color-surface: /m.test(out.text.slice(out.text.indexOf('vitrina:start'))), 'a value it cannot reach is not declared again');
     assert.ok(out.todo.some((t) => t === `\`--color-surface\` takes its value from \`--panel\`, which is set outside src/styles/theme.css: make it ${tokens.modes.light.color.surface}.`));
+  });
+
+  it('writes one token per variable, never a size over a color, and leaves conditions alone', () => {
+    const out = sheet('shadcn-vite', VITE_V4);
+    const declared = cssDeclarations(out.text);
+    const { light: l, dark: d } = tokens.modes;
+    assert.deepEqual(declared.get('--sidebar').map((x) => x.value), [l.color.surface, d.color.surface], 'the color stays a color');
+    assert.deepEqual(declared.get('--sidebar-foreground').map((x) => x.value), [l.color.text, d.color.text], 'the next declaration is whole');
+    for (const line of out.text.split('\n').filter((x) => /^\s+--[\w-]+\s*:/.test(x))) assert.match(line, /^\s+--[\w-]+: [^;]+;$/, line);
+    assert.ok(out.text.includes(PRINT), 'the print override is untouched');
+    assert.equal(declared.get('--font-heading')[0].value, tokens.font.sans, 'the heading font gets the stack, not a reference');
+    assert.ok(out.todo.includes(`\`--sidebar\` keeps the project's color (oklch(0.985 0.004 85)): the direction's \`--sidebar\` is a size (224px). To write it too, give it a name of its own with --map, e.g. {"--sidebar": "--sidebar-size"}.`));
+    const left = out.todo.find((t) => /keep the old palette/.test(t));
+    assert.match(left, /^3 project colors no token maps to keep the old palette\. 2 held the same values as a variable apply fills/, '--success is reached through --color-success');
+    assert.match(left, /`--primary-edge` as `--ring`, `--chart-1` as `--primary`/);
+    assert.match(left, /--map \{"--color-focus":\["--ring","--primary-edge"\],"--color-accent":\["--primary","--chart-1"\]\}/);
+    assert.match(left, /Set the rest by hand or map them too: `--marker`\.$/);
+    assert.ok(out.todo.includes('`@media print` sets its own .dark values, left as they were: check they still fit the new palette.'));
+  });
+
+  it('moves a leftover color along when the map says so', () => {
+    const map = { '--color-focus': ['--ring', '--primary-edge'] };
+    const out = sheet('shadcn-vite', VITE_V4, { map });
+    const declared = cssDeclarations(out.text);
+    assert.deepEqual(declared.get('--primary-edge').map((x) => x.value), declared.get('--ring').map((x) => x.value));
+    assert.ok(!out.todo.some((t) => /--primary-edge/.test(t)));
   });
 
   it('adds a dark block only where the project has dark mode or the brief asks for it', () => {
@@ -411,6 +513,25 @@ describe('planApply, stage and write', () => {
     assert.equal(read(root, 'app/globals.css'), plan.files[0].after);
     assert.throws(() => writeStaged(root), /already written/);
     assert.deepEqual(planApply(root).files, []);
+  });
+
+  it('loads fonts the way the project does, and names the packages no font uses any more', () => {
+    const { root } = project('shadcn-vite');
+    const plan = planApply(root);
+    const load = plan.todo.find((t) => t.startsWith('Load '));
+    assert.match(plan.source.tokens.font.import, /family=Inter:wght@400\.\.700/, 'the example brief brings its brand font, as a variable range');
+    assert.equal(load, 'Load Inter, IBM Plex Mono the way the project loads its other fonts: add @fontsource/inter, @fontsource/ibm-plex-mono to the dependencies, and next to the current @fontsource imports put @import "@fontsource/inter/400.css"; @import "@fontsource/inter/500.css"; @import "@fontsource/inter/600.css"; @import "@fontsource/inter/700.css"; @import "@fontsource/ibm-plex-mono/400.css"; @import "@fontsource/ibm-plex-mono/500.css";');
+    assert.ok(!plan.todo.some((t) => /googleapis/.test(t)), 'no outside server');
+    assert.ok(plan.todo.includes('No --font-* variable names @fontsource-variable/geist, @fontsource-variable/bricolage-grotesque any more: drop their imports and packages once nothing else uses them.'));
+  });
+
+  it('reads weights and italics from a font import', () => {
+    const tokens = { font: { import: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=Fraunces&family=Inter:wght@400..600&display=swap' } };
+    assert.deepEqual(importedWeights(tokens), { 'IBM Plex Sans': ['400', '600', '400-italic'], Fraunces: [], Inter: ['400', '500', '600'] });
+    const info = { stack: { framework: 'vite' }, fonts: [{ family: 'Geist', source: '@fontsource-variable/geist' }] };
+    const sans = { font: { sans: '"Fraunces", serif', import: tokens.font.import } };
+    assert.match(fontTodo(sans, info, '--font-sans: "Fraunces", serif;')[0], /@import "@fontsource\/fraunces";$/);
+    assert.deepEqual(fontTodo({ font: { sans: '"Geist", sans-serif' } }, info, '--font-sans: "Geist Variable", sans-serif;'), []);
   });
 
   it('refuses to write over a file that changed after the diff', () => {
