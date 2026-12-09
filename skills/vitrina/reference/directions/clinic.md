@@ -27,6 +27,42 @@ Every flow is a sequence of short steps with a visible indicator ("Step 2 of 4" 
 - Cards use `shadow-1` and `radius-lg` 16 px; primary buttons span the full width on mobile.
 - Dates and amounts follow the locale and show the expected format in the placeholder.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | A `topbar` 64 px top bar with the service name at the left and "Help" as a word at the right, a one-level breadcrumb under it, no sidebar; on mobile a "Menu" button labelled in words |
+| table | Rows 52 px high on desktop with one action link per row ("View appointment"); below 640 px each row becomes a summary card with the same link |
+| board | No columns: statuses stack as sections with headings and counts ("Needs your action (2)", "In progress", "Done"), the section that needs the person first |
+| detail | One 720 px column: a status panel on top, then summary lists of label (240 px), value and a "Change" link per row |
+| comparison | Options as cards in a 2-column grid, each with a plain summary, 3 key facts as a list and a "Choose this" button |
+| dashboard | "What you need to do" first, 1–3 task cards with deadlines, then the status of recent requests; a chart only when a number answers a question |
+| form | One question per page in a 560 px column: back link at the top left, "Step 2 of 4", the question as the page title, one Continue button |
+| landing | A start page: the title at `2xl`, 3 bullets of what to have ready, and a 48 px "Start now" button with the time it takes beside it |
+
+## Craft
+
+- **Controls:** 48 px tall, inputs with 2 px `border-strong` borders, 8 px or more between targets.
+- **Focus:** a 3 px `focus` outline with a 2 px offset, and the input border turns to `text`.
+- **Errors:** an error summary at the top links to each field; the field takes a 2 px `danger` border and its message at `sm` weight 600 above it, with an icon.
+- **Reading:** body at `base`, nothing under 14 px anywhere, lines at most 66ch, line height 1.6.
+- **Status tags:** `sm` weight 600 on `*-soft` fills with `radius-sm`, always a word, never a dot alone.
+- **Progress:** "Step 2 of 4" at `sm` over a 4 px bar in `accent`, on every step.
+- **Confirmation:** a `success-soft` panel with a 32 px check and the reference number at `xl` weight 700 in `tabular-nums`.
+- **Motion:** only state feedback, 150 ms or less, none under reduced motion.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | The "Needs your action" count at `2xl` weight 700 with the nearest due date beside it |
+| board | Each section heading carries its count and the oldest item's age in words ("oldest: 3 days") |
+| detail | The status panel: the current status at `xl` weight 700, what happens next in 1 sentence, and its date |
+| comparison | One card tagged "Best match for you" with a 1-sentence reason taken from the person's answers |
+| dashboard | The next-step card: 1 task, its deadline and a 48 px button that starts it |
+| form | The step header: "Step 2 of 4", the 4 px bar and the question as a title at `2xl` |
+| landing | The 48 px start button with "Takes about 10 minutes" beside it |
+
 ## Tokens
 
 ```json

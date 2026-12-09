@@ -27,6 +27,41 @@ People and records are recognizable by color: initials avatars and owner chips t
 - Conversation timelines: messages on `surface`, internal notes on `warning-soft` with a label, never color alone.
 - Assignment and status chips at `sm`, `radius-sm`, soft fills.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | Three panes: navigation at `sidebar` 232 px, a list 360 px and the detail filling the rest; on mobile one pane at a time with a back button |
+| table | The list pane: 72 px rows with avatar, name at weight 600 when unread, one preview line and the time at the right; filters as segmented tabs above it |
+| board | Columns 280 px with avatar-led cards: the colored initials avatar 32 px, name, one status line, and the owner's avatar stacked at the bottom right |
+| detail | A conversation-style record: header with avatar 48 px and owner chips, then a timeline of events and messages (1fr), with a 300 px properties rail at the right |
+| comparison | People side by side as tall cards 280 px wide, each headed by its colored avatar 64 px; criteria aligned across cards with hairlines |
+| dashboard | A team view: one 56 px row per person with avatar, workload bar and response time, under a strip of 3 queue figures |
+| form | Inline editing in the detail rail: each property edits in place, with the saved state confirmed by a check that fades after 1.2 s |
+| landing | A product capture of the three panes with real-looking avatars in the six hues, under a headline at `3xl` |
+
+## Craft
+
+- **Hashed hues:** avatars and owner chips take one of 6 hues by a stable hash of the name, at the lightness and chroma of the signature, so people stay recognizable across screens.
+- **Unread:** weight 600 plus a 6 px `accent` dot at the leading edge, and the time in `accent-text`.
+- **Avatar stacks:** overlapping by 8 px with a 2 px ring in the surface color around each avatar.
+- **Soft chips:** status and assignment chips 24 px tall at `sm`, `radius-sm`, `*-soft` fill with the status text color.
+- **Panes:** separated by 1 px `border`, the list pane on `surface`, the detail on `bg`; the selected list row on `accent-soft`.
+- **Presence:** an 8 px dot at the avatar's bottom right, `success` for online, with a 2 px surface ring.
+- **Typing:** three 4 px dots fading in sequence over 1.2 s in timelines that show activity; static under reduced motion.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | The queue header: open, waiting and overdue counts as three tabs with counts at `lg`, the overdue one in `danger` |
+| board | Each card's 32 px colored avatar and owner stack, so a glance at the board shows who carries what |
+| detail | The timeline: each event with its actor's avatar 24 px on a 1 px rail, internal notes on `warning-soft` |
+| comparison | The avatar row: 64 px avatars in their hues with each person's key figure under the name |
+| dashboard | Workload bars per person, 8 px tall, in each person's avatar hue, on a shared scale |
+| form | The rail's saved check on each edited property, fading out over 1.2 s |
+| landing | The three-pane capture with one conversation open and avatars in all 6 hues |
+
 ## Tokens
 
 ```json

@@ -24,7 +24,7 @@ Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI 
 | `refine` | Toma la ganadora y produce variaciones sutil, media y atrevida |
 | `apply` | Escribe los tokens (tema shadcn, Tailwind v4 `@theme`, preset de Tailwind v3, variables CSS o `tokens.json`) y `DESIGN.md` |
 
-Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*. En un proyecto típico la primera galería se abre en unos 10 minutos; los agentes que pueden lanzar subagentes construyen las direcciones en paralelo.
+Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*. En un proyecto típico la primera galería se abre en unos 15 minutos; los agentes que pueden lanzar subagentes construyen las direcciones en paralelo.
 
 ## La galería
 
@@ -61,6 +61,7 @@ Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa
 ## En qué es distinta
 
 - **Recetas, no adjetivos.** Cada dirección se define con valores medibles: escala tipográfica, tracking, paletas OKLCH, opacidad de bordes, radio, modelo de elevación, densidad, curvas de animación.
+- **Diseños, no pieles.** Cada receta acomoda cada tipo de pantalla a su manera (tablas, tableros, detalle, comparaciones, dashboards, formularios, landings), nombra el momento protagonista con el que abre cada pantalla y lista los detalles de oficio que se construyen al píxel. Una dirección reorganiza tu pantalla; no la recolorea.
 - **Distancia real entre opciones.** Las direcciones deben diferir en al menos 3 de 5 ejes (tema, densidad, tipografía, profundidad, expresividad), así nunca recibes cuatro copias con otro color de acento.
 - **Tus pantallas, tus datos.** Las vistas previas muestran las pantallas importantes de tu producto con contenido de tu dominio. Sin lorem ipsum ni landing genérica.
 - **Filtro de calidad antes de que veas nada.** Se toma captura de cada dirección y se revisa jerarquía, contraste (WCAG), ritmo de espaciado y patrones genéricos de "plantilla". Las débiles se rehacen primero.

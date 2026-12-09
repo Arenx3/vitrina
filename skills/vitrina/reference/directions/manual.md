@@ -27,6 +27,41 @@ Sections are numbered in DM Mono (`01`, `02`) in `text-muted` beside each sectio
 - The current page in navigation: `accent-text`, weight 600, with `aria-current="page"`.
 - Tables of reference data use `row-h` 52 px and stick their header.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | Three columns at 1280 px and up: a 264 px navigation tree, the 70ch reading column and 200 px of on-page contents; a `topbar` 64 px top bar with a 400 px search field showing a "/" keycap and a version switcher |
+| table | A reference table: 52 px rows, names in DM Mono in the first column, types in DM Mono `text-muted`, descriptions in prose; sticky header |
+| board | A numbered checklist instead of columns: stages `01`, `02` stacked vertically and linked by a 1 px line, the current stage open |
+| detail | An article: the title on its 2 px rule, numbered sections, "On this page" folded at the top on mobile, previous and next cards at the end |
+| comparison | A support matrix: ✓ and — marks centered in 96 px columns, footnotes as DM Mono superscript numbers explained under the table |
+| dashboard | A topic index: cards 3 per row, each with its section number, title, 2-line description and article count |
+| form | Two columns: an explanation at 280 px on the left, fields on the right, each field's key in DM Mono `xs` under its label |
+| landing | A docs home: the title, a 560 px search field centered, then 3 numbered "start here" paths as cards |
+
+## Craft
+
+- **Numbering:** section numbers in DM Mono `text-muted` hang in the margin 48 px left of the title.
+- **Anchors:** a `#` in `text-subtle` appears 8 px left of a heading on hover and focus; copying shows "Copied" for 1.5 s.
+- **Code blocks:** DM Mono 14/22 on `surface-2` with `radius-sm`, a 32 px tab with the filename and a copy button that stays visible.
+- **Inline code:** DM Mono at 0.9 em on `surface-2`, `radius-sm`, never in a link color unless it is a link.
+- **Current section:** the on-page contents mark it with `accent-text`, weight 600 and a 2 px `accent` line at the left, updated on scroll.
+- **Search:** "/" focuses the field from anywhere; results show the section number and 1 line of context.
+- **Dates:** "Updated 3 Dec 2026" in DM Mono `xs` under every page title.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | A signature line above the table in DM Mono showing the call with its required fields, each tagged `required` |
+| board | The checklist with done stages checked, the current one expanded and its number at `2xl` |
+| detail | The page title on its 2 px rule with the section number in DM Mono at `2xl` in the margin |
+| comparison | The matrix with the recommended column headed on `accent-soft` and its marks at weight 700 |
+| dashboard | The 560 px search field with the 5 most read pages as chips under it |
+| form | A live code block, 360 px wide beside the fields, that shows the resulting configuration as each field changes |
+| landing | The search field and the 3 numbered paths, the first one on `accent-soft` |
+
 ## Tokens
 
 ```json

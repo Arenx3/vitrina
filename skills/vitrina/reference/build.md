@@ -4,16 +4,16 @@ How one direction of a run is built, by the agent itself or by a subagent. `node
 
 ## Time budget
 
-The first gallery opens within 10 minutes of the request on a typical project.
+The first gallery opens within 15 minutes of the request on a typical project. The time goes to design, not to ceremony: a direction that reads as a recolor of the current screen fails, however fast it was built.
 
 | Step | Budget |
 | --- | --- |
 | Discover and write the brief ([discovery.md](discovery.md)) | 3 min |
 | Plan and start the run (`explore.mjs`) | 1 min |
-| Build every direction, in parallel when the agent can run subagents | 4 min |
-| Gate, fixes and opening the gallery ([gate.md](gate.md)) | 2 min |
+| Build every direction, critique pass included, in parallel when the agent can run subagents | 8 min |
+| Gate, fixes and opening the gallery ([gate.md](gate.md)) | 3 min |
 
-Within a direction: write `styles.css` once, then the default variant of each screen, then derive the three states from it by replacing only the data region. Never write a state from scratch.
+Within a direction: write `styles.css` once, then the default variant of each screen, then the critique pass, then derive the three states from the critiqued default by replacing only the data region. Never write a state from scratch.
 
 ## Files
 
@@ -56,14 +56,36 @@ Every preview starts the same way:
 - `tokens.css` already sets box sizing, body text, the `:focus-visible` ring and the reduced-motion block. Do not repeat them; do not remove an outline anywhere.
 - Each component implements the states in [states.md](states.md): hover inside `@media (hover: hover) and (pointer: fine)`, active, focus-visible, selected, disabled.
 - One `@media (max-width: 767px)` block applies the mobile structure in [layout.md](layout.md). At 390 px nothing scrolls sideways except a table inside its own scroll container.
-- The recipe's signature element and build notes are followed to the number. The signature is visible on every default screen without scrolling, at 1440 × 900.
+- The recipe's signature element, build notes and every Craft bullet are followed to the number. The signature is visible on every default screen without scrolling, at 1440 × 900.
+
+## Design the screen
+
+A direction designs the screen; it is not a skin over the current layout. The brief says what each screen holds, the recipe says how it is arranged, and the task names the archetype of each screen (table, board, detail, comparison, dashboard, form, landing) with the recipe's layout and hero moment for it.
+
+- **Content is fixed.** Every region of `brief.screens[].regions` appears with its records and copy. Nothing is invented and nothing is dropped; a region may merge into another or move into a drawer, panel or tab when the composition says so.
+- **Arrangement is free.** Lay the screen out as the recipe's Composition row for its archetype, and the app's navigation as its `navigation` row. Keep the app's destinations: every navigation item, tab and primary action the regions list, with the current page marked `aria-current="page"`. Their shape and place come from the recipe, not from the current app.
+- **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records and visible without scrolling at 1440 × 900. It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply.
+- **Craft.** Implement every Craft bullet of the recipe wherever the screen has the element it describes; skip a bullet only when the screen has no such element.
+- **Type contrast.** The hero figure or page title is set at `3xl` or larger (`display` where the recipe has it), at least twice the body size; a region uses at most 3 sizes and 2 weights.
+- **Directions differ in shape.** Every recipe composes each archetype differently, so following the composition literally is what keeps the directions of a run apart. Never fall back to the current app's layout when a row seems hard to fit; adapt the row to the content instead.
 
 ## Screens
 
-- **Structure.** Render the regions of `brief.screens[].regions` in their order, with the components each one names. Keep the real app's chrome (sidebar, top bar, tabs) with the current page marked `aria-current="page"`.
 - **Content.** Text from `brief.content.strings` and records from `brief.content.entities`, in the brief's locale. Rows per table: the page size the brief gives, otherwise 12 for `compact`, 8 for `regular`, 6 for `spacious`; 6–9 cards; 12 or more points per chart series. Write numbers, dates and money already formatted for the locale.
 - **Icons.** One set: the project's (`brief.stack.icons`) when it has one, as inline SVG at `var(--icon)`, stroke 1.5–2, `aria-hidden="true"`, next to a visible label or inside a button with `aria-label`.
 - **Semantics.** One `h1`; headings in order; tables with `th scope`; `<button type="button">` for actions and `<a href>` for navigation; a `<label>` for every field.
+
+## Critique
+
+After the default screens and before the states, look at what was built, not at the code.
+
+1. Capture each default screen at desktop size in its designed mode: `node scripts/capture.mjs <folder>/<screen>.html --theme <light|dark> --out <folder>/critique-<screen>.png`, with `dark` for a recipe whose theme is `dark`. Without a browser, use the agent's own screenshots; with neither, re-read the markup against the questions below.
+2. Score each screen 1–5 on the five rubric criteria of [gate.md](gate.md) and on three more:
+   - **Hero:** the hero moment is what the eye lands on first.
+   - **Craft:** every Craft bullet that applies is visible in the capture.
+   - **Own shape:** the screen follows its recipe's composition and could not be mistaken for the current app recolored.
+3. Fix the lowest score, capture again and score once more. A low **Own shape** is fixed in the layout, never in the colors.
+4. Delete the `critique-*.png` files and report the final scores in the reply, lowest first.
 
 ## States
 
@@ -95,7 +117,7 @@ Fonts load through the `@import` at the top of `tokens.css`. When the project's 
 
 In a `refine` run the folder starts as a copy of the picked direction, already built, with `tokens.json` and `tokens.css` changed. Edit; do not rebuild from scratch.
 
-- Keep the screens, the content, the copy and the order of the regions. The user compares the three variations with the direction they picked, so only what the variation changes may differ.
+- Keep the screens, the content, the copy and the picked direction's layout. The user compares the three variations with the direction they picked, so only what the variation changes may differ.
 - Make `styles.css` and the previews follow the new tokens: the task lists what each change needs on screen, such as rows per table after a density move or the new signature element.
 - subtle: change no markup. If something looks wrong with the new values, report it instead of fixing it outside the tokens.
 - medium and bold: change markup only where the moved axis or the new signature needs it.
@@ -105,5 +127,5 @@ In a `refine` run the folder starts as a copy of the picked direction, already b
 ## Done
 
 1. `node scripts/slop-check.mjs <folder>` reports no block. Fix every warn, or keep it and give the reason in the reply.
-2. Every file the task lists exists.
-3. Reply in one line: letter, name, axis positions, signature, and each kept warning with its reason. Do not edit `run.json`; the agent that started the run records warnings and token changes there.
+2. Every file the task lists exists, and no `critique-*.png` is left in the folder.
+3. Reply in one line: letter, name, axis positions, signature, critique scores, and each kept warning with its reason. Do not edit `run.json`; the agent that started the run records warnings and token changes there.

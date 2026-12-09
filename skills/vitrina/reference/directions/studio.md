@@ -27,6 +27,41 @@ Titles in Instrument Serif over warm near-black (`bg` L 0.15, hue 30), separated
 - Player bar fixed at the bottom, 72 px, on `surface` with a top `border`.
 - Dark mode is the default; light mode keeps the hairlines and serif titles on warm white.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | A `sidebar` 256 px sidebar with library sections and a 72 px player bar fixed at the bottom; on mobile, bottom tabs above the player |
+| table | A track list: 56 px rows with index, title, credit and duration, split by hairlines, no header fill |
+| board | Shelves: rows of 1:1 artwork 200 px wide with titles under them, each shelf titled in Instrument Serif `2xl` |
+| detail | A work page: artwork 280 px at the left, the title at `display` in Instrument Serif italic, a meta line, the play button, then the track list |
+| comparison | Editions side by side in 280 px columns, artwork on top, spec rows split by hairlines |
+| dashboard | A listening review: large serif figures in hairline-separated rows and a strip of 52 weekly cells |
+| form | Settings as 64 px hairline rows: label and description at the left, the control at the right |
+| landing | A full-width still with the title in Instrument Serif `display` over a bottom scrim, the play button and running time |
+
+## Craft
+
+- **Hairlines:** 1 px `border` between everything; no cards and no shadows around media.
+- **Artwork:** `radius-md` 6 px, caption 12 px below in `text-muted`.
+- **Play button:** a 56 px rose circle with a 20 px glyph that scales to 1.04 on hover over `duration-fast`.
+- **Now playing:** the row's index turns into 3 rose bars 3 px wide moving between 4 and 12 px tall every 800 ms; static under reduced motion.
+- **Scrubber:** a 4 px track that grows to 6 px on hover and shows a 12 px thumb.
+- **Durations:** `tabular-nums` in `text-muted`, written `3:42`.
+- **Ambient wash:** the page header takes a vertical wash 320 px tall from the artwork's hue mixed 20% into `bg`, passed in as `--art`.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | The now-playing row: rose bars and the title in `accent-text` |
+| board | The first shelf's lead artwork at 2× size with its title in Instrument Serif italic at `xl` |
+| detail | The 280 px artwork, the title at `display` in italic and the rose play button |
+| comparison | The artworks at 240 px side by side with the edition names in italic at `xl` |
+| dashboard | Hours listened at `display` in Instrument Serif over the 52-cell strip |
+| form | A 72 px preview of the player bar that reflects each setting as it changes |
+| landing | The full-width still with the serif title at `display` and the 56 px play button |
+
 ## Tokens
 
 ```json

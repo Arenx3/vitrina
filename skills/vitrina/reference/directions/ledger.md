@@ -27,6 +27,42 @@ Every figure (amounts, quantities, dates, IDs) is set in IBM Plex Mono with `tab
 - The accent appears on the primary button, links, focus and the selected row (`accent-soft`), nowhere else; it covers under 5% of the screen.
 - Charts: 1.5 px lines without fill, gridlines in `border`, axis labels mono `xs` in `text-muted`.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | A `sidebar` 224 px sidebar on `surface` with a 1 px `border` edge, groups labelled `xs` uppercase; a `topbar` 48 px top bar carries the breadcrumb, a 320 px search field and the page actions |
+| table | The table is the page: a 32 px toolbar, a sticky header, the totals row pinned to the bottom of its scroll container; a record opens in a 480 px drawer from the right, never a new page |
+| board | A full-width stage strip on top, then columns 248 px wide with 2-line cards (name, one key figure); each column header carries its count in mono and a 4 px distribution bar |
+| detail | Record header 64 px with the ID in mono, underline tabs, then two columns: the record (1fr) and a 320 px sticky facts column of label and value pairs, values in mono |
+| comparison | A matrix: criteria as rows, records as columns, the first column 240 px and sticky; figures right-aligned, the best value per row on an `accent-soft` cell |
+| dashboard | A KPI strip of 4–6 cells sharing hairlines in one bordered row, then a chart grid of 8 and 4 columns, then the table that explains the numbers |
+| form | Horizontal fields: a 200 px label column beside the inputs, sections split by 1 px rules, and a 280 px summary panel on the right that totals as fields change |
+| landing | Headline at `3xl` left-aligned over a full-width capture of the product's main table, with a strip of three figures under it |
+
+## Craft
+
+- **Hairline grid:** table and KPI cells share 1 px `border` lines (`border-collapse: collapse`), never doubled; the outer frame takes `radius-lg` 6 px with `overflow: clip`.
+- **Figures:** every number in `--font-mono` with `font-variant-numeric: tabular-nums slashed-zero`, right-aligned; currency symbols and units in `text-muted`.
+- **Header row:** `surface-2` fill, `xs` uppercase with tracking 0.06 em, and a 1 px `border-strong` bottom line instead of the usual `border`.
+- **Selection:** a selected row takes `accent-soft` plus `box-shadow: inset 2px 0 0 var(--color-accent)`, so the mark sits inside the grid.
+- **Row hover:** `color-mix(in oklch, var(--color-text) 3%, transparent)` over `duration-fast`.
+- **Deltas:** changes as `sm` mono with a ▲ or ▼ at `xs` before the number, `success` or `danger`, and the sign written out with 1 decimal (`+4.2%`).
+- **Focus in grids:** a 2 px `focus` outline with `outline-offset: -2px`, so focused cells keep the grid's lines.
+- **Totals:** the totals row has a 2 px `text` top rule, `surface-2` fill and weight 600.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | A totals band above the table: 3–5 figures at `2xl` mono under `xs` labels, sharing hairlines, with a 4 px stacked bar of the rows by status |
+| board | The stage strip: one segmented bar across the page, each segment as wide as its count, with mono counts and the conversion between stages at `xs` |
+| detail | A scorecard in the facts column: one row per criterion with a mono score, a 4 px meter on a shared scale and the total under a 2 px rule |
+| comparison | Every cell carries a 4 px bar on a shared scale beside its figure: `accent` for the best value in the row, `border-strong` for the rest |
+| dashboard | Each KPI cell holds its figure at `3xl` mono, a 32 px sparkline of the last 12 periods and a delta chip |
+| form | The summary panel: running totals in mono that update with every field, and a 2 px rule above the final figure |
+| landing | The table capture with three figures called out by 1 px leader lines and mono labels |
+
 ## Tokens
 
 ```json

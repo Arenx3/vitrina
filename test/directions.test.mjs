@@ -23,6 +23,14 @@ const DENSITY = {
 };
 const TAGS = ['data-dense', 'b2b-saas', 'devtools', 'analytics', 'ecommerce', 'marketing', 'editorial', 'health', 'public-service', 'education', 'consumer', 'creative'];
 const inRange = (value, [min, max]) => value >= min && value <= max;
+const ARCHETYPES = ['navigation', 'table', 'board', 'detail', 'comparison', 'dashboard', 'form', 'landing'];
+// Measurable: a number, or a token or CSS value in backticks.
+const MEASURABLE = /\d|`[^`]+`/;
+
+/** A recipe's ## section body, up to the next ## heading. */
+const section = (markdown, title) => new RegExp(`^## ${title}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(markdown)?.[1] ?? null;
+/** The rows of a two-column archetype table: [archetype, text]. */
+const archetypeRows = (body) => (body ?? '').split('\n').map((l) => /^\| ([a-z]+) \| (.+) \|$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2]]);
 
 /** Color roles, read from the role table in tokens.md so the two cannot drift apart. */
 function colorRoles() {
@@ -143,6 +151,35 @@ describe('direction recipes', () => {
           assert.deepEqual(Object.keys(t.modes[mode].shadow), ['1', '2', '3']);
         }
       });
+
+      it('composes every screen archetype with measurable layouts', () => {
+        const rows = archetypeRows(section(recipe.markdown, 'Composition'));
+        assert.deepEqual(rows.map(([a]) => a), ARCHETYPES);
+        for (const [a, text] of rows) assert.match(text, MEASURABLE, `${a}: ${text}`);
+      });
+
+      it('names a hero moment for every archetype but navigation', () => {
+        const rows = archetypeRows(section(recipe.markdown, 'Hero moments'));
+        assert.deepEqual(rows.map(([a]) => a), ARCHETYPES.slice(1));
+        for (const [a, text] of rows) assert.match(text, MEASURABLE, `${a}: ${text}`);
+      });
+
+      it('lists 6–10 craft details, each with a value', () => {
+        const bullets = (section(recipe.markdown, 'Craft') ?? '').split('\n').filter((l) => l.startsWith('- '));
+        assert.ok(bullets.length >= 6 && bullets.length <= 10, `${bullets.length} craft bullets`);
+        for (const b of bullets) assert.match(b, /^- \*\*[^*]+:\*\* .*(\d|`[a-z-]+: [^`]+`)/, b);
+      });
+
+      it('keeps its sections in order, before the tokens', () => {
+        const order = ['Signature', 'Build notes', 'Composition', 'Craft', 'Hero moments', 'Tokens'].map((s) => recipe.markdown.indexOf(`\n## ${s}\n`));
+        assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), order.join(', '));
+      });
+
+      it('uses the display step only when its type scale has one', () => {
+        if (t.text.display) return;
+        const design = ['Composition', 'Craft', 'Hero moments'].map((s) => section(recipe.markdown, s)).join('\n');
+        assert.doesNotMatch(design, /`display`/);
+      });
     });
   }
 });
@@ -177,6 +214,16 @@ describe('direction library', () => {
       const fitting = recipes.filter((r) => r.fit.includes(tag) && !r.avoid.includes(tag));
       assert.ok(fitting.length >= 3, `${tag}: ${fitting.length}`);
     }
+  });
+
+  it('lays out navigation and every archetype differently in each recipe', () => {
+    for (const a of ARCHETYPES) {
+      const layouts = recipes.map((r) => new Map(archetypeRows(section(r.markdown, 'Composition'))).get(a));
+      assert.equal(new Set(layouts).size, recipes.length, a);
+    }
+    const shells = recipes.map((r) => /sidebar|rail|top bar|command bar|three columns|three panes/i.exec(new Map(archetypeRows(section(r.markdown, 'Composition'))).get('navigation'))?.[0].toLowerCase());
+    assert.ok(shells.every(Boolean), shells.join(', '));
+    assert.ok(new Set(shells).size >= 5, `only ${new Set(shells).size} navigation shells: ${shells.join(', ')}`);
   });
 
   it('lists every recipe in directions.md with the same axes and tags', () => {

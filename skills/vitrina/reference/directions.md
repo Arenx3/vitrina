@@ -1,6 +1,16 @@
 # Directions
 
-Twelve recipes. Each one is a complete `tokens.json` (see [tokens.md](tokens.md)) plus its signature element and build notes. Load this file to pick directions; load only the recipes you pick.
+Twelve recipes. Each one is a complete `tokens.json` (see [tokens.md](tokens.md)) plus how to build with it:
+
+| Section | Holds |
+| --- | --- |
+| Signature | the one element that identifies the direction on every screen |
+| Build notes | rules for the whole interface: shell, components, where the accent goes |
+| Composition | the layout of each screen archetype: `navigation`, `table`, `board`, `detail`, `comparison`, `dashboard`, `form`, `landing` |
+| Craft | 6–10 details built to the number on every screen that has the element |
+| Hero moments | the one element each archetype leads with, built from the product's own records |
+
+`explore.mjs` gives each key screen an archetype (from `brief.screens[].archetype`, or from the words of its name and regions) and puts the matching Composition and Hero moment rows into each build task. Load this file to pick directions; load only the recipes you pick.
 
 ## Library
 

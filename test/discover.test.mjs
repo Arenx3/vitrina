@@ -280,6 +280,10 @@ describe('checkBrief', () => {
     assert.deepEqual(checkBrief(example), []);
   });
 
+  it('accepts a known archetype on a screen', () => {
+    assert.deepEqual(variant((b) => { b.screens[0].archetype = 'board'; }), []);
+  });
+
   const rejections = {
     'an unknown product tag': (b) => { b.product = ['saas']; },
     'four product tags': (b) => { b.product = ['b2b-saas', 'data-dense', 'analytics', 'consumer']; },
@@ -295,6 +299,7 @@ describe('checkBrief', () => {
     'a malformed locale': (b) => { b.constraints.locale = 'Spanish'; },
     'an unreadable brand color': (b) => { b.constraints.brand.colors = [{ name: 'primary', value: 'blue-ish' }]; },
     'an unknown framework': (b) => { b.stack.framework = 'jquery'; },
+    'an unknown archetype': (b) => { b.screens[0].archetype = 'kanban'; },
   };
   for (const [label, change] of Object.entries(rejections)) {
     it(`rejects ${label}`, () => assert.notDeepEqual(variant(change), []));

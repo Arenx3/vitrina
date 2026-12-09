@@ -587,6 +587,9 @@ export function scan(projectDir) {
 // Brief check
 // ---------------------------------------------------------------------------
 
+/** Screen archetypes the recipes compose (reference/directions/<id>.md, Composition and Hero moments). */
+export const ARCHETYPES = ['table', 'board', 'detail', 'comparison', 'dashboard', 'form', 'landing'];
+
 export const FRAMEWORK_IDS = [...FRAMEWORKS.map(([name]) => name), 'html', 'other'];
 
 const PLACEHOLDER = [
@@ -644,6 +647,7 @@ export function checkBrief(brief, tags = productTags()) {
       if (!s?.route && !s?.file) err(`${where} needs a route or a file`);
       if (!s?.why) err(`${where}.why is required: why this screen matters`);
       if (!Array.isArray(s?.regions) || s.regions.length === 0) err(`${where}.regions must list the screen's layout regions`);
+      if (s?.archetype !== undefined && !ARCHETYPES.includes(s.archetype)) err(`${where}.archetype must be one of ${ARCHETYPES.join(', ')}`);
     }
   }
 

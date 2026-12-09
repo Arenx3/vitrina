@@ -27,6 +27,42 @@ Headlines in Bricolage Grotesque condensed (`font-stretch: 75%`, weight 800) at 
 - Cards use `shadow-1` only where they float over imagery.
 - Section spacing is `gap-section` 80 px on desktop and 48 px on mobile.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | A `topbar` 72 px top bar, transparent over the first full-bleed section and solid `bg` after 72 px of scroll: wordmark at the left, 4 items, the primary action or cart at the right |
+| table | A grid of images instead of rows: 3–4 columns of 4:5 images with name and price under each, filters as a chip row that sticks under the top bar |
+| board | Collections as rails: each a condensed title at `2xl` with a count, over a horizontal row of 4:5 cards 280 px wide |
+| detail | Images 60% of the width, stacked edge to edge; a sticky 40% column beside them with the name at `2xl`, the price, options and the call to action |
+| comparison | Items side by side, each led by its image, with key specs as condensed numerals at `3xl` under it |
+| dashboard | Tiles 3 per row with condensed figures at `display`; the lead tile on ultramarine with white text |
+| form | A split screen: 50% ultramarine panel with a headline and image, 50% `bg` with a 440 px form column |
+| landing | A full-bleed ultramarine opening at 88vh, the headline at `display` over 2 lines, the product image breaking out of the section into the next by 80 px |
+
+## Craft
+
+- **Headlines:** `font-stretch: 75%`, weight 800, tracking −0.03 em, line height 0.95, `text-wrap: balance`.
+- **Rhythm:** ultramarine and `bg` sections alternate every 1–2 viewports; 2 ultramarine sections never touch.
+- **Breaking the frame:** 1 image per page crosses a section edge by 80 px, with `shadow-1`.
+- **Figures:** prices and specs in the condensed headline face at `3xl`, `tabular-nums`.
+- **Claims strip:** between sections, a 40 px strip of 5–8 short claims at `sm` uppercase, tracking 0.08 em, separated by a 6 px dot.
+- **Product hover:** the second image cross-fades in over 240 ms and the name underlines.
+- **Buttons:** 56 px tall, `radius-md`, label weight 600 with an arrow that moves 4 px right on hover.
+- **Reveal:** each section's content fades up 16 px over `duration-slow` once, none under reduced motion.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | A featured tile spanning 2 columns and 2 rows on ultramarine |
+| board | The first rail's title at `display` with its count ("12 pieces") |
+| detail | The first image at full viewport height with the name overlapping its bottom edge at `3xl` |
+| comparison | Spec numerals at `display` under each image, the winning figure underlined 4 px in ultramarine |
+| dashboard | The lead tile on ultramarine with its figure at `display` and a 1-line comparison |
+| form | The ultramarine half: a 2-line headline and the product image |
+| landing | The 88vh ultramarine opening with the image breaking into the next section |
+
 ## Tokens
 
 ```json

@@ -19,7 +19,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { checkTokens, oklabToSrgb, oklchOf, recipeTokens } from './contrast.mjs';
-import { checkBrief } from './discover.mjs';
+import { ARCHETYPES, checkBrief } from './discover.mjs';
 import { tokensStylesheet } from './tokens-css.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,6 +61,62 @@ export function loadLibrary() {
   }
   libraryCache = library;
   return library;
+}
+
+/** A recipe's Composition and Hero moments tables, by archetype, and its Craft bullets. */
+export function recipeDesign(id) {
+  const md = readFileSync(path.join(REFERENCE, 'directions', `${id}.md`), 'utf8').replace(/\r\n/g, '\n');
+  const section = (title) => new RegExp(`^## ${title}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(md)?.[1] ?? '';
+  const table = (title) => Object.fromEntries(section(title).split('\n').map((l) => /^\| ([a-z]+) \| (.+) \|$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2]]));
+  return {
+    composition: table('Composition'),
+    heroes: table('Hero moments'),
+    craft: section('Craft').split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Archetype of each key screen
+// ---------------------------------------------------------------------------
+
+// Most specific first: on a tie the earlier archetype wins. English and Spanish, as briefs come in both.
+const ARCHETYPE_SIGNALS = {
+  comparison: /\b(compar(?:e[sd]?|ing|isons?|ar|aci[oó]n|ativ[ao]s?)|side[- ]by[- ]side|lado a lado|versus|vs\.|matrix|matriz|pricing|plans|planes|precios)(?!\w)/gi,
+  board: /\b(boards?|kanban|swimlanes?|pipelines?|tableros?)\b/gi,
+  dashboard: /\b(dashboards?|overview|kpis?|metrics|analytics|reports?|charts?|resumen|métricas|reportes?)\b/gi,
+  form: /\b(forms?|wizards?|checkout|sign[- ]?up|onboarding|booking|steps?|formularios?|registro|pasos?)\b/gi,
+  landing: /\b(landing|hero|marketing|launch|home ?page|portada)\b/gi,
+  detail: /\b(details?|profiles?|records?|articles?|posts?|product pages?|perfil|ficha|detalle|artículo)\b/gi,
+  table: /\b(tables?|lists?|logs?|inbox(?:es)?|queues?|grids?|rows|feeds?|tablas?|listas?|filas|bandeja)\b/gi,
+};
+
+/**
+ * The archetype of one screen, which picks the recipe's Composition and Hero moment for it:
+ * brief.screens[].archetype when given, otherwise the words of its name (weight 2), its regions'
+ * labels before the colon (weight 3) and the rest of its regions (weight 1).
+ */
+export function screenArchetype(screen) {
+  if (ARCHETYPES.includes(screen?.archetype)) return { archetype: screen.archetype, signal: 'brief' };
+  const parts = [[screen?.name, 2]];
+  for (const r of Array.isArray(screen?.regions) ? screen.regions.map(String) : []) {
+    const colon = r.indexOf(':');
+    if (colon > 0) parts.push([r.slice(0, colon), 3], [r.slice(colon + 1), 1]);
+    else parts.push([r, 1]);
+  }
+  const score = Object.fromEntries(Object.keys(ARCHETYPE_SIGNALS).map((a) => [a, 0]));
+  const words = Object.fromEntries(Object.keys(ARCHETYPE_SIGNALS).map((a) => [a, new Set()]));
+  for (const [text, weight] of parts) {
+    if (!text) continue;
+    for (const [a, re] of Object.entries(ARCHETYPE_SIGNALS)) {
+      const hits = [...String(text).matchAll(re)].map((m) => m[0].toLowerCase());
+      if (!hits.length) continue;
+      score[a] += weight;
+      for (const h of hits) words[a].add(h);
+    }
+  }
+  const best = Object.keys(score).reduce((a, b) => (score[b] > score[a] ? b : a));
+  if (!score[best]) return { archetype: 'table', signal: 'no signal' };
+  return { archetype: best, signal: [...words[best]].join(', ') };
 }
 
 // ---------------------------------------------------------------------------
@@ -525,6 +581,11 @@ export function buildTasks(root, runId, brief, plan) {
   const files = ['styles.css', ...previewFiles(brief)];
   return plan.directions.map((d) => {
     const dir = abs(runDir, d.id);
+    const design = recipeDesign(d.recipe);
+    const screens = (brief.screens ?? []).map((s) => {
+      const { archetype } = screenArchetype(s);
+      return `  - ${s.id}.html, "${s.name}" (${archetype}): ${design.composition[archetype]}. Hero moment: ${design.heroes[archetype]}.`;
+    });
     const text = [
       `Build direction ${d.letter}, "${d.name}", of the Vitrina run ${runId}.`,
       `- Folder: ${dir}/ (tokens.json and tokens.css are there already; never edit tokens.css by hand).`,
@@ -533,8 +594,12 @@ export function buildTasks(root, runId, brief, plan) {
       d.adaptations.length ? `- Already applied to tokens.json: ${d.adaptations.join('; ')}.` : '- No adaptations: tokens.json is the recipe as written.',
       `- Brief: ${abs(root, '.vitrina', 'brief.json')} (screens, regions, content, locale).`,
       `- Write: ${files.join(', ')}.`,
-      `- Follow ${abs(REFERENCE, 'build.md')}. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
-      '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, and each warning you kept with its reason.',
+      `- Navigation: ${design.composition.navigation}.`,
+      '- Screens. The regions in the brief are the content; the recipe composes the layout:',
+      ...screens,
+      `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
+      `- Follow ${abs(REFERENCE, 'build.md')}, critique pass included. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
+      '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, critique scores, and each warning you kept with its reason.',
     ].join('\n');
     return { id: d.id, letter: d.letter, name: d.name, folder: dir, files, text };
   });
@@ -594,9 +659,11 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
   const started = opts.start ? startRun(root, brief, plan) : null;
   const tasks = started ? buildTasks(root, started.runId, brief, plan) : [];
 
+  const archetypes = (brief.screens ?? []).map((s) => ({ id: s.id, ...screenArchetype(s) }));
   if (opts.json) {
     log(JSON.stringify({
       density: plan.density,
+      screens: archetypes,
       directions: plan.directions.map(({ tokens, ...d }) => d),
       excluded: plan.scores.filter((s) => s.avoided.length && !plan.directions.some((d) => d.id === s.id)).map((s) => ({ id: s.id, avoided: s.avoided })),
       notes: plan.notes,
@@ -608,6 +675,7 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
 
   const d = plan.density;
   log(`Density: ${d.density}${d.forced ? ' (--density)' : ` (${d.screens.map((s) => `${s.id}: ${s.signal}`).join('; ')})`}`);
+  log(`Screens: ${archetypes.map((s) => `${s.id} ${s.archetype} (${s.signal})`).join('; ')}`);
   log('Directions:');
   for (const dir of plan.directions) {
     const why = [...dir.fit, ...(dir.densityMatch ? [`${d.density} density`] : [])].join(', ') || 'no fit';
