@@ -252,6 +252,10 @@ function detectFonts(root, files, deps) {
       }
     }
     if (/from\s*['"]next\/font\/local['"]/.test(text)) fonts.push({ family: '(local font)', source: 'next/font/local', file: f.rel });
+    // Fontsource imported from a stylesheet or a module, for apps whose package.json is not at the root.
+    for (const m of text.matchAll(/(?:@import\s+(?:url\(\s*)?|\bimport\s+|\brequire\(\s*)['"](@fontsource(?:-variable)?\/([\w-]+))/g)) {
+      fonts.push({ family: titleCase(m[2]), source: m[1], file: f.rel });
+    }
     for (const m of text.matchAll(/fonts\.googleapis\.com\/css2?\?([^"'`)\s>]+)/g)) {
       for (const fam of m[1].matchAll(/family=([^&:]+)/g)) {
         fonts.push({ family: decodeURIComponent(fam[1].replace(/\+/g, ' ')), source: 'google-fonts', file: f.rel });

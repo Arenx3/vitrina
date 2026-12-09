@@ -162,8 +162,15 @@ function matchBrace(text, open) {
   return text.length;
 }
 
-/** Token blocks of a stylesheet, light (`@theme`, `:root`) or dark (dark selectors and media). */
-export function cssBlocks(css) {
+/** At-rules whose blocks only apply sometimes (print, a breakpoint, a feature): token blocks inside them are not the theme. */
+const CONDITIONS = /@(media|supports|container)\b[^{;]*\{/g;
+
+/**
+ * Token blocks of a stylesheet, light (`@theme`, `:root`) or dark (dark selectors and media).
+ * Blocks inside a condition, such as `@media print { .dark { … } }`, are left out; with
+ * `nested: true` they come back marked `nested`, with the condition in `within`.
+ */
+export function cssBlocks(css, { nested = false } = {}) {
   const blocks = [];
   for (const [regex, mode] of SCOPES) {
     for (const m of css.matchAll(regex)) {
@@ -171,8 +178,17 @@ export function cssBlocks(css) {
       blocks.push({ mode, open, close: matchBrace(css, open), selector: m[0].slice(0, -1).replace(/^[\s,}]+/, '').trim() });
     }
   }
+  const conditions = [...css.matchAll(CONDITIONS)]
+    .filter((m) => !/^@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{$/.test(m[0]))
+    .map((m) => ({ open: m.index + m[0].length - 1, close: matchBrace(css, m.index + m[0].length - 1), text: m[0].slice(0, -1).trim() }));
   const dark = blocks.filter((b) => b.mode === 'dark');
-  return blocks.filter((b) => !(b.mode === 'light' && dark.some((d) => b.open > d.open && b.close < d.close)));
+  return blocks
+    .filter((b) => !(b.mode === 'light' && dark.some((d) => b.open > d.open && b.close < d.close)))
+    .map((b) => {
+      const within = conditions.find((c) => b.open > c.open && b.close < c.close);
+      return { ...b, nested: Boolean(within), within: within?.text ?? null };
+    })
+    .filter((b) => nested || !b.nested);
 }
 
 /** Every custom property declared in a token block: name → [{ mode, value, start, end }]. */
@@ -244,6 +260,7 @@ const ALIASES = {
   '--color-on-accent': ['--color-primary-foreground', '--color-on-primary'],
   '--color-danger': ['--color-destructive', '--color-error'],
   '--color-focus': ['--color-ring'],
+  '--font-display': ['--font-heading', '--font-headings', '--font-title'],
 };
 
 /** The project's names for one token: --map first, then shadcn names, aliases, its own name. */
@@ -263,6 +280,35 @@ function follow(name, declared, depth = 0) {
   if (!ref || depth > 3) return { name, external: null };
   if (!declared.has(ref)) return { name, external: ref };
   return follow(ref, declared, depth + 1);
+}
+
+/** How a token is named in the project: 0 --map, 1 shadcn, 2 its own name, 3 an alias. A lower rank wins a shared name. */
+function rankOf(name, project, map) {
+  if (Object.hasOwn(map, name)) return 0;
+  if ((SHADCN[name] ?? []).includes(project)) return 1;
+  return project === name ? 2 : 3;
+}
+
+/** 'color', 'size' or null (anything else: font stacks, shadows, references). */
+export function kindOf(value) {
+  const v = String(value ?? '').trim();
+  if (!v || /^var\(/.test(v)) return null;
+  if (HSL_CHANNELS.test(v) || RGB_CHANNELS.test(v) || /^(#[0-9a-f]{3,8}|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(.*\))$/i.test(v) || parseColor(v)) return 'color';
+  if (/^(-?[\d.]+[a-z%]*|calc\(.*\))$/i.test(v)) return 'size';
+  return null;
+}
+
+/** A declared color, channel lists included ("222 47% 11%", "29 78 216"), or null. */
+function colorOf(value) {
+  const v = String(value ?? '').trim();
+  return parseColor(HSL_CHANNELS.test(v) ? `hsl(${v})` : RGB_CHANNELS.test(v) ? `rgb(${v})` : v);
+}
+
+/** Two declared values that are the same color, however each is written. */
+function sameColor(a, b) {
+  const x = colorOf(a);
+  const y = colorOf(b);
+  return Boolean(x && y) && ['r', 'g', 'b', 'alpha'].every((k) => Math.abs((x[k] ?? 1) - (y[k] ?? 1)) < 0.002);
 }
 
 const round = (n, d = 1) => Number(n.toFixed(d));
@@ -345,6 +391,16 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   const darkAt = darkSelectorOf(base, info, brief);
   const fonts = new Set((info.fonts ?? []).map((f) => f.family.toLowerCase()));
 
+  // A value that points at another token, written under a project name, takes that token's value:
+  // the project may not declare the name it points at.
+  const own = new Map(light);
+  const literal = (value, depth = 0) => {
+    const ref = /^var\(\s*(--[\w-]+)\s*\)$/.exec(String(value).trim())?.[1];
+    return ref && own.has(ref) && depth < 4 ? literal(own.get(ref), depth + 1) : value;
+  };
+
+  // Every place a token could go, then one token per project variable and mode.
+  const candidates = [];
   for (const [mode, list] of [['light', light], ['dark', dark]]) {
     if (mode === 'dark' && !darkAt) continue;
     for (const [name, value] of list) {
@@ -356,12 +412,68 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
           if (mode === 'light' && !loadedFont) todo.push(`\`${holder}\` takes its value from \`${external}\`, which is set outside ${target.file}: make it ${value}.`);
           continue;
         }
-        const own = (declared.get(holder) ?? []).filter((d) => d.mode === mode);
-        if (own.length) for (const d of own) edits.push({ start: d.start, end: d.end, value: formatLike(d.value, value) });
-        else add[mode].push([holder, formatLike((declared.get(holder) ?? [])[0]?.value, value)]);
-        if (holder !== name && mode === 'light') mapping.push([name, holder]);
+        candidates.push({ mode, name, holder, value: holder === name ? value : literal(value), rank: rankOf(name, project, map) });
       }
     }
+  }
+  const winners = new Map();
+  for (const c of [...candidates].sort((a, b) => a.rank - b.rank)) {
+    const theirs = declared.get(c.holder) ?? [];
+    const was = (theirs.find((d) => d.mode === c.mode) ?? theirs[0])?.value;
+    const clash = was !== undefined && kindOf(was) && kindOf(c.value) && kindOf(was) !== kindOf(c.value);
+    const key = `${c.mode} ${c.holder}`;
+    if (clash) {
+      if (c.mode === 'light') todo.push(`\`${c.holder}\` keeps the project's ${kindOf(was)} (${was}): the direction's \`${c.name}\` is a ${kindOf(c.value)} (${c.value}). To write it too, give it a name of its own with --map, e.g. {"${c.name}": "${c.name}-${kindOf(c.value) === 'size' ? 'size' : 'color'}"}.`);
+    } else if (winners.has(key)) {
+      if (c.mode === 'light') todo.push(`\`${c.holder}\` takes \`${winners.get(key).name}\`, so \`${c.name}\` is not written there.`);
+    } else winners.set(key, c);
+  }
+
+  const written = new Set();
+  for (const c of candidates) {
+    if (winners.get(`${c.mode} ${c.holder}`) !== c) continue;
+    const mine = (declared.get(c.holder) ?? []).filter((d) => d.mode === c.mode);
+    if (mine.length) for (const d of mine) edits.push({ start: d.start, end: d.end, value: formatLike(d.value, c.value) });
+    else add[c.mode].push([c.holder, formatLike((declared.get(c.holder) ?? [])[0]?.value, c.value)]);
+    written.add(c.holder);
+    if (c.holder !== c.name && c.mode === 'light') mapping.push([c.name, c.holder]);
+  }
+
+  // Project colors no token reaches keep the old palette: say which, and the role a color likely
+  // shares when, in every mode, it held the same value as a variable apply fills.
+  const left = [...declared].filter(([n, list]) => !written.has(n) && list.some((d) => kindOf(d.value) === 'color')).map(([n]) => n);
+  if (left.length) {
+    const roles = new Map();
+    for (const n of left) {
+      const modes = [...new Set(declared.get(n).map((d) => d.mode))];
+      const shared = [...winners.values()].filter((w) => modes.every((m) => {
+        const mine = declared.get(n).find((d) => d.mode === m)?.value;
+        const theirs = (declared.get(w.holder) ?? []).find((d) => d.mode === m)?.value;
+        return theirs !== undefined && sameColor(mine, theirs) && winners.get(`${m} ${w.holder}`)?.name === w.name;
+      }));
+      if (shared.length) roles.set(n, shared[0]);
+    }
+    const list = (ns) => {
+      const shown = ns.slice(0, 12).map((n) => `\`${n}\``).join(', ');
+      return `${shown}${ns.length > 12 ? `, and ${ns.length - 12} more` : ''}`;
+    };
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    if (roles.size) {
+      const suggested = {};
+      for (const [n, w] of roles) (suggested[w.name] ??= namesFor(w.name, names, map)).push(n);
+      const pairs = [...roles].map(([n, w]) => `\`${n}\` as \`${w.holder}\``).join(', ');
+      const rest = left.filter((n) => !roles.has(n));
+      todo.push(`${plural(left.length, 'project color')} no token maps to keep the old palette. ${roles.size === 1 ? 'One' : roles.size} held the same value${roles.size === 1 ? '' : 's'} as a variable apply fills, so ${roles.size === 1 ? 'it likely shares its' : 'they likely share their'} role: ${pairs}. To move ${roles.size === 1 ? 'it' : 'them'} along, run again with --map ${JSON.stringify(suggested)} (each list names every variable the token fills).${rest.length ? ` Set the rest by hand or map them too: ${list(rest)}.` : ''}`);
+    } else {
+      const accent = [...namesFor('--color-accent', names, map), left[0]];
+      todo.push(`${plural(left.length, 'project color')} no token maps to keep the old palette: ${list(left)}. Give each a role with --map, which takes every name a token fills, e.g. ${JSON.stringify({ '--color-accent': accent })}, or set them by hand.`);
+    }
+  }
+  // Theme blocks inside a condition (print, a breakpoint) are the project's own overrides: left as they were.
+  const overrides = cssBlocks(base, { nested: true }).filter((b) => b.nested && [...base.slice(b.open, b.close).matchAll(/(--[\w-]+)\s*:/g)].some((m) => written.has(m[1])));
+  for (const within of new Set(overrides.map((b) => b.within))) {
+    const selectors = [...new Set(overrides.filter((b) => b.within === within).map((b) => b.selector))].join(', ');
+    todo.push(`\`${within}\` sets its own ${selectors} values, left as they were: check they still fit the new palette.`);
   }
 
   let text = base;
@@ -749,14 +861,51 @@ const eolOf = (text) => (text && /\r\n/.test(text) ? '\r\n' : '\n');
 const withEol = (text, eol) => (eol === '\n' ? text : text.replace(/\r?\n/g, eol));
 const normalize = (text) => (text === null ? null : text.replace(/\r\n/g, '\n'));
 
-function fontTodo(tokens, info) {
-  const loaded = new Set((info.fonts ?? []).map((f) => f.family.toLowerCase()));
+/** Weights (and italics) the direction's font import asks for, per family: { 'IBM Plex Sans': ['400', '500', '400-italic'] }. */
+export function importedWeights(tokens) {
+  const out = {};
+  for (const part of (String(tokens.font?.import ?? '').split('?')[1] ?? '').split('&')) {
+    if (!part.startsWith('family=')) continue;
+    const [family, spec = ''] = decodeURIComponent(part.slice(7).replace(/\+/g, ' ')).split(':');
+    const [axes, tuples = ''] = spec.split('@');
+    const names = axes.split(',');
+    const w = names.indexOf('wght');
+    const i = names.indexOf('ital');
+    // A variable range (400..700) becomes the static weights inside it, in steps of 100.
+    out[family] = w === -1 ? [] : tuples.split(';').filter(Boolean).flatMap((t) => {
+      const values = t.split(',');
+      const [lo, hi = lo] = values[w].split('..').map(Number);
+      const steps = Array.from({ length: Math.floor((hi - lo) / 100) + 1 }, (_, k) => lo + k * 100);
+      return steps.map((s) => `${s}${i !== -1 && values[i] === '1' ? '-italic' : ''}`);
+    });
+  }
+  return out;
+}
+
+/** What to do about the direction's fonts, told in the way the project already loads fonts. `css` is the stylesheet after apply. */
+export function fontTodo(tokens, info, css = '') {
+  const fonts = info.fonts ?? [];
+  const loaded = new Set(fonts.map((f) => f.family.toLowerCase()));
   const imported = importedFamilies(tokens);
   const missing = ['sans', 'display', 'mono'].map((k) => [k, first(tokens.font?.[k])]).filter(([, f]) => f && imported.includes(f) && !loaded.has(f.toLowerCase()));
-  if (!missing.length) return [];
   const families = [...new Set(missing.map(([, f]) => f))];
-  const how = info.stack.framework === 'next' ? 'with next/font/google in the root layout' : `with <link rel="stylesheet" href="${tokens.font.import}"> in the document head, or the project's font loader`;
-  return [`Load ${families.join(', ')} ${how}, and point ${missing.map(([k]) => `--font-${k}`).join(', ')} at ${families.length === 1 ? 'it' : 'them'}.`];
+  const fontsource = fonts.filter((f) => /^@fontsource/.test(f.source ?? ''));
+  const todo = [];
+  if (families.length && fontsource.length) {
+    // Fontsource self-hosts Google's families under the same name: no link to an outside server.
+    const weights = importedWeights(tokens);
+    const pkg = (family) => `@fontsource/${family.toLowerCase().replace(/\s+/g, '-')}`;
+    const imports = families.flatMap((f) => (weights[f]?.length ? weights[f] : [null]).map((w) => `@import "${pkg(f)}${w ? `/${w}.css` : ''}";`));
+    todo.push(`Load ${families.join(', ')} the way the project loads its other fonts: add ${families.map(pkg).join(', ')} to the dependencies, and next to the current @fontsource imports put ${imports.join(' ')}`);
+  } else if (families.length) {
+    const how = info.stack.framework === 'next' ? 'with next/font/google in the root layout' : `with <link rel="stylesheet" href="${tokens.font.import}"> in the document head, or the project's font loader`;
+    todo.push(`Load ${families.join(', ')} ${how}, and point ${missing.map(([k]) => `--font-${k}`).join(', ')} at ${families.length === 1 ? 'it' : 'them'}.`);
+  }
+  // Fontsource packages no --font-* variable names any more.
+  const stacks = [...String(css).matchAll(/--font-[\w-]+\s*:\s*([^;{}]+)/g)].map((m) => m[1].toLowerCase()).join(' ');
+  const unused = [...new Set(fontsource.filter((f) => !stacks.includes(f.family.toLowerCase())).map((f) => f.source))];
+  if (unused.length && css) todo.push(`No --font-* variable names ${unused.join(', ')} any more: drop ${unused.length === 1 ? 'its import and package' : 'their imports and packages'} once nothing else uses ${unused.length === 1 ? 'it' : 'them'}.`);
+  return todo;
 }
 
 /** Everything apply would write, computed without touching the project. */
@@ -812,7 +961,7 @@ export function planApply(root, { from = null, direction = null, format = null, 
   const nameOf = (token) => mapping.find(([t]) => t === token)?.[1] ?? token;
   const design = designDoc({ tokens: source.tokens, source, steps, brief, recipe, target, mapping, nameOf });
   stage('DESIGN.md', putRegion(normalize(current('DESIGN.md')), design, MD_MARKS));
-  todo.push(...fontTodo(source.tokens, info));
+  todo.push(...fontTodo(source.tokens, info, files.find((f) => f.path === target.file)?.after ?? null));
   if (source.tokens.axes.theme === 'dark') todo.push('The direction is designed dark first: make dark the default mode, light the alternative.');
 
   const gate = readJson(path.join(root, '.vitrina', 'gate', source.runId, 'gate.json'));

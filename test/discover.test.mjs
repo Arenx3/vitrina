@@ -223,6 +223,18 @@ describe('scan: workspaces', () => {
   });
 });
 
+describe('scan: Fontsource imports', () => {
+  it('finds Fontsource packages imported from a stylesheet or a module, without them in package.json', () => {
+    const facts = scan(project({
+      'package.json': { name: 'ats', dependencies: { vite: '6.0.0' } },
+      'src/index.css': '@import "tailwindcss";\n@import "@fontsource-variable/geist-mono";\n@import url("@fontsource/ibm-plex-sans/500.css");\n',
+      'src/main.tsx': "import '@fontsource/fraunces';\nimport App from './App';\n",
+    }));
+    const found = facts.fonts.filter((f) => f.source.startsWith('@fontsource')).map((f) => [f.family, f.source]);
+    assert.deepEqual(found, [['Geist Mono', '@fontsource-variable/geist-mono'], ['IBM Plex Sans', '@fontsource/ibm-plex-sans'], ['Fraunces', '@fontsource/fraunces']]);
+  });
+});
+
 describe('scan: test code', () => {
   it('ignores config inside tests but keeps their fixtures and real routes named test', () => {
     const facts = scan(project({
