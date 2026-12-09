@@ -64,7 +64,7 @@ A direction designs the screen; it is not a skin over the current layout. The br
 
 - **Content is fixed.** Every region of `brief.screens[].regions` appears with its records and copy. Nothing is invented and nothing is dropped; a region may merge into another or move into a drawer, panel or tab when the composition says so.
 - **Arrangement is free.** Lay the screen out as the recipe's Composition row for its archetype, and the app's navigation as its `navigation` row. Keep the app's destinations: every navigation item, tab and primary action the regions list, with the current page marked `aria-current="page"`. Their shape and place come from the recipe, not from the current app.
-- **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records and visible without scrolling at 1440 × 900. It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply.
+- **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records and visible without scrolling at 1440 × 900. It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply. Start from the patterns the task names after the hero moment ([patterns.md](patterns.md)): their HTML and CSS are measured and already pass the gate in both modes.
 - **Craft.** Implement every Craft bullet of the recipe wherever the screen has the element it describes; skip a bullet only when the screen has no such element.
 - **Type contrast.** The hero figure or page title is set at `3xl` or larger (`display` where the recipe has it), at least twice the body size; a region uses at most 3 sizes and 2 weights.
 - **Directions differ in shape.** Every recipe composes each archetype differently, so following the composition literally is what keeps the directions of a run apart. Never fall back to the current app's layout when a row seems hard to fit; adapt the row to the content instead.
@@ -95,7 +95,7 @@ Copy the default file and change only the data region. Navigation, page title, t
 | --- | --- |
 | `<screen>.html` | filled with the brief's records |
 | `<screen>.loading.html` | skeleton blocks in the same layout, as [states.md](states.md) sizes them; `aria-busy="true"` on the region and a visually hidden loading label in the locale |
-| `<screen>.empty.html` | the empty state from [states.md](states.md), with the title from `brief.screens[].states.empty` when it exists |
+| `<screen>.empty.html` | the empty state from [states.md](states.md), with the title from `brief.screens[].states.empty` when it exists, built from the [empty illustration](patterns/empty-illustration.md) pattern |
 | `<screen>.error.html` | the error state from [states.md](states.md), with the title from `brief.screens[].states.error` when it exists and a retry button |
 
 ## Changing tokens

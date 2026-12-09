@@ -79,7 +79,7 @@ After the scripts pass, open each contact sheet (`.vitrina/gate/<run>/<direction
 | Hierarchy | squint | three distinct levels are visible when blurred: page title, section headings, body and data. If headings and body merge into one grey, the steps are too close |
 | Spacing rhythm | desktop and mobile | space inside a group is visibly smaller than space between groups ([layout.md](layout.md) proximity rule); no region is crammed while a neighbor floats in empty space; the mobile capture keeps the same grouping |
 | Alignment | desktop | content blocks start on at most 3 vertical lines ([layout.md](layout.md)); numeric columns and row actions align right; nothing is off by a few pixels from the line beside it |
-| States | second row | the other mode keeps the same hierarchy with no washed-out or glaring surface; loading mirrors the layout it replaces; empty and error follow [states.md](states.md), with their message centered in the data region and the toolbar still visible |
+| States | second row | the other mode keeps the same hierarchy with no washed-out or glaring surface; loading mirrors the layout it replaces; empty and error follow [states.md](states.md), with their message centered in the data region (or beside its drawing) and the toolbar still visible |
 
 Also check the direction against its own recipe: the signature element is present and visible at first glance, and the axis positions in `run.json` are what the captures show. A direction that passes every script but fails a criterion is rebuilt like any other failure.
 

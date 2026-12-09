@@ -45,6 +45,14 @@ describe('judgeProbe', () => {
     assert.ok(!checks(judgeProbe(hero, { viewport: 'mobile' })).includes('Everything centered'));
   });
 
+  it('does not count the labels controls center for themselves', () => {
+    const chips = probe();
+    chips.texts.push(...[6, 7, 8, 9, 10, 11].map((block) => text({ block, align: 'center', control: true })));
+    assert.deepEqual(judgeProbe(chips), [], 'six centered chip labels on a left-aligned page');
+    for (const t of chips.texts.slice(6)) t.control = false;
+    assert.ok(checks(judgeProbe(chips)).includes('Everything centered'));
+  });
+
   it('warns about bold everywhere, a flat type scale and one repeated gap', () => {
     const bold = probe({ texts: Array.from({ length: 10 }, (_, i) => text({ block: i, size: i ? 14 : 28, weight: i < 4 ? 700 : 400 })) });
     assert.deepEqual(checks(judgeProbe(bold)), ['Everything bold']);

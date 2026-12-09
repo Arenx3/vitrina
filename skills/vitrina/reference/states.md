@@ -57,7 +57,7 @@ Pick the case that matches the data:
 | no results: filters or search hide everything | that nothing matches, naming the query or filter | clear filters, or edit the query |
 | done: everything handled (inbox zero) | that the list is clear | none, or a link to what comes next |
 
-- Layout: icon 24–40 px in `text-subtle` or an illustration at most 120 px tall, title at `lg`, one or two lines of `text-muted` body with `max-width: 40ch`–`48ch`, then the action. Centered inside the data region, the only centered block on the screen.
+- Layout: icon 24–40 px in `text-subtle` or an illustration at most 120 px tall, title at `lg`, one or two lines of `text-muted` body with `max-width: 40ch`–`48ch`, then the action. Centered inside the data region, the only centered block on the screen; or, with an illustration in a region wider than 600 px, the drawing beside the text and both aligned to the start, as the [empty illustration](patterns/empty-illustration.md) pattern lays it out.
 - Toolbars and search fields stay visible so the user can change what produced the empty state.
 - Copy comes from the project's strings when they exist.
 

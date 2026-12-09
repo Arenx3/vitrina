@@ -58,6 +58,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 | [reference/discovery.md](reference/discovery.md) | reading the project and writing `.vitrina/brief.json` |
 | [reference/runs.md](reference/runs.md) | starting a run, naming preview files, opening the gallery, reading `choice.json` |
 | [reference/build.md](reference/build.md) | building a direction's previews, yourself or in a subagent |
+| [reference/patterns.md](reference/patterns.md) | building a hero moment or a dense region: measured HTML and CSS for KPI strips, meters, stage strips, timelines, board cards, matrices, score rings, command bars, filter chips and empty states |
 | [reference/directions.md](reference/directions.md) | picking directions; then load only the recipes picked from `reference/directions/` |
 | [reference/tokens.md](reference/tokens.md) | writing or reading any `tokens.json` or preview CSS |
 | [reference/color.md](reference/color.md) | building the light and dark palettes, checking contrast |
