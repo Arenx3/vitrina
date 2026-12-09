@@ -75,6 +75,28 @@ export function recipeDesign(id) {
   };
 }
 
+let patternCache = null;
+
+/** The pattern library of reference/patterns.md: id, name, archetypes and the words that point a hero moment to it. */
+export function patternLibrary() {
+  if (patternCache) return patternCache;
+  const md = readFileSync(path.join(REFERENCE, 'patterns.md'), 'utf8').replace(/\r\n/g, '\n');
+  const ticks = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1].toLowerCase());
+  patternCache = md.split('\n')
+    .map((l) => /^\| \[([^\]]+)\]\(patterns\/([a-z0-9-]+)\.md\) \| .+? \| (.+?) \| (.+?) \|$/.exec(l))
+    .filter(Boolean)
+    .map((m) => ({ id: m[2], name: m[1], archetypes: /every archetype/i.test(m[3]) ? [...ARCHETYPES] : ticks(m[3]), matches: ticks(m[4]) }));
+  return patternCache;
+}
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The patterns a hero moment names, in library order: a match word starts a word of the text. */
+export function patternsFor(text) {
+  const words = String(text ?? '').replace(/`/g, '').toLowerCase();
+  return patternLibrary().filter((p) => p.matches.some((w) => new RegExp(`(?<![\\w-])${escapeRegExp(w)}`).test(words))).map((p) => p.id);
+}
+
 // ---------------------------------------------------------------------------
 // Archetype of each key screen
 // ---------------------------------------------------------------------------
@@ -634,7 +656,9 @@ export function buildTasks(root, runId, brief, plan) {
     const design = recipeDesign(d.recipe);
     const screens = (brief.screens ?? []).map((s) => {
       const { archetype } = screenArchetype(s);
-      return `  - ${s.id}.html, "${s.name}" (${archetype}): ${design.composition[archetype]}. Hero moment: ${design.heroes[archetype]}.`;
+      const hero = design.heroes[archetype];
+      const patterns = patternsFor(hero);
+      return `  - ${s.id}.html, "${s.name}" (${archetype}): ${design.composition[archetype]}. Hero moment: ${hero}.${patterns.length ? ` Patterns: ${patterns.join(', ')}.` : ''}`;
     });
     const text = [
       `Build direction ${d.letter}, "${d.name}", of the Vitrina run ${runId}.`,
@@ -648,6 +672,7 @@ export function buildTasks(root, runId, brief, plan) {
       '- Screens. The regions in the brief are the content; the recipe composes the layout:',
       ...screens,
       `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
+      `- Patterns: ${abs(REFERENCE, 'patterns')}/<id>.md has the measured HTML and CSS of each pattern named above; copy it, keep its anatomy and accessibility, swap in the brief's records and restyle it by the Craft bullets.`,
       ...(quietData(brief, plan, d) ? [`- Loud chrome, quiet data (${abs(REFERENCE, 'directions.md')}): this product is dense, so the ${d.axes.expressiveness} expression goes in navigation, page headers, empty states and the hero moment; rows, cells, figures, fields and chart axes stay in neutrals and status colors.`] : []),
       `- Follow ${abs(REFERENCE, 'build.md')}, critique pass included. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
       '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, critique scores, and each warning you kept with its reason.',
