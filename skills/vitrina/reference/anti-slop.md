@@ -30,7 +30,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 
 | Pattern | Signal | Level | Instead |
 | --- | --- | --- | --- |
-| Everything centered | more than 40% of text blocks `text-align: center`, or any centered paragraph longer than 2 lines | block | start-aligned text; center only empty states and single-line hero titles |
+| Everything centered | more than 40% of text blocks `text-align: center` (labels inside buttons, chips, tabs and options do not count), or any centered paragraph longer than 2 lines | block | start-aligned text; center only empty states and single-line hero titles |
 | Round everything | `radius-md` ≥ 12 px outside the round family, or more than 3 radius values on a screen | warn | a radius family from [depth.md](depth.md) |
 | Uniform spacing | more than 75% of gaps between siblings use the same value | warn | the proximity rule in [layout.md](layout.md) |
 | Stripe cards | a colored `border-left` (or inline-start) of 2 px or more on three or more cards or callouts | warn | status through icon and soft background; a leading bar only marks the selected item |

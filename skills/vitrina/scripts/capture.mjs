@@ -420,6 +420,7 @@ const PROBE = `(() => {
       text: text.slice(0, 60), length: text.length, tag: el.tagName.toLowerCase(),
       size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400,
       align: getComputedStyle(block).textAlign, block: blocks.get(block), lines,
+      control: Boolean(el.closest('button,summary,select,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch]')),
       color: s.color, backgrounds: backgrounds(el), disabled: Boolean(el.closest(':disabled,[aria-disabled="true"]')),
     });
   }
@@ -461,7 +462,8 @@ export function judgeProbe(probe, where = {}) {
   const findings = [];
   const add = (check, level, detail) => findings.push({ check, level, file: where.file ?? null, line: null, detail: `${detail} (${where.viewport ?? 'desktop'}, ${where.theme ?? 'light'})`, source: 'rendered' });
   const texts = probe.texts ?? [];
-  const blocks = new Map(texts.map((t) => [t.block, t.align]));
+  // A control centers its own label (a button, a chip): that is not a centered layout.
+  const blocks = new Map(texts.filter((t) => !t.control).map((t) => [t.block, t.align]));
   const isCenter = (a) => a === 'center' || a === '-webkit-center';
   const centered = [...blocks.values()].filter(isCenter).length;
   if (blocks.size >= 5 && centered / blocks.size > 0.4) add('Everything centered', 'block', `${Math.round((centered / blocks.size) * 100)}% of text blocks are centered`);
