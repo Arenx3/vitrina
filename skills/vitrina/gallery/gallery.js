@@ -381,6 +381,11 @@ function renderControls() {
   $('toolbar').hidden = !directions().length;
 }
 
+/** An agent waiting with serve.mjs --wait got this run's pick, or is about to. */
+function delivered() {
+  return Boolean(S.data && (S.data.heard || S.data.listening || S.sentTo === `${S.run} ${S.data.choice?.at}`));
+}
+
 function renderNotice() {
   const notice = $('notice');
   const choice = S.data?.choice;
@@ -392,7 +397,7 @@ function renderNotice() {
   notice.replaceChildren(
     h('strong', { text: choice.action === 'refine' ? `Picked ${label(d)} to refine.` : `Chose ${label(d)}.` }),
     choice.notes ? h('q', { text: choice.notes }) : null,
-    h('span', { text: 'Tell your agent to continue; pick again to change it.' }),
+    h('span', { text: delivered() ? 'Your agent has it and is carrying on; pick again to change it.' : 'Tell your agent to continue; pick again to change it.' }),
   );
   notice.hidden = false;
 }
@@ -438,9 +443,10 @@ function openPick(d, action, trigger) {
   picking = { d, action, trigger };
   const choose = action === 'choose';
   $('pick-title').textContent = `${choose ? 'Choose' : 'Refine'} ${label(d)}`;
-  $('pick-help').textContent = choose
+  $('pick-help').textContent = (choose
     ? 'Your agent writes this direction into the project as design tokens and a DESIGN.md, showing every change before it lands.'
-    : 'Your agent builds three variations of this direction: subtle, medium and bold.';
+    : 'Your agent builds three variations of this direction: subtle, medium and bold.')
+    + (S.data?.listening ? ' It is waiting for your pick and starts as soon as you send it.' : '');
   $('pick-notes').placeholder = choose ? 'Anything to adjust while applying it' : 'What to keep and what to change';
   $('pick-notes').value = S.data?.choice?.direction === d.id ? S.data.choice.notes ?? '' : '';
   $('pick-submit').textContent = choose ? `Choose ${d.letter}` : `Refine ${d.letter}`;
@@ -468,10 +474,13 @@ async function submitPick(e) {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
-    S.data.choice = body;
+    const { listening, ...choice } = body;
+    S.data.choice = choice;
+    if (listening) S.sentTo = `${S.run} ${choice.at}`;
     $('pick').close();
     updateChoice();
-    toast(action === 'refine' ? `Saved: refine ${label(d)}. Tell your agent to continue.` : `Saved: ${label(d)}. Tell your agent to continue.`);
+    const saved = action === 'refine' ? `Saved: refine ${label(d)}.` : `Saved: ${label(d)}.`;
+    toast(`${saved} ${listening ? 'Sent to your agent, which carries on now.' : 'Tell your agent to continue.'}`);
   } catch (err) {
     $('pick-error').textContent = `Could not save: ${err.message}`;
     $('pick-error').hidden = false;
