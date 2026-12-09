@@ -62,7 +62,7 @@ Each refine run records the run and direction it came from and your notes, and p
 
 - **Recipes, not adjectives.** Every direction is defined by measurable values: type scale, tracking, OKLCH palettes, border alpha, radius, elevation model, density, motion curves.
 - **Designs, not skins.** Each recipe lays out every kind of screen its own way (tables, boards, detail pages, comparisons, dashboards, forms, landings), names the one hero moment each screen leads with, and lists the craft details to build to the pixel. A direction rearranges your screen; it does not recolor it.
-- **Real distance between options.** Directions must differ on at least 3 of 5 axes (theme, density, typography, depth, expressiveness), so you never get four copies with a different accent color.
+- **Real distance between options.** Directions must differ on at least 3 of 5 axes (theme, density, typography, depth, expressiveness), so you never get four copies with a different accent color. Every run includes one bold option when a bold recipe fits your product; on dense screens it stays loud in the chrome and quiet in the data.
 - **Your screens, your data.** Previews render the screens that matter in your product with content taken from your domain. No lorem ipsum, no generic landing page.
 - **Quality gate before you see anything.** Each direction is screenshotted and checked for hierarchy, contrast (WCAG), spacing rhythm and generic "template" patterns. Weak ones are rebuilt first.
 - **Complete states.** Hover, press, focus, loading skeletons, empty and error states, motion tokens.

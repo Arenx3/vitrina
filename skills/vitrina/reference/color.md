@@ -96,7 +96,10 @@ WCAG 2.2 ratios. The contrast script checks every pair, in both modes.
 
 ## Gradients
 
-Only as a recipe's signature element. Both stops within 40° of hue and at least 0.08 apart in L, interpolated in OKLCH: `linear-gradient(in oklch, …)`. Never behind body text.
+Only as a recipe's signature element, interpolated in OKLCH (`linear-gradient(in oklch, …)`), never behind body text and never on text.
+
+- **Two stops:** within 40° of hue and at least 0.08 apart in L.
+- **A gradient system,** where the gradient is the recipe's signature (Prism): up to 3 stops spanning at most 90° of hue with at most 50° between neighbours, kept to the chrome (headers, one hero panel, progress), with no stop in 250–330 unless the whole span stays within 40° ([anti-slop.md](anti-slop.md)).
 
 ## Data visualization
 

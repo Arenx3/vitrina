@@ -37,7 +37,7 @@ function explored({ pick = { direction: 'ledger', action: 'refine', notes: 'Meno
   mkdirSync(path.join(root, '.vitrina'), { recursive: true });
   const brief = exampleBrief();
   writeJson(brief, root, '.vitrina', 'brief.json');
-  const plan = planExplore(brief, { count: 3 });
+  const plan = planExplore(brief, { only: ['ledger', 'nocturne', 'harbor'] });
   const { runId, runDir } = startRun(root, brief, plan);
   for (const d of plan.directions) build(path.join(runDir, d.id), brief, d.name);
   mkdirSync(path.join(runDir, 'ledger', 'fonts'), { recursive: true });

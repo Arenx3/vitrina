@@ -1,6 +1,6 @@
 # Directions
 
-Twelve recipes. Each one is a complete `tokens.json` (see [tokens.md](tokens.md)) plus how to build with it:
+Sixteen recipes. Each one is a complete `tokens.json` (see [tokens.md](tokens.md)) plus how to build with it:
 
 | Section | Holds |
 | --- | --- |
@@ -28,8 +28,12 @@ Twelve recipes. Each one is a complete `tokens.json` (see [tokens.md](tokens.md)
 | [Pop](directions/pop.md) | light-tinted | regular | sans-accent | one-shadow | bold | hard offset shadows |
 | [Marquee](directions/marquee.md) | dark | regular | serif-display | layered | bold | gold ticket cards |
 | [Manual](directions/manual.md) | light-neutral | spacious | sans-accent | borders | signature | mono section numbers, title rule |
+| [Halo](directions/halo.md) | dark | regular | sans-accent | layered | signature | luminous edges, cyan focus halos |
+| [Prism](directions/prism.md) | light-neutral | regular | sans-accent | layered | bold | rose to saffron gradient in the chrome |
+| [Poster](directions/poster.md) | light-tinted | regular | serif-display | borders | bold | expanded headings on a ruled grid |
+| [Clay](directions/clay.md) | light-tinted | regular | single-sans | layered | signature | molded cards, a pastel tint per space |
 
-Every pair of recipes differs on at least 3 of the 5 axes, so any 3 or 4 of them satisfy the distance rule as they are. The rule applies again as soon as a recipe is adapted.
+Every pair of recipes differs on at least 2 of the 5 axes. The five axes allow 243 combinations, too few for 16 recipes that are all 3 apart, so the distance rule is kept when picking: every pair in one run differs on at least 3 axes (step 3). The rule applies again as soon as a recipe is adapted.
 
 ## Product tags
 
@@ -64,6 +68,10 @@ The brief describes the product with 1–3 of these tags. Each recipe lists the 
 | Pop | consumer, education, ecommerce, marketing | data-dense, health, public-service, devtools |
 | Marquee | consumer, marketing, ecommerce | public-service, data-dense, devtools, health |
 | Manual | editorial, public-service, devtools, education, health | consumer, ecommerce |
+| Halo | b2b-saas, devtools, analytics | public-service, health, editorial |
+| Prism | b2b-saas, analytics, marketing, data-dense | public-service, health |
+| Poster | marketing, editorial, creative, education | health, public-service, data-dense |
+| Clay | consumer, education, health, creative | devtools, data-dense |
 
 ## Picking 3–4 directions
 
@@ -78,8 +86,13 @@ The brief describes the product with 1–3 of these tags. Each recipe lists the 
    | dashboards, lists, inboxes, settings | `regular` |
    | forms, reading, onboarding, landing and product pages | `spacious` |
 
-3. **Choose** the highest scores: 4 recipes when at least 4 score 2 or more, otherwise 3. On a tie, prefer the set that has both a light-first and a dark-first recipe, unless the brief rules out a mode.
-4. **Separate accents.** Accent hues in one run are at least 40° apart. If two chosen recipes are closer, rotate the lower-scoring one's accent to the nearest hue that clears 40° and stays 30° from `success` and `danger`, keep its L and C ranges from [color.md](color.md), and check contrast again.
+3. **Choose** the highest scores: 4 recipes when at least 4 score 2 or more, otherwise 3. Skip a recipe that differs from one already chosen on fewer than 3 axes; the next one in line takes its place. On a tie, prefer the set that has both a light-first and a dark-first recipe, unless the brief rules out a mode.
+4. **Keep one loud option.** When no chosen recipe is `bold`, the best-scoring `bold` recipe that fits at least one brief tag replaces the lowest-ranked choice that keeps the distance and the light and dark balance. A user who has seen only quiet options cannot tell whether they want more.
+5. **Separate accents.** Accent hues in one run are at least 40° apart. If two chosen recipes are closer, rotate the lower-scoring one's accent to the nearest hue that clears 40° and stays 30° from `success` and `danger`, keep its L and C ranges from [color.md](color.md), and check contrast again.
+
+## Loud chrome, quiet data
+
+A `bold` or `signature` direction for a product tagged `data-dense` or `analytics`, or with `compact` key screens, puts its expression in the chrome: navigation, page headers, empty states and the hero moment. Rows, cells, figures, form fields and chart axes stay in neutrals and status colors, at the recipe's own type and spacing. Build tasks say so for each direction it applies to.
 
 ## Adapting a recipe
 
@@ -90,6 +103,6 @@ A recipe changes only in these ways. Anything else means picking a different rec
 | accent hue → brand hue | the brief has a brand color: the first direction whose expressiveness holds its chroma at the brand hue takes it (usually A), the others keep their own hues | keep each role's L and C, clamp to gamut, check contrast; a brand hue in 60–220 that cannot hold its chroma at L 0.48 uses the light-accent form from [color.md](color.md), and a light accent outside 60–220 becomes the usual dark one |
 | primary family → project font | the project ships a font and no picked recipe uses it: direction A takes it ([typography.md](typography.md)) | the typography position, then the distance rule |
 | density by one position | the key screens demand it (a `spacious` recipe for a product made of large tables) | every density token from [layout.md](layout.md), then the distance rule |
-| accent hue rotation | step 4 above | contrast |
+| accent hue rotation | step 5 above | contrast |
 
 Record each direction's recipe id and every adaptation in `run.json`, so `refine` and `apply` start from the same values.
