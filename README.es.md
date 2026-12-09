@@ -62,7 +62,7 @@ Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa
 
 - **Recetas, no adjetivos.** Cada dirección se define con valores medibles: escala tipográfica, tracking, paletas OKLCH, opacidad de bordes, radio, modelo de elevación, densidad, curvas de animación.
 - **Diseños, no pieles.** Cada receta acomoda cada tipo de pantalla a su manera (tablas, tableros, detalle, comparaciones, dashboards, formularios, landings), nombra el momento protagonista con el que abre cada pantalla y lista los detalles de oficio que se construyen al píxel. Una dirección reorganiza tu pantalla; no la recolorea.
-- **Distancia real entre opciones.** Las direcciones deben diferir en al menos 3 de 5 ejes (tema, densidad, tipografía, profundidad, expresividad), así nunca recibes cuatro copias con otro color de acento.
+- **Distancia real entre opciones.** Las direcciones deben diferir en al menos 3 de 5 ejes (tema, densidad, tipografía, profundidad, expresividad), así nunca recibes cuatro copias con otro color de acento. Cada corrida incluye una opción audaz cuando alguna receta audaz encaja con tu producto; en pantallas densas es ruidosa en el chrome y silenciosa en los datos.
 - **Tus pantallas, tus datos.** Las vistas previas muestran las pantallas importantes de tu producto con contenido de tu dominio. Sin lorem ipsum ni landing genérica.
 - **Filtro de calidad antes de que veas nada.** Se toma captura de cada dirección y se revisa jerarquía, contraste (WCAG), ritmo de espaciado y patrones genéricos de "plantilla". Las débiles se rehacen primero.
 - **Estados completos.** Hover, press, focus, skeletons de carga, estados vacío y de error, tokens de animación.

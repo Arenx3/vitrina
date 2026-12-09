@@ -202,7 +202,7 @@ function project(kind, { action = 'choose', notes = 'Menos azul en los botones',
   writeFiles(root, { ...FIXTURES[kind], ...extra });
   mkdirSync(path.join(root, '.vitrina'), { recursive: true });
   writeJson(brief, root, '.vitrina', 'brief.json');
-  const plan = planExplore(brief, { count: 3 });
+  const plan = planExplore(brief, { only: ['ledger', 'nocturne', 'harbor'] });
   const { runId } = startRun(root, brief, plan);
   pick(root, runId, 'ledger', 0, action, notes);
   return { root, runId, plan };

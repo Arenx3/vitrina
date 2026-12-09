@@ -137,7 +137,7 @@ describe('command line', () => {
   it('checks the recipes', () => {
     const r = spawnSync(process.execPath, [script, '--recipes'], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.equal(r.stdout.trim().split('\n').length, 12);
+    assert.equal(r.stdout.trim().split('\n').length, 16);
   });
 
   it('exits 1 and names the failing pair', () => {

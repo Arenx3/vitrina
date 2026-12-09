@@ -179,11 +179,18 @@ export function scoreRecipes(brief, density, library = loadLibrary()) {
       avoided: tags.filter((t) => r.avoid.includes(t)),
       firstTag: tags.length > 0 && r.bestFit.includes(tags[0]),
       dark: r.axes.theme === 'dark',
+      bold: r.axes.expressiveness === 'bold',
+      axes: r.axes,
     };
   });
 }
 
 const rank = (a, b) => b.score - a.score || Number(b.firstTag) - Number(a.firstTag) || a.order - b.order;
+
+/** How many of the five axes two recipes (or scored recipes) differ on. */
+export const axisDistance = (a, b) => AXES.filter((x) => a.axes[x] !== b.axes[x]).length;
+/** True when every pair of the set differs on at least 3 axes, the distance rule of a run. */
+const spaced = (set) => set.every((a, i) => set.every((b, j) => j <= i || axisDistance(a, b) >= 3));
 
 /** Chooses 3–4 recipes. Options: density (else from the screens), count, only (recipe ids to use as given). */
 export function pickRecipes(brief, { density, count, only, library = loadLibrary() } = {}) {
@@ -196,6 +203,12 @@ export function pickRecipes(brief, { density, count, only, library = loadLibrary
     if (unknown.length) throw new Error(`Unknown recipe ${unknown.join(', ')}. Recipes: ${library.map((r) => r.id).join(', ')}`);
     if (only.length < 3 || only.length > 4 || new Set(only).size !== only.length) throw new Error('--only takes 3 or 4 different recipe ids');
     chosen = only.map((id) => scores.find((s) => s.id === id));
+    for (const [i, a] of chosen.entries()) {
+      for (const b of chosen.slice(i + 1)) {
+        const d = axisDistance(a, b);
+        if (d < 3) throw new Error(`--only: ${a.id} and ${b.id} differ on ${d} of 5 axes; directions in one run differ on at least 3`);
+      }
+    }
     for (const s of chosen) if (s.avoided.length) notes.push(`${s.name} is meant to be avoided for ${s.avoided.join(', ')}; kept because it was asked for.`);
   } else {
     const eligible = scores.filter((s) => !s.avoided.length).sort(rank);
@@ -206,16 +219,36 @@ export function pickRecipes(brief, { density, count, only, library = loadLibrary
       notes.push(`Only ${eligible.length} recipes avoid every product tag; added ${extra.map((s) => `${s.name} (avoid: ${s.avoided.join(', ')})`).join(', ')}.`);
     }
     const n = Math.min(pool.length, count ?? (eligible.filter((s) => s.score >= 2).length >= 4 ? 4 : 3));
-    chosen = pool.slice(0, n);
+    // In rank order, skipping any recipe closer than 3 axes to one already chosen.
+    chosen = [];
+    for (const s of pool) if (chosen.length < n && spaced([...chosen, s])) chosen.push(s);
+    const lastAt = pool.indexOf(chosen.at(-1));
+    for (const s of pool.slice(0, lastAt).filter((x) => !chosen.includes(x))) {
+      const near = chosen.find((c) => axisDistance(c, s) < 3);
+      notes.push(`${s.name} (score ${s.score}) is skipped: it differs from ${near.name} on ${axisDistance(near, s)} of 5 axes.`);
+    }
+    for (const s of pool) if (chosen.length < Math.min(n, 3) && !chosen.includes(s)) {
+      chosen.push(s);
+      notes.push(`${s.name} is closer than 3 axes to another direction; no recipe left keeps the distance. Pick another with --only.`);
+    }
     const modes = brief?.constraints?.modes;
     const allowsDark = !Array.isArray(modes) || modes.includes('dark');
+    /** The first replacement, in rank order, that keeps the run spaced and passes keep(next). */
+    const replacement = (intoOk, outOk, keep = () => true) => {
+      for (const into of pool.filter((s) => !chosen.includes(s) && intoOk(s))) {
+        for (const out of [...chosen].reverse().filter(outOk)) {
+          const next = chosen.map((s) => (s === out ? into : s));
+          if (spaced(next) && keep(next)) return { into, out, next };
+        }
+      }
+      return null;
+    };
     const swap = (want, why) => {
       const last = chosen.at(-1).score;
-      const into = pool.find((s) => !chosen.includes(s) && s.score === last && want(s));
-      const out = [...chosen].reverse().find((s) => s.score === last && !want(s));
-      if (!into || !out) return false;
-      chosen = chosen.map((s) => (s === out ? into : s)).sort(rank);
-      notes.push(`${into.name} replaces ${out.name} at the same score ${why}.`);
+      const found = replacement((s) => s.score === last && want(s), (s) => s.score === last && !want(s));
+      if (!found) return false;
+      chosen = found.next.sort(rank);
+      notes.push(`${found.into.name} replaces ${found.out.name} at the same score ${why}.`);
       return true;
     };
     if (allowsDark) {
@@ -223,6 +256,16 @@ export function pickRecipes(brief, { density, count, only, library = loadLibrary
       else if (!chosen.some((s) => s.dark)) swap((s) => s.dark, 'so the run has a dark-first direction');
     } else {
       for (let i = 0; i < 4 && chosen.some((s) => s.dark); i++) if (!swap((s) => !s.dark, 'because the product has no dark mode')) break;
+    }
+    // One loud option: a bold recipe that fits the brief replaces the lowest-ranked choice (never A).
+    if (!chosen.some((s) => s.bold)) {
+      const balanced = chosen.some((s) => s.dark) && chosen.some((s) => !s.dark);
+      const keep = (next) => (allowsDark ? !balanced || (next.some((s) => s.dark) && next.some((s) => !s.dark)) : next.every((s) => !s.dark));
+      const found = replacement((s) => s.bold && s.fit.length > 0, (s) => s !== chosen[0], keep);
+      if (found) {
+        chosen = found.next.sort(rank);
+        notes.push(`${found.into.name} replaces ${found.out.name} so the run has one bold direction.`);
+      }
     }
   }
   return { density: dens, scores: [...scores].sort(rank), chosen, notes };
@@ -574,6 +617,13 @@ export function startRun(root, brief, plan) {
   return { runId, runDir };
 }
 
+/** True when an expressive direction serves a dense product: tagged data-dense or analytics, or compact key screens. */
+export function quietData(brief, plan, direction) {
+  if (direction.axes.expressiveness === 'restrained') return false;
+  const tags = Array.isArray(brief?.product) ? brief.product : [];
+  return tags.includes('data-dense') || tags.includes('analytics') || plan?.density?.density === 'compact';
+}
+
 /** One build task per direction, written to be handed to a subagent as is. */
 export function buildTasks(root, runId, brief, plan) {
   const abs = (...p) => toPosix(path.resolve(...p));
@@ -598,6 +648,7 @@ export function buildTasks(root, runId, brief, plan) {
       '- Screens. The regions in the brief are the content; the recipe composes the layout:',
       ...screens,
       `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
+      ...(quietData(brief, plan, d) ? [`- Loud chrome, quiet data (${abs(REFERENCE, 'directions.md')}): this product is dense, so the ${d.axes.expressiveness} expression goes in navigation, page headers, empty states and the hero moment; rows, cells, figures, fields and chart axes stay in neutrals and status colors.`] : []),
       `- Follow ${abs(REFERENCE, 'build.md')}, critique pass included. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
       '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, critique scores, and each warning you kept with its reason.',
     ].join('\n');

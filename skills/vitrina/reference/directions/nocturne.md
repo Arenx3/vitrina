@@ -38,11 +38,11 @@ Depth comes from lightness alone: four surface steps (`bg` L 0.16, `surface` 0.1
 | comparison | Columns 240 px wide with sticky headers; hovering or focusing a criterion lights its whole row across every column |
 | dashboard | A bento grid of 12 columns where panels touch, separated by 1 px `border` gaps, in spans of 8/4 and 6/3/3 |
 | form | Forms open in a 640 px dialog on `overlay` with labels inside the fields and a "⌘ ↵" hint beside the submit button |
-| landing | A centered headline at `3xl` with tracking −0.03 em over a framed product capture whose top edge carries the luminous highlight |
+| landing | A centered headline at `3xl` with tracking −0.03 em over a product capture framed in the 4 surface steps, darkest outside |
 
 ## Craft
 
-- **Luminous edge:** raised panels take `box-shadow: inset 0 1px 0 color-mix(in oklch, var(--color-text) 8%, transparent), 0 0 0 1px var(--color-border)`.
+- **Panel steps:** rail and context panel on `bg` (L 0.16), main panels on `surface` (0.19), the inspector on `surface-2` (0.22), menus on `overlay` (0.24); neighbouring panels always differ by 1 step, never by a border alone.
 - **Hairlines:** every border is `color-mix(in oklch, var(--color-text) 8%, transparent)` in dark and 10% in light; never a solid grey.
 - **Type:** titles weight 600 with tracking −0.02 em, labels weight 500, nothing at 700.
 - **Keycaps:** shortcuts as `xs` mono chips on `surface-2`, 1 px `border` with a 2 px bottom border, `radius-sm`.

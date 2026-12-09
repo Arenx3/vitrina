@@ -187,12 +187,17 @@ describe('direction recipes', () => {
 describe('direction library', () => {
   const distance = (a, b) => Object.keys(AXES).filter((axis) => a.tokens.axes[axis] !== b.tokens.axes[axis]).length;
 
-  it('keeps every pair at least 3 axes apart', () => {
+  it('keeps every pair at least 2 axes apart, so no recipe is a near copy of another', () => {
     for (let i = 0; i < recipes.length; i++) {
       for (let j = i + 1; j < recipes.length; j++) {
-        assert.ok(distance(recipes[i], recipes[j]) >= 3, `${recipes[i].tokens.id} and ${recipes[j].tokens.id}`);
+        assert.ok(distance(recipes[i], recipes[j]) >= 2, `${recipes[i].tokens.id} and ${recipes[j].tokens.id}`);
       }
     }
+  });
+
+  it('has a bold recipe that fits dense products, for one loud option in their runs', () => {
+    const loud = recipes.filter((r) => r.tokens.axes.expressiveness === 'bold' && r.fit.includes('data-dense') && !r.avoid.includes('data-dense'));
+    assert.ok(loud.length >= 2, loud.map((r) => r.tokens.id).join(', '));
   });
 
   it('uses every axis position at least 3 times', () => {
