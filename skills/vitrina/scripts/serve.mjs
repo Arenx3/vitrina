@@ -12,6 +12,11 @@
  * A server already running for the project is reused. It stops after
  * --idle minutes (default 60) with no gallery tab open.
  *
+ * --wait is how a pick reaches the agent without the user writing to it:
+ * run in the background, it marks the run as listened to in
+ * .vitrina/waiting.json, so the gallery can say the agent has the pick,
+ * and exits with the pick and the next step as soon as the user makes it.
+ *
  * Node 18+, no dependencies.
  */
 
@@ -62,6 +67,8 @@ const MIME = {
 const toPosix = (p) => p.split(path.sep).join('/');
 const runsDir = (root) => path.join(root, '.vitrina', 'runs');
 const statePath = (root) => path.join(root, '.vitrina', 'server.json');
+const waitingPath = (root) => path.join(root, '.vitrina', 'waiting.json');
+const heardPath = (root) => path.join(root, '.vitrina', 'heard.json');
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const titleCase = (id) => id.split(/[-_]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -88,6 +95,29 @@ function mtimeOf(file) {
   } catch {
     return null;
   }
+}
+
+/** Whether a process id still runs (EPERM: it runs, as another user). */
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+}
+
+/** An agent's --wait is waiting for a pick on this run: waiting.json names the run and its process is alive. */
+export function listening(root, runId) {
+  const waiting = readJson(waitingPath(root));
+  return Boolean(waiting && waiting.run === runId && alive(waiting.pid));
+}
+
+/** An agent's --wait received this run's current pick. */
+export function heard(root, runId, choice) {
+  const record = readJson(heardPath(root));
+  return Boolean(record && choice && record.run === runId && record.at === choice.at);
 }
 
 // ---------------------------------------------------------------------------
@@ -180,14 +210,17 @@ export function readRun(root, id) {
       }
     }
   }
-  const choice = readJson(path.join(dir, 'choice.json'));
+  const raw = readJson(path.join(dir, 'choice.json'));
+  const choice = raw && typeof raw === 'object' ? raw : null;
   return {
     id,
     command: text(run.command) ?? /^\d+-(\w+)/.exec(id)?.[1] ?? null,
     parent: text(run.parent),
     screens,
     directions,
-    choice: choice && typeof choice === 'object' ? choice : null,
+    choice,
+    listening: listening(root, id),
+    heard: heard(root, id, choice),
   };
 }
 
@@ -448,7 +481,7 @@ async function handleApi(ctx, req, res, pathname) {
   if (result.error) return sendJson(res, 400, { error: result.error });
   writeChoice(ctx.root, result.choice);
   ctx.log(`choice: ${JSON.stringify(result.choice)}`);
-  return sendJson(res, 200, result.choice);
+  return sendJson(res, 200, { ...result.choice, listening: listening(ctx.root, result.choice.run) });
 }
 
 async function handle(ctx, req, res) {
@@ -610,24 +643,69 @@ function openBrowser(url) {
   }
 }
 
-async function waitForChoice(root, runId, timeoutMinutes, log) {
+/** What the agent reads when a pick arrives: the pick, the notes, where the user was looking, the next step, then the JSON. */
+export function describeChoice(choice) {
+  const refine = choice.action === 'refine';
+  const where = choice.context ?? {};
+  const seen = [where.screen, where.state && `${where.state} state`, where.theme, where.viewport].filter(Boolean).join(', ');
+  return [
+    `Picked: ${choice.letter} · ${choice.name}, to ${refine ? 'refine' : 'apply'} (run ${choice.run}).`,
+    `Notes: ${choice.notes ? choice.notes : '(none)'}`,
+    seen ? `Seen on: ${seen}.` : null,
+    refine
+      ? 'Next: run node scripts/refine.mjs and follow reference/refine.md; the notes say what the three variations answer.'
+      : 'Next: run node scripts/apply.mjs and follow reference/apply.md; show the diff before writing.',
+    '',
+    JSON.stringify(choice, null, 2),
+  ].filter((line) => line !== null).join('\n');
+}
+
+/**
+ * Waits for a new or changed choice.json on a run and resolves to { code, choice }: 0 with the
+ * pick, 2 on timeout. While it waits, .vitrina/waiting.json tells the gallery an agent is listening.
+ */
+export async function waitForChoice(root, runId, timeoutMinutes, log, { pollMs = 500 } = {}) {
   const id = runId ?? latestRunId(root);
   if (!id) return { code: 1, error: 'No runs in .vitrina/runs yet.' };
   const file = path.join(runsDir(root), id, 'choice.json');
   const before = mtimeOf(file);
   const deadline = timeoutMinutes > 0 ? Date.now() + timeoutMinutes * 60_000 : Infinity;
-  while (Date.now() < deadline) {
-    await delay(500);
-    const now = mtimeOf(file);
-    if (now !== null && now !== before) {
-      const choice = readJson(file);
-      if (choice) {
-        log(JSON.stringify(choice, null, 2));
-        return { code: 0 };
+  const marker = waitingPath(root);
+  mkdirSync(path.dirname(marker), { recursive: true });
+  writeFileSync(marker, `${JSON.stringify({ run: id, pid: process.pid, since: new Date().toISOString() }, null, 2)}\n`);
+  const unmark = () => {
+    try {
+      if (readJson(marker)?.pid === process.pid) unlinkSync(marker);
+    } catch {
+      // already gone
+    }
+  };
+  const onSignal = () => {
+    unmark();
+    process.exit(130);
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+  try {
+    while (Date.now() < deadline) {
+      await delay(pollMs);
+      const now = mtimeOf(file);
+      if (now !== null && now !== before) {
+        const choice = readJson(file);
+        if (choice) {
+          // Heard is written before the marker goes, so the gallery always sees one of them.
+          writeFileSync(heardPath(root), `${JSON.stringify({ run: id, at: choice.at ?? null }, null, 2)}\n`);
+          log(describeChoice(choice));
+          return { code: 0, choice };
+        }
       }
     }
+    return { code: 2, error: `No choice for run ${id} after ${timeoutMinutes} minutes. Run --wait again, or ask the user which letter they prefer.` };
+  } finally {
+    unmark();
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
   }
-  return { code: 2, error: `No choice for run ${id} after ${timeoutMinutes} minutes.` };
 }
 
 const USAGE = `Usage:

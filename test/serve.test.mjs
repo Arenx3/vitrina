@@ -10,8 +10,10 @@ import { fileURLToPath } from 'node:url';
 import {
   diffSnapshots,
   findRunningServer,
+  describeChoice,
   injectTheme,
   listRuns,
+  listening,
   readRun,
   resolveInside,
   snapshot,
@@ -318,6 +320,23 @@ describe('server', () => {
     assert.equal((await postChoice(gallery.port, { ...pick, notes: 'x'.repeat(20000) })).status, 413);
   });
 
+  it('says when an agent is listening for the run, and answers a pick with it', async () => {
+    const marker = path.join(root, '.vitrina', 'waiting.json');
+    try {
+      assert.equal((await call(gallery.port, { path: '/api/runs/001-explore' })).json.listening, false);
+      writeFileSync(marker, JSON.stringify({ run: '001-explore', pid: process.pid }));
+      const run = (await call(gallery.port, { path: '/api/runs/001-explore' })).json;
+      assert.deepEqual([run.listening, run.heard], [true, false]);
+      assert.equal((await call(gallery.port, { path: '/api/runs/002-refine' })).json.listening, false, 'only the run it waits on');
+      const res = await postChoice(gallery.port, { run: '001-explore', direction: 'ledger', action: 'refine' });
+      assert.equal(res.json.listening, true);
+      writeFileSync(marker, JSON.stringify({ run: '001-explore', pid: 2147483646 }));
+      assert.equal(listening(root, '001-explore'), false, 'a waiter that died is not listening');
+    } finally {
+      rmSync(marker, { force: true });
+    }
+  });
+
   it('only stops with the token from server.json', async () => {
     assert.equal((await call(gallery.port, { method: 'POST', path: '/api/shutdown', headers: { 'X-Vitrina-Token': 'wrong' } })).status, 403);
     assert.equal((await call(gallery.port, { path: '/api/ping' })).status, 200);
@@ -375,19 +394,43 @@ describe('command line', () => {
     }
   });
 
-  it('--wait prints the choice once the user picks', async () => {
+  it('--wait marks the run while it waits, then prints the pick and the next step', async () => {
     const root = sampleProject();
+    const marker = path.join(root, '.vitrina', 'waiting.json');
     const waiting = runCli(['--wait', root, '--run', '001-explore', '--timeout', '1']);
-    setTimeout(() => writeFileSync(path.join(root, '.vitrina', 'runs', '001-explore', 'choice.json'), JSON.stringify({ version: 1, run: '001-explore', direction: 'ledger', action: 'refine' })), 800);
+    for (let i = 0; i < 100 && !existsSync(marker); i++) await new Promise((r) => setTimeout(r, 50));
+    const mark = JSON.parse(readFileSync(marker, 'utf8'));
+    assert.equal(mark.run, '001-explore');
+    assert.ok(Number.isInteger(mark.pid) && mark.pid !== process.pid);
+    assert.equal(listening(root, '001-explore'), true);
+    const choice = { version: 1, run: '001-explore', direction: 'ledger', letter: 'B', name: 'Ledger', action: 'refine', notes: 'Más aire entre veredicto y acción', context: { screen: 'pipeline', state: 'default', theme: 'dark', viewport: 'desktop' }, at: '2026-12-08T10:00:00.000Z' };
+    writeFileSync(path.join(root, '.vitrina', 'runs', '001-explore', 'choice.json'), JSON.stringify(choice));
     const result = await waiting;
     assert.equal(result.code, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout).direction, 'ledger');
+    const [head, json] = result.stdout.split('\n\n');
+    assert.deepEqual(head.split('\n'), [
+      'Picked: B · Ledger, to refine (run 001-explore).',
+      'Notes: Más aire entre veredicto y acción',
+      'Seen on: pipeline, default state, dark, desktop.',
+      'Next: run node scripts/refine.mjs and follow reference/refine.md; the notes say what the three variations answer.',
+    ]);
+    assert.equal(JSON.parse(json).direction, 'ledger');
+    assert.equal(existsSync(marker), false, 'the marker goes when it exits');
+    const run = readRun(root, '001-explore');
+    assert.deepEqual([run.listening, run.heard], [false, true]);
   });
 
-  it('--wait exits 2 when nobody picks in time', async () => {
-    const result = await runCli(['--wait', sampleProject(), '--timeout', '0.02']);
+  it('describes a choose with the apply step', () => {
+    const text = describeChoice({ run: '002-refine', letter: 'A', name: 'Ledger medium', action: 'choose', notes: '', context: {} });
+    assert.match(text, /^Picked: A · Ledger medium, to apply \(run 002-refine\)\.\nNotes: \(none\)\nNext: run node scripts\/apply\.mjs/);
+  });
+
+  it('--wait exits 2 when nobody picks in time, and leaves no marker', async () => {
+    const root = sampleProject();
+    const result = await runCli(['--wait', root, '--timeout', '0.02']);
     assert.equal(result.code, 2);
-    assert.match(result.stderr, /No choice for run 002-refine/);
+    assert.match(result.stderr, /No choice for run 002-refine after 0\.02 minutes\. Run --wait again/);
+    assert.equal(existsSync(path.join(root, '.vitrina', 'waiting.json')), false);
   });
 
   it('rejects unknown runs and options', async () => {

@@ -111,9 +111,24 @@ The user compares the directions in a grid, one at a time, or two at once with a
 
 ### Waiting for the pick
 
-Tell the user to pick in the gallery and come back. Then either:
+The pick should reach the agent by itself: the user picks in the gallery and the work goes on, with no message to the agent in between.
 
-- wait for their reply and read `.vitrina/runs/<run>/choice.json`, or
-- when the agent can run a command in the background, run `node scripts/serve.mjs --wait` (add `--timeout <minutes>`, default 60). It prints the new `choice.json` when the user picks and exits 0, or exits 2 on timeout.
+1. Right after showing the run, start `node scripts/serve.mjs --wait` as a background command (add `--timeout <minutes>`, default 60), then end the turn. Tell the user to pick in the gallery; there is no need to come back and say so.
+2. While it waits, it writes `.vitrina/waiting.json` with the run and its process id. The gallery reads it: the pick dialog says the agent is waiting, and after a pick the banner says the agent has it and is carrying on, instead of asking the user to tell it.
+3. When the user picks, it prints the pick and exits 0:
 
-Without a `choice.json`, ask which letter they prefer and carry on from their answer.
+   ```
+   Picked: A · Ledger, to refine (run 001-explore).
+   Notes: more space between the verdict and the correction
+   Seen on: candidato, default state, dark, desktop.
+   Next: run node scripts/refine.mjs and follow reference/refine.md; the notes say what the three variations answer.
+
+   { …choice.json… }
+   ```
+
+   Carry on with the next step at once. The pick is the user's answer; do not ask them to confirm it. Apply still shows its diff before writing anything.
+4. Exit 2 means no pick before the timeout: start it again, or ask which letter they prefer.
+
+Each run shown needs its own `--wait`: start one again after showing a refine round.
+
+Agents that cannot run a command in the background tell the user to pick in the gallery and reply, then read `.vitrina/runs/<run>/choice.json`. Without a `choice.json`, ask which letter they prefer and carry on from their answer.

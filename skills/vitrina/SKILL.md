@@ -77,7 +77,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 2. **Pick directions.** Run `node scripts/explore.mjs`. It applies `reference/directions.md` to the brief: excludes and scores the recipes, picks 3–4, gives direction A the brand hue and the project's font, and keeps accents 40° apart. If the user asked for something the plan ignores (only dark directions, a recipe by name), run it again with `--only`, `--density` or `--count`. Then run it with `--start`: it creates the run with each direction's adapted `tokens.json` and `tokens.css`, and prints one build task per direction.
 3. **Build.** Follow `reference/build.md`. If the agent can run subagents, give each task to its own subagent, all in parallel, with the task text as it was printed; otherwise build the directions one after another. Previews are plain HTML and CSS that reproduce the real screen; they never import the project's code. Record in `run.json` the warnings and token changes the builders report. Aim to open the gallery within 10 minutes of the request.
 4. **Gate.** Follow `reference/gate.md`: run `node scripts/gate.mjs`, fix every block and every open warn, then apply the rubric to each contact sheet. Rebuild failures, at most twice; after that, replace the direction with another that keeps the distance rule.
-5. **Show.** Run `node scripts/serve.mjs --open` and give the user its URL, then one line per direction: its letter and name, its axis positions and its signature element. Then wait for the pick as `reference/runs.md` describes.
+5. **Show.** Run `node scripts/serve.mjs --open` and give the user its URL, then one line per direction: its letter and name, its axis positions and its signature element. Then start `node scripts/serve.mjs --wait` as a background command and end the turn: when the user picks, it exits with the pick, the notes and the next step, and you carry on from there without them writing to you. `reference/runs.md` has the details and the fallback for agents without background commands.
 
 ## refine
 
@@ -121,4 +121,6 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
       gate.json           the gate's findings per direction
       <direction>/        screenshots and one contact sheet per screen
   server.json             the running gallery's port; removed when it stops
+  waiting.json            the run an agent's --wait is listening to, and its process; removed when it exits
+  heard.json              the last pick a --wait received, so the gallery can say the agent has it
 ```
