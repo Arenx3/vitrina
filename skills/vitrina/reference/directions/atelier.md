@@ -27,6 +27,43 @@ Page and section titles in Fraunces at a high optical size (`font-variation-sett
 - Images use `radius-lg`, ratios 3:2 or 4:5, captions at `sm` in `text-muted` 8 px below.
 - Top bar 64 px; navigation items in Instrument Sans `sm` weight 500, active item underlined 2 px in `accent-text`.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | No sidebar: a `topbar` 64 px top bar with the wordmark in Fraunces at the left, 4–6 items in the middle and the account at the right; past 64 px of scroll it shrinks to 52 px on `bg` with a 1 px `border` under it |
+| table | A contents page, not a grid: 64 px entries with the title in Fraunces `lg`, a `sm` meta line in `text-muted` and a dotted leader running to the figure at the right; filters written as a sentence with underlined, editable words ("24 courses in Design, newest first") |
+| board | Reading lists: columns 300 px wide, each card with a 3:2 cover, its title in Fraunces `lg` and a 2-line excerpt |
+| detail | An article: a 720 px column with the title at `display`, a standfirst at `lg` in `text-muted`, and 200 px of marginalia at the right, each note level with the paragraph it belongs to |
+| comparison | A spread: one column per item with its cover, criteria as short prose under uppercase `xs` labels, columns split by a 1 px vertical rule and 48 px gutters, no grid lines |
+| dashboard | A weekly issue: a lead card over 8 of 12 columns with its figure in Fraunces `display` and a sentence that explains it, then secondary cards of 4 columns |
+| form | A conversation: each section asks one question in Fraunces `xl`, the field 560 px wide under it, 48 px between questions, and a table of contents in the left margin as progress |
+| landing | A cover: the headline in Fraunces `display` over at most 2 lines at the left, a 4:5 image at the right, a standfirst and one ochre button |
+
+## Craft
+
+- **Optical size:** Fraunces takes `font-variation-settings: "opsz" 144, "SOFT" 50` at `display`, `"opsz" 72` at `2xl` and `xl`, and its automatic size below that.
+- **Numerals:** old-style proportional figures in running text (`font-variant-numeric: oldstyle-nums proportional-nums`), lining tabular figures in tables and prices.
+- **Eyebrows:** labels above titles at `xs` uppercase, tracking 0.08 em, weight 600, in `accent-text`.
+- **Paper grain:** a noise texture (SVG `feTurbulence`, `baseFrequency` 0.8) at 3% opacity over `bg`, defined once as `--paper-grain` in `:root`.
+- **Drop cap:** the first paragraph of long text opens with a 3-line Fraunces initial (`initial-letter: 3`, with a float as fallback).
+- **Pull quotes:** Fraunces italic at `xl` under a 48 px wide, 2 px `accent` rule.
+- **Wrapping:** titles with `text-wrap: balance`, paragraphs with `text-wrap: pretty`, so no line ends on a single word.
+- **Lift:** a hovered card rises 2 px and moves from `shadow-1` to `shadow-2` over `duration-base` with `ease-out`.
+- **Links:** underline 1 px with a 3 px offset that thickens to 2 px on hover.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | The lead entry: the first row opens into a 2-column feature with a 3:2 image and a 2-line excerpt |
+| board | Column heads as chapter openers: the number in Fraunces `2xl` and a 1-line description under it |
+| detail | The opening: the title at `display` with `"opsz" 144`, the standfirst, and a byline of a 32 px avatar, date and reading time |
+| comparison | A verdict paragraph at `lg` above the spread, 60ch wide, its deciding phrase in Fraunces italic |
+| dashboard | The lead figure in Fraunces `display` with the sentence that explains it set at `lg` beside it |
+| form | Each question's number as an ochre Fraunces numeral at `2xl` hanging in the margin |
+| landing | The cover headline with one word in Fraunces italic and the 4:5 image overlapping the column edge by 48 px |
+
 ## Tokens
 
 ```json

@@ -23,7 +23,9 @@ import {
   planExplore,
   projectFont,
   recolorAccent,
+  recipeDesign,
   rotationTarget,
+  screenArchetype,
   screenDensity,
   separateStatus,
   startRun,
@@ -84,6 +86,46 @@ describe('density of the key screens', () => {
     assert.equal(briefDensity({ screens: screens('signup form', 'dashboard of charts', 'list of orders') }).density, 'spacious');
     assert.equal(briefDensity({ screens: screens('dashboard of charts', 'signup form', 'checkout form') }).density, 'regular');
     assert.equal(briefDensity({ screens: screens('dashboard', 'logs', 'logs', 'logs') }).density, 'compact');
+  });
+});
+
+describe('archetype of the key screens', () => {
+  const a = (name, ...regions) => screenArchetype({ name, regions }).archetype;
+
+  it('takes the archetype the brief gives, when it is one of the seven', () => {
+    assert.deepEqual(screenArchetype({ name: 'Open jobs', regions: ['table: title'], archetype: 'board' }), { archetype: 'board', signal: 'brief' });
+    assert.equal(screenArchetype({ name: 'Open jobs', regions: ['table: title'], archetype: 'kanban' }).archetype, 'table');
+  });
+
+  it('weighs region labels over the words inside them', () => {
+    assert.equal(a('Candidate pipeline', 'sidebar navigation', 'board: 5 stage columns of candidate cards'), 'board');
+    assert.equal(a('Open jobs', 'page header: title and New job button', 'table: title, team, location, applicants'), 'table');
+    assert.equal(a('Candidate profile', 'header: name, stage', 'left column: experience and résumé'), 'detail');
+    assert.equal(a('Revenue', 'kpi strip: MRR, churn, ARPU', 'chart: MRR by month', 'table: top accounts'), 'dashboard');
+    assert.equal(a('Checkout', 'steps: cart, shipping, payment', 'order summary: items and total'), 'form');
+    assert.equal(a('Home', 'hero: headline, subhead, primary call to action', 'logos row'), 'landing');
+  });
+
+  it('reads Spanish briefs and tells comparing from sharing', () => {
+    assert.equal(a('Terna de finalistas', 'encabezado: «Comparación de 3 finalistas lado a lado», acción «Compartir de nuevo»'), 'comparison');
+    assert.equal(a('Perfil del candidato', 'encabezado: nombre y etapa'), 'detail');
+    assert.equal(a('Enlaces', 'lista: enlaces para compartir'), 'table');
+  });
+
+  it('breaks ties toward the more specific archetype and falls back to table', () => {
+    assert.equal(a('Plans', 'comparison table: one column per plan'), 'comparison');
+    assert.deepEqual(screenArchetype({ name: 'Inicio', regions: ['saludo'] }), { archetype: 'table', signal: 'no signal' });
+  });
+});
+
+describe('recipeDesign', () => {
+  it('reads the Composition, Hero moments and Craft of every recipe', () => {
+    for (const { id } of loadLibrary()) {
+      const d = recipeDesign(id);
+      assert.deepEqual(Object.keys(d.composition), ['navigation', 'table', 'board', 'detail', 'comparison', 'dashboard', 'form', 'landing'], id);
+      assert.deepEqual(Object.keys(d.heroes), ['table', 'board', 'detail', 'comparison', 'dashboard', 'form', 'landing'], id);
+      assert.ok(d.craft.length >= 6 && d.craft.length <= 10, `${id}: ${d.craft.length}`);
+    }
   });
 });
 
@@ -265,6 +307,14 @@ describe('startRun', () => {
     assert.ok(tasks[0].files.includes('candidate.error.html') && tasks[0].files[0] === 'styles.css');
     assert.ok(tasks[0].text.includes(`${tasks[0].folder}/`) && path.isAbsolute(tasks[0].folder));
     assert.match(tasks[0].text, /reference\/build\.md/);
+    const ledger = recipeDesign('ledger');
+    assert.ok(tasks[0].text.includes(`- Navigation: ${ledger.composition.navigation}.`));
+    assert.ok(tasks[0].text.includes(`  - pipeline.html, "Candidate pipeline" (board): ${ledger.composition.board}. Hero moment: ${ledger.heroes.board}.`));
+    assert.match(tasks[0].text, /^ {2}- jobs\.html, "Open jobs" \(table\): /m);
+    assert.match(tasks[0].text, /^ {2}- candidate\.html, "Candidate profile" \(detail\): /m);
+    assert.match(tasks[0].text, /^- Craft: all 8 bullets of the recipe's Craft section, to the number\.$/m);
+    assert.match(tasks[0].text, /critique scores/);
+    assert.ok(!tasks[1].text.includes(ledger.composition.board), 'each direction gets its own recipe\'s layout');
   });
 });
 
@@ -276,6 +326,7 @@ describe('command line', () => {
     let r = run([], root);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /^Density: regular \(pipeline: board, cards; jobs: table; candidate: no signal\)$/m);
+    assert.match(r.stdout, /^Screens: pipeline board \(pipeline, board\); jobs table \(table\); candidate detail \(profile\)$/m);
     assert.match(r.stdout, /^ {2}A {2}Ledger {4}score 4 \(b2b-saas, data-dense\)/m);
     assert.match(r.stdout, /^Excluded: .*gallery \(b2b-saas, data-dense\)/m);
     assert.ok(!existsSync(path.join(root, '.vitrina', 'runs')));

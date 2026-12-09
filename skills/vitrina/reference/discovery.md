@@ -33,7 +33,8 @@ For each screen, read its source and record:
 
 - **regions**: the layout areas from top to bottom and left to right, each with what it holds ("table: title, team, location, applicants, days open, status");
 - **data**: which content entities fill it;
-- **states**: the copy the code already has for empty, error and loading states.
+- **states**: the copy the code already has for empty, error and loading states;
+- **archetype** (optional): `table`, `board`, `detail`, `comparison`, `dashboard`, `form` or `landing`. Set it only when the regions' words would mislead; otherwise `explore.mjs` infers it.
 
 ## 4. Gather real content
 

@@ -27,6 +27,41 @@ Acid lime fills the primary call to action, the active tab and one hero block pe
 - Product images: `radius-lg` 20 px, 1:1 or 4:5, on `surface-2`.
 - Mobile: a bottom tab bar of up to 5 items with the active item in a lime pill.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | A `topbar` 56 px top bar with pill tabs in the middle, the active one a lime pill; on mobile a bottom tab bar of up to 5 items |
+| table | Rows 64 px high grouped by date, a 48 px image with `radius-lg` at the left and the amount at weight 700 at the right |
+| board | Category rails: a pill filter row on top, then horizontal rows of cards 220 px wide |
+| detail | A 1:1 image on `surface-2` at the left, the buy column at the right with the price at `2xl` and a full-width lime pill |
+| comparison | Cards side by side with key numbers at `xl` weight 700; the best one tagged in near-black with lime text |
+| dashboard | A lime block on top with the main figure, then category cards with progress bars in a 3-column grid |
+| form | Checkout: steps as pills, 48 px fields with `radius-lg`, a sticky summary with the total and the pay pill |
+| landing | The headline at `display` weight 800, a lime block holding the product image, and a pill call to action |
+
+## Craft
+
+- **Lime block:** 1 per screen, `radius-lg` 20 px, near-black `on-accent` text, 15–25% of the screen.
+- **Big numbers:** weight 800, tracking −0.03 em, `tabular-nums`.
+- **Pills:** `radius-full`, 40 px tall; the active tab's pill slides to the new tab over 200 ms with `ease-out`.
+- **Flat:** 1 px `border` everywhere and no shadows; hover turns the border to `border-strong`.
+- **Tags:** `xs` weight 700 uppercase, near-black fill with lime text.
+- **Price drops:** the old price at `sm` with a strikethrough and the saving in `success` at weight 700.
+- **Press:** buttons scale to 0.98 over 120 ms.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | The period total in a lime block above the list, the figure at `display` with its change |
+| board | Each rail led by a lime tile 220 px wide with the category's count at `2xl` |
+| detail | The price at `2xl` weight 800 over a 56 px lime pill |
+| comparison | The best card with its tag and its key number at `2xl` |
+| dashboard | The lime block: the figure at `display` and a 2 px sparkline in `on-accent` |
+| form | The sticky summary: total at `2xl` and the lime pay pill |
+| landing | The lime block with the product image overlapping its top edge by 48 px |
+
 ## Tokens
 
 ```json

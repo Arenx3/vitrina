@@ -21,11 +21,47 @@ Depth comes from lightness alone: four surface steps (`bg` L 0.16, `surface` 0.1
 
 ## Build notes
 
-- Shell: sidebar 216 px on `bg`, main panels on `surface`, inspector and detail panes on `surface-2`.
+- Shell: icon rail and context panel on `bg`, main panels on `surface`, inspector and detail panes on `surface-2`.
 - Code, hashes, IDs and durations in the mono stack at `sm`, `tabular-nums`.
 - Status is a 6 px dot plus a label; log levels color only their level tag, never the whole line.
 - Charts: series fills at 12–16% alpha over `surface`, lines 1.5 px, gridlines in `border`.
 - Dark mode is the default; light mode exists for screenshots and daylight use and follows the same structure.
+
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | An icon rail 56 px wide on `bg` (18 px icons, tooltips on hover and focus) beside a context panel of `sidebar` width, 216 px, listing the current area's views; no global top bar: each page has its own 44 px header with title, view switcher and a ⌘K field |
+| table | A list, not a grid: rows at `row-h` 34 px, the title first and properties as compact chips aligned right; column labels appear only in the sticky group header, which carries its count |
+| board | Columns 272 px on `surface` with 8 px between them; cards on `surface-2` with a title and up to three property icons; a column collapses to a 40 px vertical strip when empty |
+| detail | Split view: the main document (1fr) and a 320 px inspector on `surface-2` with property rows (96 px label in `text-muted`, value) and the activity below them |
+| comparison | Columns 240 px wide with sticky headers; hovering or focusing a criterion lights its whole row across every column |
+| dashboard | A bento grid of 12 columns where panels touch, separated by 1 px `border` gaps, in spans of 8/4 and 6/3/3 |
+| form | Forms open in a 640 px dialog on `overlay` with labels inside the fields and a "⌘ ↵" hint beside the submit button |
+| landing | A centered headline at `3xl` with tracking −0.03 em over a framed product capture whose top edge carries the luminous highlight |
+
+## Craft
+
+- **Luminous edge:** raised panels take `box-shadow: inset 0 1px 0 color-mix(in oklch, var(--color-text) 8%, transparent), 0 0 0 1px var(--color-border)`.
+- **Hairlines:** every border is `color-mix(in oklch, var(--color-text) 8%, transparent)` in dark and 10% in light; never a solid grey.
+- **Type:** titles weight 600 with tracking −0.02 em, labels weight 500, nothing at 700.
+- **Keycaps:** shortcuts as `xs` mono chips on `surface-2`, 1 px `border` with a 2 px bottom border, `radius-sm`.
+- **Status dots:** 6 px dots with a 2 px halo of `color-mix(in oklch, <status> 25%, transparent)`, always beside a label.
+- **Hover:** surfaces lighten by mixing 4% of `text` in, over `duration-fast`.
+- **Selection:** `accent-soft` with an inset 1 px ring of `color-mix(in oklch, var(--color-accent) 40%, transparent)`.
+- **Entrances:** panels and dialogs fade in while moving 4 px up, over `duration-base` with `ease-out`; nothing bounces.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | Each sticky group header holds a 6 px stacked bar of its rows by status, next to the count |
+| board | Each column header shows its count and a 4 px bar of its cards by priority or score |
+| detail | The activity timeline in the inspector: a 1 px rail, 6 px dots and relative times in mono |
+| comparison | Every criterion row shows 4 px bars inline; the leader of each row gets a violet dot |
+| dashboard | One area chart across 8 columns with a 12% violet fill and a pinned crosshair readout of the latest point |
+| form | A command-style first field, 44 px tall: typed values become removable chips inside it |
+| landing | The framed product capture with a legend of 4 keyboard shortcuts in keycaps under it |
 
 ## Tokens
 

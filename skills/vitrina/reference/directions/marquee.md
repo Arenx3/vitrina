@@ -27,6 +27,42 @@ Gold fills ticket-style cards (a 12 px circular notch cut from both sides at the
 - Gold covers 15–30% of the screen; outside gold surfaces, emphasis comes from the serif.
 - Motion: staggered card entrances on first load (30 ms per card, at most 8), `ease-spring` on the buy button.
 
+## Composition
+
+| Archetype | Layout |
+| --- | --- |
+| navigation | A `topbar` 56 px top bar on `surface` with the city and date picker in the middle and tickets at the right; no sidebar |
+| table | A programme: days as groups led by a date block, events as 72 px rows with time, title in Young Serif `lg`, venue, price and a gold "Tickets" button |
+| board | A poster wall: 2:3 posters in 4 columns on aligned rows, the title and date under each |
+| detail | The poster as a full-bleed backdrop behind a scrim, the title at `display`, and a 360 px ticket card sticky at the right |
+| comparison | Ticket tiers as ticket cards 280 px wide side by side, the recommended tier in gold |
+| dashboard | For organizers: the next show on top, then each show as a 64 px ticket-stub row with a capacity bar and sales in mono |
+| form | Seat selection: the seat map at the left, the 360 px ticket summary card at the right with the gold buy button |
+| landing | The headline event as a full-bleed poster: title at `display`, the date block and a gold call to action |
+
+## Craft
+
+- **Ticket cut:** 12 px circular notches on both sides at the stub (`mask` with radial gradients) and a 1 px dashed perforation between stub and body.
+- **Date block:** day number at `2xl` in Young Serif, month and weekday at `xs` uppercase with tracking 0.08 em.
+- **Scrims:** a gradient from transparent to `bg` over the bottom 40% of every poster that carries text.
+- **Poster hover:** the card rises 4 px and its image scales to 1.03 over `duration-base`.
+- **Entrances:** cards stagger in 30 ms apart, at most 8, on first load only.
+- **Buy press:** the gold button scales to 0.97 with `ease-spring`.
+- **Sold out:** poster at `saturate(0.2)`, text in `text-subtle`, a "Sold out" label in place of the price; the layout keeps its size.
+- **Countdowns:** "Starts in 2d 4h" in `tabular-nums` on events less than 7 days away.
+
+## Hero moments
+
+| Archetype | Hero moment |
+| --- | --- |
+| table | Tonight's first event as a wide row with its 2:3 poster at 160 px |
+| board | The headliner's poster spanning 2 columns and 2 rows |
+| detail | The ticket card: notches, the price at `2xl`, seats left and the gold buy button |
+| comparison | The recommended tier as a gold ticket raised 8 px above the others |
+| dashboard | The next show: its poster, a 12 px gold capacity bar and sold over total in mono |
+| form | The seat map with chosen seats in gold and the total at `2xl` updating in the ticket card |
+| landing | The full-bleed poster with the title at `display` and the date block |
+
 ## Tokens
 
 ```json
