@@ -4,7 +4,7 @@ Patterns that make an interface look generated: chosen because they were the eas
 
 A recipe may keep one **warn** pattern on purpose when it is the direction's signature element and the recipe says so; it is recorded in `run.json` like any accepted warning. Block patterns have no exemption.
 
-The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Uniform spacing, Tiny targets).
+The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets).
 
 ## Color and surface
 
@@ -25,6 +25,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | Default font only | the only family is one of Inter, Roboto, Arial, Helvetica, Open Sans, Poppins, Montserrat or `system-ui`, and the project does not already use it | warn | a pairing from [typography.md](typography.md) |
 | Flat hierarchy | the largest and smallest text sizes on a screen differ by a factor under 1.5 | warn | a scale with real steps |
 | Everything bold | more than 30% of text nodes at weight ≥ 600 | warn | weight for headings and key values only |
+| Weak type contrast | the largest text on the default screen under 2× the body size | block | a hero figure or display title at 2× the body or more ([build.md](build.md)) |
 
 ## Layout and shape
 
@@ -36,6 +37,8 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | Stripe cards | a colored `border-left` (or inline-start) of 2 px or more on three or more cards or callouts | warn | status through icon and soft background; a leading bar only marks the selected item |
 | Feature trio | three sibling cards with identical icon + heading + paragraph structure on a screen that is not a marketing page | warn | the structure the real screen has |
 | Card soup | cards nested inside cards, or every section wrapped in a card | warn | cards only for items that are separate objects; sections separate with space |
+| Single surface | one surface treatment or none on the default screen: every region on the same box | warn | at least two treatments, such as a sunken band, a raised panel or a ruled table, chosen by the recipe's depth |
+| Template fingerprint | a default sans as the only family, one radius on every box and control, and grey-bordered boxes on one background as the only surface; all three block, two warn | block | the recipe's pairing, its radius family and its surface ladder ([depth.md](depth.md)) |
 
 ## Content
 

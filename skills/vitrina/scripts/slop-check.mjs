@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { NAMED_COLORS, oklchOf, parseColor } from './contrast.mjs';
 
-export const RENDERED_CHECKS = ['Everything centered', 'Everything bold', 'Flat hierarchy', 'Uniform spacing', 'Tiny targets', 'Horizontal overflow', 'Text contrast'];
+export const RENDERED_CHECKS = ['Everything centered', 'Everything bold', 'Flat hierarchy', 'Uniform spacing', 'Tiny targets', 'Horizontal overflow', 'Text contrast', 'Weak type contrast', 'Hero moment', 'Single surface', 'Template fingerprint', 'Same structure'];
 export const VARIANTS = ['default', 'loading', 'empty', 'error'];
 
 // ---------------------------------------------------------------------------
@@ -782,6 +782,14 @@ export function checkDirection(dir, { brief = null, screens = null } = {}) {
     const preview = loadPreview(path.join(dir, f));
     findings.push(...checkPreview(preview, { name: f, variant, axes: tokens?.axes, brief, marketing }));
     if (tokens && variant === 'default') findings.push(...checkTokensUse(tokens, preview, f));
+    if (variant === 'default') {
+      let hero = 0;
+      walk(preview.doc, (n) => {
+        if (n.type === 'element' && 'data-hero' in n.attrs) hero++;
+      });
+      if (!hero) findings.push(finding('No hero moment', 'block', f, null, 'no element carries data-hero: mark the one element the screen leads with (build.md)'));
+      else if (hero > 1) findings.push(finding('No hero moment', 'block', f, null, `${hero} elements carry data-hero; a screen leads with one`));
+    }
   }
   return { id, findings };
 }

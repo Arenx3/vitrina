@@ -45,7 +45,8 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
       "recipe": "pop",
       "variation": "subtle",
       "adaptations": ["accent hue 350 → 15 to match the brand red", "radius md 8 → 6"],
-      "warnings": [{ "check": "Glass by default", "reason": "the candidate panel floats over the pipeline board, and the blur keeps the board legible behind it" }]
+      "warnings": [{ "check": "Glass by default", "reason": "the candidate panel floats over the pipeline board, and the blur keeps the board legible behind it" }],
+      "rubric": { "focal point": 5, "hierarchy": 4, "spacing rhythm": 4, "alignment": 5, "states": 4, "distinctive": 4, "craft": 5, "composition": 4 }
     },
     { "id": "pop-medium", "recipe": "pop", "variation": "medium", "adaptations": ["density regular → compact"] },
     { "id": "pop-bold", "recipe": "pop", "variation": "bold", "adaptations": ["depth one-shadow → layered", "signature: hard offset shadows → 3px ink borders"] }
@@ -66,6 +67,7 @@ A run is one round of directions: an `explore` or a `refine`. The gallery shows 
 | `directions[].variation` | `refine` only: `subtle`, `medium` or `bold` |
 | `directions[].adaptations` | every change from the recipe or the parent, one per entry, written as `token before → after` plus the reason |
 | `directions[].warnings` | anti-slop **warn** findings that stay, each with the check name the gate prints and the reason it fits this product; at most two, see [gate.md](gate.md) |
+| `directions[].rubric` | the rubric scores from [gate.md](gate.md), 1–5 for each of the eight criteria, written after scoring the contact sheets; the gate blocks any score under 4 |
 
 Name, axes and signature come from each direction's `tokens.json`; do not repeat them here.
 

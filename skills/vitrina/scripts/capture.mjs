@@ -419,6 +419,7 @@ const PROBE = `(() => {
     out.texts.push({
       text: text.slice(0, 60), length: text.length, tag: el.tagName.toLowerCase(),
       size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400,
+      family: s.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase(),
       align: getComputedStyle(block).textAlign, block: blocks.get(block), lines,
       control: Boolean(el.closest('button,summary,select,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch]')),
       color: s.color, backgrounds: backgrounds(el), disabled: Boolean(el.closest(':disabled,[aria-disabled="true"]')),
@@ -451,6 +452,45 @@ const PROBE = `(() => {
       const gap = Math.round(b.top - a.bottom);
       if (gap > 0 && Math.abs(b.left - a.left) < 2) out.gaps.push(gap);
     }
+  }
+  // Design measures: text blocks, the hero moment, surfaces and the radii of controls, in page coordinates.
+  const box = (r) => ({ x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) });
+  out.blocks = [...blocks.keys()].map((b) => box(b.getBoundingClientRect()));
+  const hero = document.querySelector('[data-hero]');
+  out.hero = !hero ? null : visible(hero) ? box(hero.getBoundingClientRect()) : { hidden: true };
+  const CONTROL = 'a,button,input,select,textarea,summary,label,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch],[role=checkbox],[role=radio]';
+  const painted = (s) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent';
+  const behind = (el) => {
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (painted(s)) return s.backgroundColor;
+    }
+    return 'rgb(255, 255, 255)';
+  };
+  const edges = (s) => ['Top', 'Right', 'Bottom', 'Left'].filter((k) => parseFloat(s['border' + k + 'Width']) >= 1 && s['border' + k + 'Style'] !== 'none' && !/, 0\\)$/.test(s['border' + k + 'Color']));
+  out.surfaces = [];
+  out.radii = [];
+  out.media = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (['IMG', 'CANVAS', 'VIDEO', 'svg'].includes(el.tagName) && !el.parentElement.closest('svg') && visible(el)) {
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height >= 1600) out.media.push(box(r));
+      continue;
+    }
+    if (hidden(el) || !visible(el)) continue;
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const radius = Math.round(parseFloat(s.borderTopLeftRadius) || 0);
+    const bg = painted(s) && s.backgroundColor !== behind(el) ? s.backgroundColor : null;
+    const sides = edges(s);
+    const shadow = s.boxShadow !== 'none';
+    if (el.matches(CONTROL)) {
+      if ((bg || sides.length === 4) && radius > 0 && radius < r.height / 2) out.radii.push(radius);
+      continue;
+    }
+    if (r.width < 48 || r.height < 32 || r.width * r.height < 4000) continue;
+    if (!bg && sides.length < 4 && !shadow) continue;
+    out.surfaces.push({ ...box(r), bg: bg ?? behind(el), border: sides.length === 4 ? s.borderTopColor : null, shadow, radius });
   }
   return out;
 })()`;
@@ -516,6 +556,130 @@ export function judgeProbe(probe, where = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Design measures: bland work, not broken work
+// ---------------------------------------------------------------------------
+
+/** The type contrast a default screen needs: its largest text over its body text (build.md). */
+export const MIN_TYPE_CONTRAST = 2;
+/** The share of the first desktop viewport under which a hero moment is too small to read first. */
+export const MIN_HERO_SHARE = 0.025;
+/** The layout similarity, 0–1, at which two directions of an explore run count as the same structure. */
+export const MAX_LAYOUT_SIMILARITY = 0.75;
+
+const DEFAULT_SANS = new Set(['inter', 'roboto', 'arial', 'helvetica', 'helvetica neue', 'open sans', 'poppins', 'montserrat', 'lato', 'segoe ui', 'system-ui', '-apple-system', 'blinkmacsystemfont', 'ui-sans-serif', 'sans-serif']);
+const grey = (c) => c && Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 0.06;
+
+/** The design measures of one default screen, from its probe: type contrast, surfaces, the template signals. */
+export function designMeasures(probe) {
+  const texts = (probe.texts ?? []).filter((t) => t.size > 0);
+  const chars = new Map();
+  for (const t of texts) chars.set(t.size, (chars.get(t.size) ?? 0) + t.length);
+  const body = [...chars].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
+  const largest = Math.max(0, ...texts.map((t) => t.size));
+  const surfaces = probe.surfaces ?? [];
+  const treatments = new Set(surfaces.map((s) => `${s.bg}|${s.border ?? ''}|${s.shadow ? 1 : 0}|${s.radius}`));
+  const families = new Set(texts.map((t) => t.family).filter(Boolean));
+  const rounded = [...surfaces.filter((s) => s.radius > 0 && s.radius < s.h / 2).map((s) => s.radius), ...(probe.radii ?? [])];
+  const signals = [];
+  if (families.size === 1 && DEFAULT_SANS.has([...families][0])) signals.push(`one default family (${[...families][0]})`);
+  if (rounded.length >= 4 && new Set(rounded).size === 1) signals.push(`one radius everywhere (${rounded[0]}px on ${rounded.length} boxes)`);
+  if (surfaces.length >= 2 && new Set(surfaces.map((s) => s.bg)).size === 1 && surfaces.every((s) => s.border && grey(parseColor(s.border)) && !s.shadow)) signals.push('grey-bordered boxes on one background as the only surface');
+  return { body, largest, typeContrast: body ? Math.round((largest / body) * 100) / 100 : 0, surfaces: treatments.size, families: families.size, signals };
+}
+
+/**
+ * Findings that say a default screen is bland rather than broken. Run on the default variant in its
+ * designed mode at desktop size. `where`: { file, viewport, theme }.
+ */
+export function judgeDesign(probe, where = {}) {
+  const findings = [];
+  const add = (check, level, detail) => findings.push({ check, level, file: where.file ?? null, line: null, detail: `${detail} (${where.viewport ?? 'desktop'}, ${where.theme ?? 'light'})`, source: 'rendered' });
+  const m = designMeasures(probe);
+  if (m.body && m.typeContrast < MIN_TYPE_CONTRAST) add('Weak type contrast', 'block', `the largest text is ${m.largest}px, ${m.typeContrast}× the ${m.body}px body; the hero figure or title needs ${MIN_TYPE_CONTRAST}× or more`);
+  const view = VIEWPORTS[where.viewport ?? 'desktop'];
+  const hero = probe.hero;
+  if (hero?.hidden) add('Hero moment', 'block', 'the [data-hero] element is not visible');
+  else if (hero && hero.y >= view.height) add('Hero moment', 'block', `the hero moment starts at ${hero.y}px, below the first ${view.height}px`);
+  else if (hero && (hero.w * Math.min(hero.h, view.height - hero.y)) / (view.width * view.height) < MIN_HERO_SHARE) add('Hero moment', 'warn', `the hero moment covers ${hero.w} × ${hero.h}px, under ${MIN_HERO_SHARE * 100}% of the first screen`);
+  if (m.surfaces <= 1) add('Single surface', 'warn', `${m.surfaces} surface treatment${m.surfaces === 1 ? '' : 's'}: every region sits on the same box`);
+  if (m.signals.length === 3) add('Template fingerprint', 'block', m.signals.join('; '));
+  else if (m.signals.length === 2) add('Template fingerprint', 'warn', m.signals.join('; '));
+  return findings;
+}
+
+/**
+ * The structure of a screen within its first viewport, as the lines its boxes draw: `x` holds the left
+ * and right edges of surfaces, images, charts and the hero moment and the left edges of text blocks,
+ * each weighted by the height it spans on screen; `y` holds their top and bottom edges (text blocks:
+ * top only), weighted by width. Wrappers wider than half the screen on both axes are left out; their
+ * content draws the structure.
+ */
+export function layoutLines(probe, { width = VIEWPORTS.desktop.width, height = VIEWPORTS.desktop.height } = {}) {
+  const x = [];
+  const y = [];
+  const groups = [['box', probe.surfaces], ['box', probe.media], ['box', probe.hero && !probe.hero.hidden ? [probe.hero] : []], ['text', probe.blocks]];
+  for (const [kind, boxes] of groups) {
+    for (const b of boxes ?? []) {
+      if (!(b.w > 0 && b.h > 0) || b.y >= height || b.x >= width || b.y + b.h <= 0 || b.x + b.w <= 0) continue;
+      if (b.w > width / 2 && b.h > height / 2) continue;
+      const tall = Math.min(b.y + b.h, height) - Math.max(b.y, 0);
+      const wide = Math.min(b.x + b.w, width) - Math.max(b.x, 0);
+      x.push([b.x, tall]);
+      y.push([b.y, wide]);
+      if (kind === 'box') {
+        x.push([b.x + b.w, tall]);
+        if (b.y + b.h < height) y.push([b.y + b.h, wide]);
+      }
+    }
+  }
+  return { x, y };
+}
+
+const LINE_BIN = 16;
+// A change of density or type scale moves every line by about the same factor and offset; a change of
+// composition does not. So each axis is compared at the best of these alignments.
+const ALIGN = {
+  x: { scales: [0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15], offsets: [-48, -32, -16, 0, 16, 32, 48] },
+  y: { scales: [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.25], offsets: [-64, -48, -32, -16, 0, 16, 32, 48, 64] },
+};
+
+function binLines(lines, scale = 1, offset = 0) {
+  const bins = new Map();
+  for (const [pos, weight] of lines) {
+    const k = Math.round((offset + scale * pos) / LINE_BIN);
+    bins.set(k, (bins.get(k) ?? 0) + weight);
+  }
+  return bins;
+}
+
+// The weight of each bin matched by the other set within one bin, over the weight of both sets.
+function overlap(a, b) {
+  const part = (p, q) => {
+    let sum = 0;
+    for (const [k, w] of p) sum += Math.min(w, Math.max(q.get(k - 1) ?? 0, q.get(k) ?? 0, q.get(k + 1) ?? 0));
+    return sum;
+  };
+  const total = (p) => [...p.values()].reduce((s, w) => s + w, 0);
+  const all = total(a) + total(b);
+  return all ? (part(a, b) + part(b, a)) / all : 0;
+}
+
+function alignedOverlap(a, b, { scales, offsets }) {
+  if (!a.length || !b.length) return 0;
+  let best = 0;
+  for (const [p, q] of [[a, b], [b, a]]) {
+    const fixed = binLines(p);
+    for (const s of scales) for (const o of offsets) best = Math.max(best, overlap(fixed, binLines(q, s, o)));
+  }
+  return best;
+}
+
+/** How much two screens share their structure, 0–1: the mean of their aligned column and row overlaps. */
+export function layoutSimilarity(a, b) {
+  return (alignedOverlap(a.x, b.x, ALIGN.x) + alignedOverlap(a.y, b.y, ALIGN.y)) / 2;
+}
+
+// ---------------------------------------------------------------------------
 // Directions and sheets
 // ---------------------------------------------------------------------------
 
@@ -543,7 +707,8 @@ img,.missing{display:block;border:1px solid #d4d4d8;object-fit:cover;object-posi
 /**
  * Captures one direction: per screen, the default variant in its designed mode on desktop and
  * mobile and in the other mode on desktop, plus each state variant on desktop; then a contact sheet.
- * Returns { captures, sheets, findings }.
+ * Returns { captures, sheets, findings, layouts, measures }: the last two per screen, from the default
+ * desktop capture in the designed mode (layoutLines and designMeasures).
  */
 export async function captureDirection(page, dir, outDir, { screens = null, name = path.basename(dir), mode = 'light' } = {}) {
   const files = {};
@@ -555,6 +720,8 @@ export async function captureDirection(page, dir, outDir, { screens = null, name
   const captures = [];
   const sheets = [];
   const findings = [];
+  const layouts = {};
+  const measures = {};
   for (const screen of screens ?? Object.keys(files).sort()) {
     const variants = files[screen];
     if (!variants) continue;
@@ -579,7 +746,13 @@ export async function captureDirection(page, dir, outDir, { screens = null, name
       captures.push(out);
       cells[cell] = { label, file: out };
       const where = { file: path.basename(file), viewport, theme };
-      findings.push(...judgeProbe(await page.probe(), where));
+      const probe = await page.probe();
+      findings.push(...judgeProbe(probe, where));
+      if (cell === 'main') {
+        findings.push(...judgeDesign(probe, where));
+        layouts[screen] = layoutLines(probe);
+        measures[screen] = designMeasures(probe);
+      }
       for (const message of page.errors()) findings.push({ check: 'Script error', level: 'warn', file: where.file, line: null, detail: message, source: 'rendered' });
     }
     cells.squint = cells.main.file ? { label: 'Squint test', file: cells.main.file } : { label: 'Squint test' };
@@ -596,7 +769,7 @@ export async function captureDirection(page, dir, outDir, { screens = null, name
     const key = `${f.check}|${f.file}`;
     if (!unique.has(key)) unique.set(key, f);
   }
-  return { captures, sheets, findings: [...unique.values()] };
+  return { captures, sheets, findings: [...unique.values()], layouts, measures };
 }
 
 // ---------------------------------------------------------------------------

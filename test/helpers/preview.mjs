@@ -69,7 +69,8 @@ th, td { height: var(--row-h); padding: 0 var(--space-12); border-bottom: var(--
 
 const icon = (d) => `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="${d}"/></svg>`;
 
-function region(variant) {
+/** The data region of the pipeline screen in one variant: the candidates table, or its loading, empty or error state. */
+export function region(variant) {
   if (variant === 'loading') {
     const row = (w) => `<tr><td><span class="bar" style="width: ${w}%"></span></td><td class="source"><span class="bar" style="width: 50%"></span></td><td><span class="bar" style="width: 60%"></span></td><td class="num"><span class="bar" style="width: 40%"></span></td></tr>`;
     return `<div class="table-wrap" aria-busy="true"><span class="visually-hidden">Cargando candidatos…</span>${table([70, 55, 80, 62, 48].map(row).join(''))}</div>`;
@@ -135,7 +136,7 @@ function pageBody(variant, body = null) {
     </nav>
   </aside>
   <main id="main">
-    ${body ?? `<div class="header">
+    ${body ?? `<div class="header" data-hero>
       <div>
         <h1>Desarrolladora backend Sr.</h1>
         <p class="meta">Plataforma · Ciudad de México · Híbrido · 46 postulaciones</p>

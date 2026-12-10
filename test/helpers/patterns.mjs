@@ -52,7 +52,7 @@ function page(tokens, variant) {
     default: `${head}
 ${html['command-bar']}
 ${html['filter-chips']}
-${html['kpi-strip']}
+${html['kpi-strip'].replace('<section class="kpis"', '<section class="kpis" data-hero')}
 ${html['stage-strip']}
 <div class="page__grid">
   <div class="page__column">${html['board-card']}${html['comparison-matrix']}</div>

@@ -32,7 +32,8 @@ import {
   startRun,
 } from '../skills/vitrina/scripts/explore.mjs';
 import { runGate } from '../skills/vitrina/scripts/gate.mjs';
-import { PREVIEW_CSS, linkedPreview, recipe } from './helpers/preview.mjs';
+import { LAYOUTS, writeComposed } from './helpers/compose.mjs';
+import { recipe } from './helpers/preview.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, '..', 'skills', 'vitrina', 'scripts', 'explore.mjs');
@@ -396,17 +397,13 @@ describe('command line', () => {
 });
 
 describe('from plan to gate', () => {
-  /** Builds every direction the way build.md says: styles.css plus previews linking tokens.css. */
+  /** Builds every direction the way build.md says: styles.css plus previews linking tokens.css, each composed its own way. */
   function buildAll(root, runDir, brief, plan) {
-    for (const d of plan.directions) {
+    plan.directions.forEach((d, i) => {
       const dir = path.join(runDir, d.id);
-      writeFileSync(path.join(dir, 'styles.css'), PREVIEW_CSS);
-      for (const s of brief.screens) {
-        for (const v of ['default', 'loading', 'empty', 'error']) {
-          writeFileSync(path.join(dir, v === 'default' ? `${s.id}.html` : `${s.id}.${v}.html`), linkedPreview(v, { title: `${s.name} · ${d.name}` }));
-        }
-      }
-    }
+      const tokens = JSON.parse(readFileSync(path.join(dir, 'tokens.json'), 'utf8'));
+      for (const s of brief.screens) writeComposed(dir, LAYOUTS[i % LAYOUTS.length], tokens, { screen: s.id, title: `${s.name} · ${d.name}` });
+    });
   }
 
   it('passes the static gate, distance included', async () => {

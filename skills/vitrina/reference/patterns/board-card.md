@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Column | 248–296 px wide, a header 40 px tall with the stage name and its count, cards 8 px apart; columns 16 px apart in a scroll container | `surface-2` column, `text-muted` count |
 | Card | `pad-card` padding, three rows; the recipe's depth: `shadow-1`, or a 1 px `border` in flat and borders recipes | `surface`, `radius-md` |
-| Avatar | 32 px circle with two initials at `xs`, weight `lg` | `accent-soft`, `accent-text` |
+| Avatar | 32 px circle with two initials at `xs`, weight `sm` | `accent-soft`, `accent-text` |
 | Name | `base`, weight `lg`, one line with ellipsis; it is the card's link and its `::after` covers the card | `text` |
 | Meta | `xs`, one line: source and the key fact | `text-muted` |
 | Menu | 32 × 32 px button with a 16 px icon, top right, above the link layer | `text-muted`, `surface-2` on hover |
@@ -115,7 +115,7 @@
 .tile:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-2); }
 .tile:has(.tile__name:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .tile__top { display: flex; align-items: flex-start; gap: var(--space-8); }
-.tile__avatar { display: inline-grid; flex: none; place-items: center; width: var(--space-32); height: var(--space-32); border-radius: var(--radius-full); background: var(--color-accent-soft); color: var(--color-accent-text); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-lg); }
+.tile__avatar { display: inline-grid; flex: none; place-items: center; width: var(--space-32); height: var(--space-32); border-radius: var(--radius-full); background: var(--color-accent-soft); color: var(--color-accent-text); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-sm); }
 .tile__who { flex: 1; min-width: 0; }
 .tile__name { display: block; min-height: var(--space-24); overflow: hidden; color: var(--color-text); font-weight: var(--weight-lg); text-decoration: none; white-space: nowrap; text-overflow: ellipsis; }
 .tile__name::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }

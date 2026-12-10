@@ -64,7 +64,7 @@ A direction designs the screen; it is not a skin over the current layout. The br
 
 - **Content is fixed.** Every region of `brief.screens[].regions` appears with its records and copy. Nothing is invented and nothing is dropped; a region may merge into another or move into a drawer, panel or tab when the composition says so.
 - **Arrangement is free.** Lay the screen out as the recipe's Composition row for its archetype, and the app's navigation as its `navigation` row. Keep the app's destinations: every navigation item, tab and primary action the regions list, with the current page marked `aria-current="page"`. Their shape and place come from the recipe, not from the current app.
-- **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records and visible without scrolling at 1440 × 900. It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply. Start from the patterns the task names after the hero moment ([patterns.md](patterns.md)): their HTML and CSS are measured and already pass the gate in both modes.
+- **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records, visible without scrolling at 1440 × 900 and marked with a `data-hero` attribute on its outer element (one per screen; the gate measures it). It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply. Start from the patterns the task names after the hero moment ([patterns.md](patterns.md)): their HTML and CSS are measured and already pass the gate in both modes.
 - **Craft.** Implement every Craft bullet of the recipe wherever the screen has the element it describes; skip a bullet only when the screen has no such element.
 - **Type contrast.** The hero figure or page title is set at `3xl` or larger (`display` where the recipe has it), at least twice the body size; a region uses at most 3 sizes and 2 weights.
 - **Directions differ in shape.** Every recipe composes each archetype differently, so following the composition literally is what keeps the directions of a run apart. Never fall back to the current app's layout when a row seems hard to fit; adapt the row to the content instead.
@@ -80,11 +80,8 @@ A direction designs the screen; it is not a skin over the current layout. The br
 After the default screens and before the states, look at what was built, not at the code.
 
 1. Capture each default screen at desktop size in its designed mode: `node scripts/capture.mjs <folder>/<screen>.html --theme <light|dark> --out <folder>/critique-<screen>.png`, with `dark` for a recipe whose theme is `dark`. Without a browser, use the agent's own screenshots; with neither, re-read the markup against the questions below.
-2. Score each screen 1–5 on the five rubric criteria of [gate.md](gate.md) and on three more:
-   - **Hero:** the hero moment is what the eye lands on first.
-   - **Craft:** every Craft bullet that applies is visible in the capture.
-   - **Own shape:** the screen follows its recipe's composition and could not be mistaken for the current app recolored.
-3. Fix the lowest score, capture again and score once more. A low **Own shape** is fixed in the layout, never in the colors.
+2. Score each screen 1–5 on the eight rubric criteria of [gate.md](gate.md). The gate needs 4 or more on every one, so this is the rehearsal: **Focal point** is the hero moment reading first, **Craft** is every Craft bullet that applies visible in the capture, and **Composition** is the recipe's layout, not the current app recolored.
+3. Fix the lowest score, capture again and score once more. A low **Composition** or **Distinctive** is fixed in the layout and the signature, never in the colors.
 4. Delete the `critique-*.png` files and report the final scores in the reply, lowest first.
 
 ## States

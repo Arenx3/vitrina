@@ -7,8 +7,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { findBrowser } from '../skills/vitrina/scripts/capture.mjs';
-import { acceptedWarnings, runGate } from '../skills/vitrina/scripts/gate.mjs';
+import { MIN_RUBRIC_SCORE, RUBRIC, acceptedWarnings, checkRubric, runGate, sameStructure } from '../skills/vitrina/scripts/gate.mjs';
 import { RENDERED_CHECKS } from '../skills/vitrina/scripts/slop-check.mjs';
+import { writeComposedRun } from './helpers/compose.mjs';
 import { cleanPreview, recipe, writeRun } from './helpers/preview.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'vitrina', 'scripts', 'gate.mjs');
@@ -70,7 +71,7 @@ describe('runGate without a browser', () => {
 
   it('never waives a block, even when run.json lists it', async () => {
     const { root, run } = project(['ledger'], { warnings: { ledger: [{ check: 'Placeholder text', reason: 'Filler for now.' }] } });
-    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<p>Lorem ipsum dolor</p>' }));
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<p data-hero>Lorem ipsum dolor</p>' }));
     const ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
     assert.deepEqual([ledger.status, ledger.blocks], ['fail', 1]);
     assert.equal(ledger.findings[0].accepted, undefined);
@@ -128,7 +129,7 @@ describe('command line', () => {
 
   it('exits 1 on a failing direction, bad arguments or no runs', () => {
     const { root, run } = project(['pop']);
-    writeFileSync(path.join(run, 'pop', 'pipeline.html'), cleanPreview(recipe('pop'), 'default', { body: '<button type="button">🚀 Publicar</button>' }));
+    writeFileSync(path.join(run, 'pop', 'pipeline.html'), cleanPreview(recipe('pop'), 'default', { body: '<button type="button" data-hero>🚀 Publicar</button>' }));
     let r = gate(['--no-capture'], root);
     assert.equal(r.status, 1);
     assert.match(r.stdout, /^FAIL A · .+: 1 block, 0 open warn$/m);
@@ -144,11 +145,73 @@ describe('command line', () => {
   });
 });
 
+describe('rubric scores', () => {
+  const all = (score) => Object.fromEntries(RUBRIC.map((c) => [c, score]));
+
+  it('accepts no rubric, or every criterion at 4 or more', () => {
+    assert.deepEqual(checkRubric(undefined), []);
+    assert.deepEqual(checkRubric(all(MIN_RUBRIC_SCORE)), []);
+    assert.deepEqual(checkRubric({ ...all(5), 'Focal Point': 4 }), [], 'names are matched without case');
+  });
+
+  it('names each low, missing, unknown or malformed score', () => {
+    assert.deepEqual(checkRubric({ ...all(5), distinctive: 3 }), ['distinctive scored 3; every criterion needs 4 or more']);
+    const { craft, ...rest } = all(4);
+    assert.deepEqual(checkRubric({ ...rest, vibe: 5 }), ['"vibe" is not a rubric criterion', 'not scored: craft']);
+    assert.deepEqual(checkRubric({ ...all(4), composition: 4.5 }), ['composition: 4.5 is not a score from 1 to 5']);
+    assert.match(checkRubric([4, 4])[0], /^rubric must map each criterion/);
+  });
+
+  it('blocks a direction whose recorded rubric has a low score', async () => {
+    const { root, run } = project(['ledger']);
+    const runJson = JSON.parse(readFileSync(path.join(run, 'run.json'), 'utf8'));
+    runJson.directions[0].rubric = { ...all(5), composition: 2 };
+    writeFileSync(path.join(run, 'run.json'), JSON.stringify(runJson));
+    const ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
+    assert.deepEqual(ledger.findings.map((f) => [f.check, f.level, f.detail]), [['Rubric score', 'block', 'composition scored 2; every criterion needs 4 or more']]);
+    assert.deepEqual(ledger.rubric, { ...all(5), composition: 2 });
+  });
+});
+
+describe('hero moment marker', () => {
+  it('blocks a default screen with no data-hero, or with two', async () => {
+    const { root, run } = project(['ledger']);
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1>Pipeline</h1><p>Mariana Robles</p>' }));
+    let ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
+    assert.deepEqual(ledger.findings.map((f) => [f.check, f.level, f.file]), [['No hero moment', 'block', 'pipeline.html']]);
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1 data-hero>Pipeline</h1><p data-hero>Mariana Robles</p>' }));
+    ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
+    assert.match(ledger.findings[0].detail, /^2 elements carry data-hero/);
+  });
+});
+
+describe('sameStructure', () => {
+  const lines = (xs) => ({ x: xs.map((x) => [x, 400]), y: [[0, 1440], [64, 1440], [200, 900], [600, 900]] });
+  const d = (letter, layouts) => ({ letter, name: letter, layouts });
+
+  it('pairs directions whose screens share their lines, and only those', () => {
+    const a = d('A', { pipeline: lines([0, 240, 280, 720, 1400]) });
+    const b = d('B', { pipeline: lines([0, 240, 280, 720, 1400]) });
+    const c = d('C', { pipeline: { x: [[0, 900], [600, 300], [1000, 120]], y: [[40, 300], [500, 1200], [820, 200]] } });
+    const pairs = sameStructure([a, b, c]);
+    assert.deepEqual(pairs.map((p) => [p.a.letter, p.b.letter, p.screens]), [['A', 'B', ['pipeline']]]);
+    assert.ok(pairs[0].similarity > 0.95);
+  });
+
+  it('compares only the screens both directions captured, and skips directions without captures', () => {
+    const a = d('A', { pipeline: lines([0, 240, 720]), offers: lines([0, 100]) });
+    assert.deepEqual(sameStructure([a, d('B', null)]), []);
+    assert.deepEqual(sameStructure([a, d('C', { reports: lines([0, 240, 720]) })]), []);
+    assert.equal(sameStructure([a, d('D', { pipeline: lines([0, 240, 720]) })])[0].screens.join(), 'pipeline');
+  });
+});
+
 const executable = findBrowser();
 
 describe('runGate in a browser', { skip: executable ? false : 'no Chromium-based browser found' }, () => {
-  it('captures every direction and passes clean previews', async () => {
-    const { root } = project(['ledger', 'nocturne']);
+  it('passes directions that each compose the screen their own way', async () => {
+    const root = path.join(sandbox, `p${++counter}`);
+    writeComposedRun(root, '001-explore', ['ledger', 'nocturne', 'poster']);
     const report = await runGate(root, '001-explore', { executable });
     assert.ok(report.browser);
     assert.deepEqual(report.notChecked, []);
@@ -158,6 +221,22 @@ describe('runGate in a browser', { skip: executable ? false : 'no Chromium-based
       assert.equal(d.status, 'pass');
       assert.deepEqual(d.sheets, [`.vitrina/gate/001-explore/${d.id}/sheet-pipeline.png`]);
       assert.ok(existsSync(path.join(root, d.sheets[0])));
+      assert.ok(d.measures.pipeline.typeContrast >= 2, d.id);
+      assert.equal(d.layouts, undefined, 'layouts stay out of gate.json');
+    }
+  });
+
+  it('fails a run whose directions are the same screen reskinned', async () => {
+    const { root } = project(['ledger', 'nocturne', 'atelier']);
+    const report = await runGate(root, '001-explore', { executable });
+    assert.equal(byId(report, 'ledger').status, 'pass', 'the first one is not a copy of anything');
+    for (const id of ['nocturne', 'atelier']) {
+      const d = byId(report, id);
+      assert.equal(d.status, 'fail', id);
+      const same = d.findings.filter((f) => f.check === 'Same structure');
+      assert.ok(same.length >= 1, id);
+      assert.ok(same.every((f) => f.level === 'block' && f.source === 'structure'));
+      assert.match(same[0].detail, /^shares \d+% of its layout with A · .+ on pipeline; /);
     }
   });
 });
