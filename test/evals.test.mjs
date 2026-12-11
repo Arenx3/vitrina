@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  CONDITIONS, CRITERIA, VERSIONS, blind, checkEval, checkScores, collect, loadProjects, main, prepare, promptsFor, random, recipesHash, resultRow, score, summarizeScores, vitrinaOutput, writeHistory,
+  CONDITIONS, CRITERIA, VERSIONS, blind, checkEval, checkScores, collect, loadProjects, main, mirror, prepare, promptsFor, random, recipesHash, resultRow, score, summarizeScores, vitrinaOutput, writeHistory,
 } from '../evals/run.mjs';
 import { findBrowser } from '../skills/vitrina/scripts/capture.mjs';
 import { scan } from '../skills/vitrina/scripts/discover.mjs';
@@ -331,6 +331,41 @@ describe('blind', () => {
     writeFileSync(path.join(runDir, 'metrics.json'), JSON.stringify({ ...metrics, captured: false }));
     assert.throws(() => blind(base, 'b3', { seed: 1 }), /without screenshots/);
   });
+
+  it('mirrors the pairs with their sides swapped, under the same ids', () => {
+    const runDir = fakeRun(base, 'b4', TWO);
+    assert.throws(() => mirror(base, 'b4'), /run blind first/);
+    blind(base, 'b4', { seed: 7 });
+    const r = mirror(base, 'b4');
+    assert.equal(r.pairs, 5);
+    const mirrorDir = path.join(runDir, 'blind-mirror');
+    const first = JSON.parse(readFileSync(path.join(runDir, 'blind', 'scores.json'), 'utf8'));
+    const sheet = JSON.parse(readFileSync(path.join(mirrorDir, 'scores.json'), 'utf8'));
+    assert.deepEqual(Object.keys(sheet.pairs), Object.keys(first.pairs));
+    for (const [id, p] of Object.entries(sheet.pairs)) {
+      assert.equal(p.context, first.pairs[id].context);
+      assert.equal(p.preference, null);
+      for (const [side, from] of [['left', 'right'], ['right', 'left']]) {
+        for (const v of ['desktop', 'mobile']) {
+          assert.equal(readFileSync(path.join(mirrorDir, id, `${side}.${v}.png`), 'utf8'), readFileSync(path.join(runDir, 'blind', id, `${from}.${v}.png`), 'utf8'));
+        }
+      }
+    }
+    assert.ok(existsSync(path.join(mirrorDir, 'JUDGE.md')));
+    for (const f of ['index.html', 'scores.json']) assert.doesNotMatch(readFileSync(path.join(mirrorDir, f), 'utf8'), /\bwith(out)?\b|vitrina|baseline/i, f);
+  });
+
+  it('keeps a mirror sheet with scores unless forced, and drops it when the pairs are shuffled again', () => {
+    const file = path.join(base, 'runs', 'b4', 'blind-mirror', 'scores.json');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    sheet.pairs.p01.left.focal = true;
+    writeFileSync(file, JSON.stringify(sheet));
+    assert.throws(() => mirror(base, 'b4'), /--force/);
+    mirror(base, 'b4', { force: true });
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).pairs.p01.left.focal, null);
+    blind(base, 'b4', { seed: 8, force: true });
+    assert.ok(!existsSync(path.dirname(file)));
+  });
 });
 
 describe('score', () => {
@@ -376,6 +411,10 @@ describe('score', () => {
     assert.equal(r.rubric.with.composition, 1);
     assert.equal(r.rubric.without.focal, 0.5);
     assert.equal(r.rubric.without.overall, 0.063);
+    assert.equal(r.mirrored, false);
+    assert.equal(r.agreement, null);
+    assert.equal(r.position.tie, 1);
+    assert.equal(r.position.left + r.position.right, 3);
     assert.deepEqual(r.conditions, ['with', 'without']);
     assert.equal(r.baseline, null);
     assert.deepEqual(r.automated.with, { screens: 5, missing: 0, blockPerScreen: 0, warnPerScreen: 1, renderedBlockPerScreen: 0, statesCoverage: 1 });
@@ -388,7 +427,7 @@ describe('score', () => {
     score(base, 's1');
     const text = readFileSync(path.join(base, 'results', 'README.md'), 'utf8');
     assert.equal(text.split('\n').filter((l) => l.startsWith('| s1 |')).length, 1);
-    assert.match(text, /\| s1 \| abc1234 \| 0123456789 \| no skill \| AH \| 4 \| 63% \| 97% \| 6% \| 0 \| 2 \| 100% \| 0% \|/);
+    assert.match(text, /\| s1 \| abc1234 \| 0123456789 \| no skill \| AH \| 4 \| 63% \| – \| 97% \| 6% \| 0 \| 2 \| 100% \| 0% \|/);
     assert.match(text, /^# Eval results/);
     fakeRun(base, 's0', ATS);
     const meta = path.join(base, 'runs', 's0', 'eval-run.json');
@@ -416,6 +455,55 @@ describe('score', () => {
     assert.match(text, /\| h1 \| abc1234 \| 0123456789 \| 57201d4 \(fedcba9876\) \| AH \| 3 \| 67% \|/);
   });
 
+  /** Fills the mirror sheet: picks[i] is the condition chosen in pair i; the first condition passes every criterion. */
+  function judgeMirror(label, picks, judgeName = 'AH') {
+    const runDir = path.join(base, 'runs', label);
+    const key = JSON.parse(readFileSync(path.join(runDir, 'key.json'), 'utf8')).pairs;
+    const file = path.join(runDir, 'blind-mirror', 'scores.json');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    sheet.judge = judgeName;
+    Object.keys(sheet.pairs).forEach((id, i) => {
+      const withSide = key[id].left === 'with' ? 'right' : 'left';
+      const other = withSide === 'left' ? 'right' : 'left';
+      const p = sheet.pairs[id];
+      for (const c of CRITERIA) {
+        p[withSide][c] = true;
+        p[other][c] = false;
+      }
+      p.preference = picks[i] === 'tie' ? 'tie' : picks[i] === 'with' ? withSide : other;
+    });
+    writeFileSync(file, JSON.stringify(sheet));
+  }
+
+  it('counts a pair for a condition only when both orders pick it', () => {
+    fakeRun(base, 'm1', ATS);
+    blind(base, 'm1', { seed: 4 });
+    judge('m1');
+    mirror(base, 'm1');
+    assert.throws(() => score(base, 'm1'), /blind-mirror\/scores\.json is not complete/);
+    // blind: with, with, without. Mirror: with (agrees), without (splits), without (agrees).
+    judgeMirror('m1', ['with', 'without', 'without'], 'model');
+    const r = score(base, 'm1');
+    assert.equal(r.mirrored, true);
+    assert.equal(r.agreement, 0.667);
+    assert.deepEqual(r.preference, { with: 1, without: 1, tie: 1, winRate: 0.5 });
+    assert.equal(r.position.left + r.position.right + r.position.tie, 6);
+    assert.equal(r.judge, 'AH + model');
+    assert.equal(r.rubric.with.overall, 0.979);
+    assert.equal(r.rubric.without.focal, 0.333);
+    assert.equal(r.projects.ats.rubric.without, 0.042);
+    const text = readFileSync(path.join(base, 'results', 'README.md'), 'utf8');
+    assert.match(text, /\| m1 \| abc1234 \| 0123456789 \| no skill \| AH \+ model \| 3 \| 50% \| 67% \| 98% \| 4% \|/);
+  });
+
+  it('refuses a mirror sheet whose pairs differ from the first pass', () => {
+    const file = path.join(base, 'runs', 'm1', 'blind-mirror', 'scores.json');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    delete sheet.pairs.p03;
+    writeFileSync(file, JSON.stringify(sheet));
+    assert.throws(() => score(base, 'm1'), /does not have the pairs/);
+  });
+
   it('refuses a sheet with gaps', () => {
     fakeRun(base, 's2', ATS);
     blind(base, 's2', { seed: 2 });
@@ -436,7 +524,8 @@ describe('score', () => {
 
   it('writes dashes for measures it could not take', () => {
     const row = resultRow({ label: 'x', commit: 'c', recipes: 'r', judge: 'a|b', pairs: 1, preference: { winRate: 1 }, rubric: { with: { overall: 1 }, without: { overall: 0 } }, automated: { with: { blockPerScreen: null, statesCoverage: null }, without: { blockPerScreen: 0, statesCoverage: 0 } } });
-    assert.equal(row, '| x | c | r | no skill | a/b | 1 | 100% | 100% | 0% | – | 0 | – | 0% |');
+    assert.equal(row, '| x | c | r | no skill | a/b | 1 | 100% | – | 100% | 0% | – | 0 | – | 0% |');
+    assert.match(resultRow({ label: 'x', commit: 'c', recipes: 'r', judge: 'a', pairs: 2, agreement: 0.5, preference: { winRate: 0.75 }, rubric: { with: { overall: 1 }, without: { overall: 0 } }, automated: { with: {}, without: {} } }), /\| 75% \| 50% \|/);
   });
 });
 
@@ -451,6 +540,10 @@ describe('command line', () => {
     assert.equal(await main(['score'], io), 1);
     assert.match(err.at(-1), /score needs a label/);
     assert.equal(await main(['blind', 'x', '--seed', 'abc'], io), 1);
+    assert.equal(await main(['blind', 'x', '--mirror', '--seed', '1'], io), 1);
+    assert.match(err.at(-1), /takes no --seed/);
+    assert.equal(await main(['score', 'x', '--mirror'], io), 1);
+    assert.match(err.at(-1), /--mirror goes with blind/);
     assert.equal(await main(['nope'], io), 1);
     assert.equal(await main(['prepare', '--label'], io), 1);
     assert.match(err.at(-1), /--label needs a value/);

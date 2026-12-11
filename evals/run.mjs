@@ -9,7 +9,8 @@
  *   node evals/run.mjs collect <label> [--no-capture]     finds each screen, checks it, takes screenshots
  *   node evals/run.mjs blind <label> [--seed <n>] [--force]
  *                                                         shuffles the screenshots into anonymous pairs
- *   node evals/run.mjs score <label>                      unblinds the judge's scores, records the result
+ *   node evals/run.mjs blind <label> --mirror [--force]   the same pairs with the sides swapped, for a second pass
+ *   node evals/run.mjs score <label>                      unblinds the judge's scores (both passes), records the result
  *
  * Node 18+, no dependencies. Uses the skill's own scripts for checks and captures.
  */
@@ -399,8 +400,7 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
   if (!metrics.captured) throw new Error('collect ran without screenshots: run it again with a browser (VITRINA_BROWSER) to build blind pairs.');
   const [first, second] = readJson(path.join(runDir, 'eval-run.json'))?.conditions ?? metrics.conditions ?? CONDITIONS;
   const blindDir = path.join(runDir, 'blind');
-  const existing = readJson(path.join(blindDir, 'scores.json'));
-  if (existing && !force && Object.values(existing.pairs ?? {}).some((p) => p.preference !== null || CRITERIA.some((c) => p.left?.[c] !== null || p.right?.[c] !== null))) {
+  if (hasScores(readJson(path.join(blindDir, 'scores.json'))) && !force) {
     throw new Error('blind/scores.json already has scores: pass --force to shuffle again and lose them.');
   }
   const candidates = [];
@@ -421,8 +421,9 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
   rmSync(blindDir, { recursive: true, force: true });
+  rmSync(path.join(runDir, MIRROR), { recursive: true, force: true });
   const key = {};
-  const sheet = { version: 1, label, judge: '', criteria: CRITERIA, pairs: {} };
+  const sheet = blankSheet(label);
   const pairs = candidates.map((c, i) => {
     const id = `p${String(i + 1).padStart(2, '0')}`;
     const left = rand() < 0.5 ? first : second;
@@ -436,8 +437,7 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
       }
     }
     key[id] = { project: c.project, screen: c.screen, left };
-    const blank = Object.fromEntries(CRITERIA.map((k) => [k, null]));
-    sheet.pairs[id] = { context: c.context, left: { ...blank }, right: { ...blank }, preference: null, note: '' };
+    sheet.pairs[id] = blankPair(c.context);
     return { id, context: c.context };
   });
   writeJson(path.join(blindDir, 'scores.json'), sheet);
@@ -445,6 +445,56 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
   copyFileSync(path.join(EVALS, 'judge.md'), path.join(blindDir, 'JUDGE.md'));
   writeJson(path.join(runDir, 'key.json'), { version: 1, seed, pairs: key });
   return { blindDir, pairs: pairs.length, seed };
+}
+
+/** The folder of the second pass: blind/ with every pair's sides swapped. */
+const MIRROR = 'blind-mirror';
+
+function blankPair(context) {
+  const blank = Object.fromEntries(CRITERIA.map((k) => [k, null]));
+  return { context, left: { ...blank }, right: { ...blank }, preference: null, note: '' };
+}
+
+function blankSheet(label) {
+  return { version: 1, label, judge: '', criteria: CRITERIA, pairs: {} };
+}
+
+function hasScores(sheet) {
+  return Object.values(sheet?.pairs ?? {}).some((p) => p.preference !== null || CRITERIA.some((c) => p.left?.[c] !== null || p.right?.[c] !== null));
+}
+
+/**
+ * Builds blind-mirror/: the pairs of blind/, under the same ids, with left and right swapped and a
+ * fresh sheet. A judge that favours one side then gives opposite verdicts on the two passes, and
+ * score counts those pairs as ties.
+ */
+export function mirror(base, label, { force = false } = {}) {
+  const runDir = path.join(pathsFor(base).runs, label);
+  const key = readJson(path.join(runDir, 'key.json'));
+  const first = readJson(path.join(runDir, 'blind', 'scores.json'));
+  if (!key || !first) throw new Error(`No blind pairs for "${label}": run blind first; --mirror swaps their sides.`);
+  const mirrorDir = path.join(runDir, MIRROR);
+  if (hasScores(readJson(path.join(mirrorDir, 'scores.json'))) && !force) {
+    throw new Error(`${MIRROR}/scores.json already has scores: pass --force to build it again and lose them.`);
+  }
+  rmSync(mirrorDir, { recursive: true, force: true });
+  const sheet = blankSheet(label);
+  const pairs = Object.keys(key.pairs).sort().map((id) => {
+    for (const [from, to] of [['left', 'right'], ['right', 'left']]) {
+      for (const viewport of VIEWPORTS) {
+        const target = path.join(mirrorDir, id, `${to}.${viewport}.png`);
+        mkdirSync(path.dirname(target), { recursive: true });
+        copyFileSync(path.join(runDir, 'blind', id, `${from}.${viewport}.png`), target);
+      }
+    }
+    const context = first.pairs[id]?.context ?? '';
+    sheet.pairs[id] = blankPair(context);
+    return { id, context };
+  });
+  writeJson(path.join(mirrorDir, 'scores.json'), sheet);
+  writeFileSync(path.join(mirrorDir, 'index.html'), viewerHtml(label, pairs));
+  copyFileSync(path.join(EVALS, 'judge.md'), path.join(mirrorDir, 'JUDGE.md'));
+  return { blindDir: mirrorDir, pairs: pairs.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -467,35 +517,61 @@ export function checkScores(sheet) {
 
 const rate = (n, d) => (d ? Math.round((n / d) * 1000) / 1000 : null);
 
-/** Joins the scores with the key and the automated metrics into one result. */
-export function summarizeScores({ sheet, key, metrics, meta }) {
-  const errors = checkScores(sheet);
-  if (errors.length) throw new Error(`The score sheet is not complete:\n  ${errors.join('\n  ')}`);
-  const unknown = Object.keys(sheet.pairs).filter((id) => !key.pairs[id]);
-  if (unknown.length) throw new Error(`Pairs not in the key: ${unknown.join(', ')}. Was blind run again after the sheet was copied?`);
+/**
+ * Joins the scores with the key and the automated metrics into one result. With a mirror sheet
+ * (the same pairs, sides swapped) a pair counts for a condition only when both passes pick it;
+ * a split verdict counts as a tie, and the rubric averages the two passes.
+ */
+export function summarizeScores({ sheet, mirror = null, key, metrics, meta }) {
+  const passes = [{ name: 'blind', sheet, swapped: false }, ...(mirror ? [{ name: MIRROR, sheet: mirror, swapped: true }] : [])];
+  for (const pass of passes) {
+    const errors = checkScores(pass.sheet);
+    if (errors.length) throw new Error(`The score sheet ${pass.name}/scores.json is not complete:\n  ${errors.join('\n  ')}`);
+    const unknown = Object.keys(pass.sheet.pairs).filter((id) => !key.pairs[id]);
+    if (unknown.length) throw new Error(`Pairs not in the key: ${unknown.join(', ')}. Was blind run again after the sheet was copied?`);
+  }
+  if (mirror) {
+    const ids = (s) => Object.keys(s.pairs).sort().join();
+    if (ids(mirror) !== ids(sheet)) throw new Error(`${MIRROR}/scores.json does not have the pairs of blind/scores.json: run blind --mirror again.`);
+  }
   const [first, second] = meta.conditions ?? CONDITIONS;
-  const tally = () => ({ wins: 0, losses: 0, ties: 0, passes: Object.fromEntries(CRITERIA.map((c) => [c, 0])), pairs: 0 });
+  const other = { [first]: second, [second]: first };
+  /** The condition shown on one side of a pair in one pass. */
+  const shown = (id, side, swapped) => {
+    const left = swapped ? other[key.pairs[id].left] : key.pairs[id].left;
+    return side === 'left' ? left : other[left];
+  };
+  const counts = () => Object.fromEntries(CRITERIA.map((c) => [c, 0]));
+  const tally = () => ({ wins: 0, losses: 0, ties: 0, pairs: 0, rubric: { [first]: counts(), [second]: counts() } });
   const overall = tally();
-  const otherSide = { left: 'right', right: 'left' };
   const byProject = {};
-  const rubric = { [first]: Object.fromEntries(CRITERIA.map((c) => [c, 0])), [second]: Object.fromEntries(CRITERIA.map((c) => [c, 0])) };
-  for (const [id, p] of Object.entries(sheet.pairs)) {
-    const k = key.pairs[id];
-    const withSide = k.left === first ? 'left' : 'right';
-    const t = (byProject[k.project] ??= { ...tally(), passesWithout: Object.fromEntries(CRITERIA.map((c) => [c, 0])) });
+  const position = { left: 0, right: 0, tie: 0 };
+  let agreed = 0;
+  for (const id of Object.keys(sheet.pairs)) {
+    const t = (byProject[key.pairs[id].project] ??= tally());
+    const verdicts = passes.map(({ sheet: s, swapped }) => {
+      const p = s.pairs[id];
+      position[p.preference]++;
+      for (const side of ['left', 'right']) {
+        const condition = shown(id, side, swapped);
+        for (const c of CRITERIA) if (p[side][c]) { overall.rubric[condition][c]++; t.rubric[condition][c]++; }
+      }
+      return p.preference === 'tie' ? 'tie' : shown(id, p.preference, swapped);
+    });
+    const agree = verdicts.every((v) => v === verdicts[0]);
+    if (agree) agreed++;
+    const verdict = agree ? verdicts[0] : 'tie';
     for (const target of [overall, t]) {
       target.pairs++;
-      if (p.preference === 'tie') target.ties++;
-      else if (p.preference === withSide) target.wins++;
-      else target.losses++;
-    }
-    for (const c of CRITERIA) {
-      if (p[withSide][c]) { rubric[first][c]++; t.passes[c]++; }
-      if (p[otherSide[withSide]][c]) { rubric[second][c]++; t.passesWithout[c]++; }
+      if (verdict === first) target.wins++;
+      else if (verdict === second) target.losses++;
+      else target.ties++;
     }
   }
   const n = overall.pairs;
-  const rubricRates = (counts, pairs) => ({ ...Object.fromEntries(CRITERIA.map((c) => [c, rate(counts[c], pairs)])), overall: rate(CRITERIA.reduce((s, c) => s + counts[c], 0), pairs * CRITERIA.length) });
+  const scored = (pairs) => pairs * passes.length;
+  const rubricRates = (c, pairs) => ({ ...Object.fromEntries(CRITERIA.map((k) => [k, rate(c[k], scored(pairs))])), overall: rate(CRITERIA.reduce((s, k) => s + c[k], 0), scored(pairs) * CRITERIA.length) });
+  const judges = [...new Set(passes.map((p) => String(p.sheet.judge ?? '').trim()).filter(Boolean))];
 
   const automated = {};
   for (const condition of [first, second]) {
@@ -521,15 +597,18 @@ export function summarizeScores({ sheet, key, metrics, meta }) {
     created: meta.created,
     conditions: [first, second],
     baseline: meta.baseline ?? null,
-    judge: String(sheet.judge ?? '').trim() || 'unnamed',
+    judge: judges.join(' + ') || 'unnamed',
     pairs: n,
+    mirrored: Boolean(mirror),
+    agreement: mirror ? rate(agreed, n) : null,
+    position,
     preference: { [first]: overall.wins, [second]: overall.losses, tie: overall.ties, winRate: rate(overall.wins + overall.ties / 2, n) },
-    rubric: { [first]: rubricRates(rubric[first], n), [second]: rubricRates(rubric[second], n) },
+    rubric: { [first]: rubricRates(overall.rubric[first], n), [second]: rubricRates(overall.rubric[second], n) },
     automated,
     projects: Object.fromEntries(Object.entries(byProject).sort().map(([id, t]) => [id, {
       pairs: t.pairs,
       preference: { [first]: t.wins, [second]: t.losses, tie: t.ties, winRate: rate(t.wins + t.ties / 2, t.pairs) },
-      rubric: { [first]: rubricRates(t.passes, t.pairs).overall, [second]: rubricRates(t.passesWithout, t.pairs).overall },
+      rubric: { [first]: rubricRates(t.rubric[first], t.pairs).overall, [second]: rubricRates(t.rubric[second], t.pairs).overall },
     }])),
   };
 }
@@ -538,14 +617,14 @@ const pct = (x) => (x === null || x === undefined ? '–' : `${Math.round(x * 10
 const num = (x) => (x === null || x === undefined ? '–' : String(x));
 
 const TABLE_HEAD = [
-  '| Label | Commit | Recipes | Against | Judge | Pairs | Win rate | Rubric | Rubric against | Blocks/screen | Blocks/screen against | States | States against |',
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  '| Label | Commit | Recipes | Against | Judge | Pairs | Win rate | Mirror agreement | Rubric | Rubric against | Blocks/screen | Blocks/screen against | States | States against |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
 ];
 
 export function resultRow(r) {
   const [a, b] = r.conditions ?? CONDITIONS;
   const against = r.baseline ? `${r.baseline.commit} (${r.baseline.recipes})` : 'no skill';
-  return `| ${r.label} | ${r.commit} | ${r.recipes} | ${against} | ${r.judge.replace(/\|/g, '/')} | ${r.pairs} | ${pct(r.preference.winRate)} | ${pct(r.rubric[a].overall)} | ${pct(r.rubric[b].overall)} | ${num(r.automated[a].blockPerScreen)} | ${num(r.automated[b].blockPerScreen)} | ${pct(r.automated[a].statesCoverage)} | ${pct(r.automated[b].statesCoverage)} |`;
+  return `| ${r.label} | ${r.commit} | ${r.recipes} | ${against} | ${r.judge.replace(/\|/g, '/')} | ${r.pairs} | ${pct(r.preference.winRate)} | ${pct(r.agreement)} | ${pct(r.rubric[a].overall)} | ${pct(r.rubric[b].overall)} | ${num(r.automated[a].blockPerScreen)} | ${num(r.automated[b].blockPerScreen)} | ${pct(r.automated[a].statesCoverage)} | ${pct(r.automated[b].statesCoverage)} |`;
 }
 
 /** Rewrites the history table in results/README.md from every result file, oldest first. */
@@ -573,7 +652,8 @@ export function score(base, label) {
   const key = readJson(path.join(runDir, 'key.json'));
   const sheet = readJson(path.join(runDir, 'blind', 'scores.json'));
   if (!meta || !metrics || !key || !sheet) throw new Error(`"${label}" is missing ${[!meta && 'eval-run.json', !metrics && 'metrics.json', !key && 'key.json', !sheet && 'blind/scores.json'].filter(Boolean).join(', ')}: run prepare, collect and blind first.`);
-  const result = summarizeScores({ sheet, key, metrics, meta });
+  const mirrorSheet = readJson(path.join(runDir, MIRROR, 'scores.json'));
+  const result = summarizeScores({ sheet, mirror: mirrorSheet, key, metrics, meta });
   writeJson(path.join(paths.results, `${label}.json`), result);
   writeHistory(paths.results);
   return result;
@@ -588,15 +668,17 @@ const USAGE = `Usage:
   node evals/run.mjs prepare [--label <label>] [--projects a,b] [--workspace <dir>] [--baseline <git ref>]
   node evals/run.mjs collect <label> [--no-capture]
   node evals/run.mjs blind <label> [--seed <n>] [--force]
+  node evals/run.mjs blind <label> --mirror [--force]
   node evals/run.mjs score <label>`;
 
 function parseArgs(args) {
   const [command, ...rest] = args;
-  const opts = { command, label: null, projects: null, workspace: null, baseline: null, capture: true, seed: null, force: false };
+  const opts = { command, label: null, projects: null, workspace: null, baseline: null, capture: true, seed: null, force: false, mirror: false };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--no-capture') opts.capture = false;
     else if (a === '--force') opts.force = true;
+    else if (a === '--mirror') opts.mirror = true;
     else if (a === '--label' || a === '--projects' || a === '--seed' || a === '--workspace' || a === '--baseline') {
       const value = rest[i + 1];
       if (value === undefined || value.startsWith('--')) return { error: `${a} needs a value` };
@@ -613,6 +695,8 @@ function parseArgs(args) {
   }
   if (!['list', 'prepare', 'collect', 'blind', 'score'].includes(command)) return { error: command ? `Unknown command ${command}` : 'No command' };
   if (['collect', 'blind', 'score'].includes(command) && !opts.label) return { error: `${command} needs a label` };
+  if (opts.mirror && command !== 'blind') return { error: '--mirror goes with blind' };
+  if (opts.mirror && opts.seed !== null) return { error: '--mirror keeps the pairs of blind, so it takes no --seed' };
   return opts;
 }
 
@@ -635,6 +719,9 @@ export async function main(args, { log = console.log, error = console.error, bas
       const missing = Object.entries(m.projects).flatMap(([id, e]) => m.conditions.filter((c) => !e.conditions[c].found).map((c) => `${id} · ${c}`));
       log(`Collected ${opts.label}${m.captured ? ` with screenshots (${m.browser})` : ', checks only (no screenshots)'}.`);
       if (missing.length) log(`No output found for: ${missing.join(', ')}.`);
+    } else if (opts.command === 'blind' && opts.mirror) {
+      const r = mirror(base, opts.label, { force: opts.force });
+      log(`${r.pairs} pairs with their sides swapped in ${toPosix(path.relative(process.cwd(), r.blindDir))}. Give that folder, and nothing else, to the judge, in a new session.`);
     } else if (opts.command === 'blind') {
       const r = blind(base, opts.label, { seed: opts.seed ?? undefined, force: opts.force });
       log(`${r.pairs} blind pairs in ${toPosix(path.relative(process.cwd(), r.blindDir))} (seed ${r.seed}). Give that folder, and nothing else, to the judge.`);
@@ -643,6 +730,9 @@ export async function main(args, { log = console.log, error = console.error, bas
       const [a, b] = r.conditions;
       const names = r.baseline ? { [a]: 'head', [b]: `base (${r.baseline.commit})` } : { [a]: 'Vitrina', [b]: 'baseline' };
       log(`${r.label}: ${names[a]} preferred in ${r.preference[a]} of ${r.pairs} pairs, ${names[b]} in ${r.preference[b]}, ${r.preference.tie} ties (win rate ${pct(r.preference.winRate)}).`);
+      const picks = r.position.left + r.position.right + r.position.tie;
+      if (r.mirrored) log(`Mirror pass: both orders agree on ${pct(r.agreement)} of the pairs; split verdicts count as ties.`);
+      log(`Position: the judge picked the left side ${r.position.left} times and the right ${r.position.right} times in ${picks} verdicts.`);
       log(`Rubric: ${pct(r.rubric[a].overall)} ${names[a]}, ${pct(r.rubric[b].overall)} ${names[b]}. Recorded in evals/results/${r.label}.json.`);
     }
     return 0;
