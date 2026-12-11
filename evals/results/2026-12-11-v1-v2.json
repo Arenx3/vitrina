@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "label": "2026-12-11-v1-v2",
+  "commit": "196a8db",
+  "recipes": "20754c6282",
+  "created": "2026-12-11T08:27:23.034Z",
+  "conditions": [
+    "head",
+    "base"
+  ],
+  "baseline": {
+    "ref": "57201d4",
+    "commit": "57201d4",
+    "recipes": "42d2e6a629"
+  },
+  "judge": "claude-sonnet-5-5 (blind model judge)",
+  "pairs": 15,
+  "mirrored": true,
+  "agreement": 0.667,
+  "position": {
+    "left": 10,
+    "right": 19,
+    "tie": 1
+  },
+  "preference": {
+    "head": 6,
+    "base": 4,
+    "tie": 5,
+    "winRate": 0.567
+  },
+  "rubric": {
+    "head": {
+      "focal": 0.833,
+      "hierarchy": 1,
+      "rhythm": 0.633,
+      "alignment": 1,
+      "fidelity": 0.867,
+      "distinctive": 0.9,
+      "craft": 0.533,
+      "composition": 0.867,
+      "overall": 0.829
+    },
+    "base": {
+      "focal": 0.933,
+      "hierarchy": 1,
+      "rhythm": 0.8,
+      "alignment": 1,
+      "fidelity": 0.967,
+      "distinctive": 0.1,
+      "craft": 0.867,
+      "composition": 0.667,
+      "overall": 0.792
+    }
+  },
+  "automated": {
+    "head": {
+      "screens": 15,
+      "missing": 0,
+      "blockPerScreen": 0,
+      "warnPerScreen": 0,
+      "renderedBlockPerScreen": 0,
+      "statesCoverage": 1
+    },
+    "base": {
+      "screens": 15,
+      "missing": 0,
+      "blockPerScreen": 0,
+      "warnPerScreen": 0.067,
+      "renderedBlockPerScreen": 0,
+      "statesCoverage": 1
+    }
+  },
+  "projects": {
+    "ats": {
+      "pairs": 3,
+      "preference": {
+        "head": 2,
+        "base": 0,
+        "tie": 1,
+        "winRate": 0.833
+      },
+      "rubric": {
+        "head": 0.938,
+        "base": 0.792
+      }
+    },
+    "ecommerce": {
+      "pairs": 3,
+      "preference": {
+        "head": 0,
+        "base": 2,
+        "tie": 1,
+        "winRate": 0.167
+      },
+      "rubric": {
+        "head": 0.729,
+        "base": 0.833
+      }
+    },
+    "landing": {
+      "pairs": 3,
+      "preference": {
+        "head": 2,
+        "base": 1,
+        "tie": 0,
+        "winRate": 0.667
+      },
+      "rubric": {
+        "head": 0.833,
+        "base": 0.854
+      }
+    },
+    "mobile-web": {
+      "pairs": 3,
+      "preference": {
+        "head": 1,
+        "base": 1,
+        "tie": 1,
+        "winRate": 0.5
+      },
+      "rubric": {
+        "head": 0.854,
+        "base": 0.75
+      }
+    },
+    "saas-dashboard": {
+      "pairs": 3,
+      "preference": {
+        "head": 1,
+        "base": 0,
+        "tie": 2,
+        "winRate": 0.667
+      },
+      "rubric": {
+        "head": 0.792,
+        "base": 0.729
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  CONDITIONS, CRITERIA, blind, checkEval, checkScores, collect, loadProjects, main, prepare, promptsFor, random, recipesHash, resultRow, score, summarizeScores, vitrinaOutput, writeHistory,
+  CONDITIONS, CRITERIA, VERSIONS, blind, checkEval, checkScores, collect, loadProjects, main, mirror, prepare, promptsFor, random, recipesHash, resultRow, score, summarizeScores, vitrinaOutput, writeHistory,
 } from '../evals/run.mjs';
 import { findBrowser } from '../skills/vitrina/scripts/capture.mjs';
 import { scan } from '../skills/vitrina/scripts/discover.mjs';
@@ -87,6 +87,10 @@ describe('sample projects', () => {
     assert.match(prompts.with, /Use vitrina\.$/);
     assert.doesNotMatch(prompts.without, /vitrina/i);
     for (const s of ats.screens) assert.ok(prompts.without.includes(`eval-out/${s.id}.html`));
+    const versions = promptsFor(ats, { versions: true });
+    assert.deepEqual(Object.keys(versions), VERSIONS);
+    assert.equal(versions.head, prompts.with);
+    assert.equal(versions.base, prompts.with);
   });
 });
 
@@ -120,6 +124,30 @@ describe('prepare', () => {
     assert.match(tasks, /Use vitrina\./);
     assert.match(tasks, /eval-out\/inicio\.html/);
     assert.doesNotMatch(tasks, /ecommerce/);
+  });
+
+  it('puts two versions of the skill side by side with --baseline', () => {
+    const workspace = path.join(base, 'work', 'v1');
+    const r = prepare(base, { label: 'v1', projects: ['ats'], workspace, baseline: 'HEAD' });
+    assert.deepEqual(r.conditions, ['head', 'base']);
+    for (const c of VERSIONS) {
+      assert.ok(existsSync(path.join(workspace, 'ats', c, 'package.json')), c);
+      assert.ok(existsSync(path.join(workspace, '_skills', c, 'vitrina', 'SKILL.md')), c);
+      assert.ok(existsSync(path.join(workspace, '_skills', c, 'vitrina', 'scripts', 'explore.mjs')), c);
+    }
+    assert.ok(!existsSync(path.join(workspace, 'ats', 'with')));
+    const meta = JSON.parse(readFileSync(path.join(base, 'runs', 'v1', 'eval-run.json'), 'utf8'));
+    assert.deepEqual(meta.conditions, ['head', 'base']);
+    assert.equal(meta.baseline.ref, 'HEAD');
+    assert.match(meta.baseline.commit, /^[0-9a-f]{7,}$/);
+    assert.match(meta.baseline.recipes, /^[0-9a-f]{10}$/);
+    const tasks = readFileSync(path.join(base, 'runs', 'v1', 'tasks.md'), 'utf8');
+    assert.match(tasks, /Both conditions use Vitrina/);
+    assert.ok(tasks.includes(`${meta.workspace}/_skills/base/vitrina`) && tasks.includes(`${meta.workspace}/ats/head`));
+    assert.equal(tasks.match(/Use vitrina\./g).length, 2);
+    assert.doesNotMatch(tasks, /eval-out/);
+    assert.throws(() => prepare(base, { label: 'v2', projects: ['ats'], workspace: path.join(base, 'work', 'v2'), baseline: 'no-such-ref-9f8e' }), /Unknown git ref "no-such-ref-9f8e"/);
+    assert.ok(!existsSync(path.join(base, 'runs', 'v2')));
   });
 
   it('defaults the label to the date and commit', () => {
@@ -200,14 +228,15 @@ describe('collect', () => {
 });
 
 /** Fake captures: each file holds its own origin, so a test can check the key against the pixels. */
-function fakeRun(base, label, projects) {
+function fakeRun(base, label, projects, { conditions = CONDITIONS, baseline = null } = {}) {
   const runDir = path.join(base, 'runs', label);
   mkdirSync(runDir, { recursive: true });
-  writeFileSync(path.join(runDir, 'eval-run.json'), JSON.stringify({ version: 1, label, commit: 'abc1234', recipes: '0123456789', created: '2026-12-07T10:00:00.000Z', projects: Object.keys(projects) }));
+  const [first, second] = conditions;
+  writeFileSync(path.join(runDir, 'eval-run.json'), JSON.stringify({ version: 1, label, commit: 'abc1234', recipes: '0123456789', created: '2026-12-07T10:00:00.000Z', projects: Object.keys(projects), ...(conditions === CONDITIONS ? {} : { conditions, baseline }) }));
   const metrics = { version: 1, label, captured: true, browser: 'test', projects: {} };
-  for (const [id, { screens, blocks = { with: 0, without: 2 }, states = { with: 3, without: 0 } }] of Object.entries(projects)) {
+  for (const [id, { screens, blocks = { [first]: 0, [second]: 2 }, states = { [first]: 3, [second]: 0 } }] of Object.entries(projects)) {
     const entry = { kind: id, viewport: 'desktop', conditions: {} };
-    for (const c of CONDITIONS) {
+    for (const c of conditions) {
       const result = { found: true, run: null, direction: null, screens: {} };
       for (const s of screens) {
         if (s.missing === c) {
@@ -221,7 +250,7 @@ function fakeRun(base, label, projects) {
           writeFileSync(path.join(runDir, rel), `${c}|${id}|${s.id}|${v}`);
           shots[v] = rel;
         }
-        result.screens[s.id] = { file: `${id}/${c}/${s.id}.html`, states: states[c], static: { block: blocks[c], warn: 1, checks: [] }, rendered: { block: c === 'with' ? 0 : 1, warn: 0, checks: [] }, shots };
+        result.screens[s.id] = { file: `${id}/${c}/${s.id}.html`, states: states[c], static: { block: blocks[c], warn: 1, checks: [] }, rendered: { block: c === first ? 0 : 1, warn: 0, checks: [] }, shots };
       }
       entry.conditions[c] = result;
     }
@@ -302,6 +331,41 @@ describe('blind', () => {
     writeFileSync(path.join(runDir, 'metrics.json'), JSON.stringify({ ...metrics, captured: false }));
     assert.throws(() => blind(base, 'b3', { seed: 1 }), /without screenshots/);
   });
+
+  it('mirrors the pairs with their sides swapped, under the same ids', () => {
+    const runDir = fakeRun(base, 'b4', TWO);
+    assert.throws(() => mirror(base, 'b4'), /run blind first/);
+    blind(base, 'b4', { seed: 7 });
+    const r = mirror(base, 'b4');
+    assert.equal(r.pairs, 5);
+    const mirrorDir = path.join(runDir, 'blind-mirror');
+    const first = JSON.parse(readFileSync(path.join(runDir, 'blind', 'scores.json'), 'utf8'));
+    const sheet = JSON.parse(readFileSync(path.join(mirrorDir, 'scores.json'), 'utf8'));
+    assert.deepEqual(Object.keys(sheet.pairs), Object.keys(first.pairs));
+    for (const [id, p] of Object.entries(sheet.pairs)) {
+      assert.equal(p.context, first.pairs[id].context);
+      assert.equal(p.preference, null);
+      for (const [side, from] of [['left', 'right'], ['right', 'left']]) {
+        for (const v of ['desktop', 'mobile']) {
+          assert.equal(readFileSync(path.join(mirrorDir, id, `${side}.${v}.png`), 'utf8'), readFileSync(path.join(runDir, 'blind', id, `${from}.${v}.png`), 'utf8'));
+        }
+      }
+    }
+    assert.ok(existsSync(path.join(mirrorDir, 'JUDGE.md')));
+    for (const f of ['index.html', 'scores.json']) assert.doesNotMatch(readFileSync(path.join(mirrorDir, f), 'utf8'), /\bwith(out)?\b|vitrina|baseline/i, f);
+  });
+
+  it('keeps a mirror sheet with scores unless forced, and drops it when the pairs are shuffled again', () => {
+    const file = path.join(base, 'runs', 'b4', 'blind-mirror', 'scores.json');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    sheet.pairs.p01.left.focal = true;
+    writeFileSync(file, JSON.stringify(sheet));
+    assert.throws(() => mirror(base, 'b4'), /--force/);
+    mirror(base, 'b4', { force: true });
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).pairs.p01.left.focal, null);
+    blind(base, 'b4', { seed: 8, force: true });
+    assert.ok(!existsSync(path.dirname(file)));
+  });
 });
 
 describe('score', () => {
@@ -313,15 +377,15 @@ describe('score', () => {
   });
   after(() => rmSync(base, { recursive: true, force: true }));
 
-  /** Fills the sheet: Vitrina preferred in pairs 1–2, the baseline in 3, a tie in 4. */
-  function judge(label) {
+  /** Fills the sheet: Vitrina (or head) preferred in pairs 1–2, the other side in 3, a tie in 4. */
+  function judge(label, first = 'with') {
     const runDir = path.join(base, 'runs', label);
     const key = JSON.parse(readFileSync(path.join(runDir, 'key.json'), 'utf8')).pairs;
     const file = path.join(runDir, 'blind', 'scores.json');
     const sheet = JSON.parse(readFileSync(file, 'utf8'));
     sheet.judge = 'AH';
     Object.keys(sheet.pairs).forEach((id, i) => {
-      const withSide = key[id].left === 'with' ? 'left' : 'right';
+      const withSide = key[id].left === first ? 'left' : 'right';
       const other = withSide === 'left' ? 'right' : 'left';
       const p = sheet.pairs[id];
       for (const c of CRITERIA) {
@@ -342,10 +406,17 @@ describe('score', () => {
     assert.equal(r.pairs, 4);
     assert.equal(r.judge, 'AH');
     assert.deepEqual(r.preference, { with: 2, without: 1, tie: 1, winRate: 0.625 });
-    assert.equal(r.rubric.with.overall, 0.95);
+    assert.equal(r.rubric.with.overall, 0.969);
     assert.equal(r.rubric.with.fidelity, 0.75);
+    assert.equal(r.rubric.with.composition, 1);
     assert.equal(r.rubric.without.focal, 0.5);
-    assert.equal(r.rubric.without.overall, 0.1);
+    assert.equal(r.rubric.without.overall, 0.063);
+    assert.equal(r.mirrored, false);
+    assert.equal(r.agreement, null);
+    assert.equal(r.position.tie, 1);
+    assert.equal(r.position.left + r.position.right, 3);
+    assert.deepEqual(r.conditions, ['with', 'without']);
+    assert.equal(r.baseline, null);
     assert.deepEqual(r.automated.with, { screens: 5, missing: 0, blockPerScreen: 0, warnPerScreen: 1, renderedBlockPerScreen: 0, statesCoverage: 1 });
     assert.deepEqual(r.automated.without, { screens: 4, missing: 1, blockPerScreen: 2, warnPerScreen: 1, renderedBlockPerScreen: 1, statesCoverage: 0 });
     assert.equal(Object.values(r.projects).reduce((s, p) => s + p.pairs, 0), 4);
@@ -356,7 +427,7 @@ describe('score', () => {
     score(base, 's1');
     const text = readFileSync(path.join(base, 'results', 'README.md'), 'utf8');
     assert.equal(text.split('\n').filter((l) => l.startsWith('| s1 |')).length, 1);
-    assert.match(text, /\| s1 \| abc1234 \| 0123456789 \| AH \| 4 \| 63% \| 95% \| 10% \| 0 \| 2 \| 100% \| 0% \|/);
+    assert.match(text, /\| s1 \| abc1234 \| 0123456789 \| no skill \| AH \| 4 \| 63% \| – \| 97% \| 6% \| 0 \| 2 \| 100% \| 0% \|/);
     assert.match(text, /^# Eval results/);
     fakeRun(base, 's0', ATS);
     const meta = path.join(base, 'runs', 's0', 'eval-run.json');
@@ -367,6 +438,70 @@ describe('score', () => {
     const rows = readFileSync(path.join(base, 'results', 'README.md'), 'utf8').split('\n').filter((l) => /^\| s\d \|/.test(l));
     assert.deepEqual(rows.map((l) => l.slice(0, 5)), ['| s0 ', '| s1 ']);
     assert.equal(writeHistory(path.join(base, 'results')), 2);
+  });
+
+  it('scores two versions of the skill against each other', () => {
+    fakeRun(base, 'h1', ATS, { conditions: VERSIONS, baseline: { ref: '57201d4', commit: '57201d4', recipes: 'fedcba9876' } });
+    blind(base, 'h1', { seed: 3 });
+    const key = JSON.parse(readFileSync(path.join(base, 'runs', 'h1', 'key.json'), 'utf8')).pairs;
+    assert.ok(Object.values(key).every((k) => VERSIONS.includes(k.left)));
+    judge('h1', 'head');
+    const r = score(base, 'h1');
+    assert.deepEqual(r.conditions, VERSIONS);
+    assert.deepEqual(r.preference, { head: 2, base: 1, tie: 0, winRate: 0.667 });
+    assert.equal(r.rubric.base.focal, 0.667);
+    assert.deepEqual(Object.keys(r.automated), VERSIONS);
+    const text = readFileSync(path.join(base, 'results', 'README.md'), 'utf8');
+    assert.match(text, /\| h1 \| abc1234 \| 0123456789 \| 57201d4 \(fedcba9876\) \| AH \| 3 \| 67% \|/);
+  });
+
+  /** Fills the mirror sheet: picks[i] is the condition chosen in pair i; the first condition passes every criterion. */
+  function judgeMirror(label, picks, judgeName = 'AH') {
+    const runDir = path.join(base, 'runs', label);
+    const key = JSON.parse(readFileSync(path.join(runDir, 'key.json'), 'utf8')).pairs;
+    const file = path.join(runDir, 'blind-mirror', 'scores.json');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    sheet.judge = judgeName;
+    Object.keys(sheet.pairs).forEach((id, i) => {
+      const withSide = key[id].left === 'with' ? 'right' : 'left';
+      const other = withSide === 'left' ? 'right' : 'left';
+      const p = sheet.pairs[id];
+      for (const c of CRITERIA) {
+        p[withSide][c] = true;
+        p[other][c] = false;
+      }
+      p.preference = picks[i] === 'tie' ? 'tie' : picks[i] === 'with' ? withSide : other;
+    });
+    writeFileSync(file, JSON.stringify(sheet));
+  }
+
+  it('counts a pair for a condition only when both orders pick it', () => {
+    fakeRun(base, 'm1', ATS);
+    blind(base, 'm1', { seed: 4 });
+    judge('m1');
+    mirror(base, 'm1');
+    assert.throws(() => score(base, 'm1'), /blind-mirror\/scores\.json is not complete/);
+    // blind: with, with, without. Mirror: with (agrees), without (splits), without (agrees).
+    judgeMirror('m1', ['with', 'without', 'without'], 'model');
+    const r = score(base, 'm1');
+    assert.equal(r.mirrored, true);
+    assert.equal(r.agreement, 0.667);
+    assert.deepEqual(r.preference, { with: 1, without: 1, tie: 1, winRate: 0.5 });
+    assert.equal(r.position.left + r.position.right + r.position.tie, 6);
+    assert.equal(r.judge, 'AH + model');
+    assert.equal(r.rubric.with.overall, 0.979);
+    assert.equal(r.rubric.without.focal, 0.333);
+    assert.equal(r.projects.ats.rubric.without, 0.042);
+    const text = readFileSync(path.join(base, 'results', 'README.md'), 'utf8');
+    assert.match(text, /\| m1 \| abc1234 \| 0123456789 \| no skill \| AH \+ model \| 3 \| 50% \| 67% \| 98% \| 4% \|/);
+  });
+
+  it('refuses a mirror sheet whose pairs differ from the first pass', () => {
+    const file = path.join(base, 'runs', 'm1', 'blind-mirror', 'scores.json');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    delete sheet.pairs.p03;
+    writeFileSync(file, JSON.stringify(sheet));
+    assert.throws(() => score(base, 'm1'), /does not have the pairs/);
   });
 
   it('refuses a sheet with gaps', () => {
@@ -389,7 +524,8 @@ describe('score', () => {
 
   it('writes dashes for measures it could not take', () => {
     const row = resultRow({ label: 'x', commit: 'c', recipes: 'r', judge: 'a|b', pairs: 1, preference: { winRate: 1 }, rubric: { with: { overall: 1 }, without: { overall: 0 } }, automated: { with: { blockPerScreen: null, statesCoverage: null }, without: { blockPerScreen: 0, statesCoverage: 0 } } });
-    assert.equal(row, '| x | c | r | a/b | 1 | 100% | 100% | 0% | – | 0 | – | 0% |');
+    assert.equal(row, '| x | c | r | no skill | a/b | 1 | 100% | – | 100% | 0% | – | 0 | – | 0% |');
+    assert.match(resultRow({ label: 'x', commit: 'c', recipes: 'r', judge: 'a', pairs: 2, agreement: 0.5, preference: { winRate: 0.75 }, rubric: { with: { overall: 1 }, without: { overall: 0 } }, automated: { with: {}, without: {} } }), /\| 75% \| 50% \|/);
   });
 });
 
@@ -404,6 +540,10 @@ describe('command line', () => {
     assert.equal(await main(['score'], io), 1);
     assert.match(err.at(-1), /score needs a label/);
     assert.equal(await main(['blind', 'x', '--seed', 'abc'], io), 1);
+    assert.equal(await main(['blind', 'x', '--mirror', '--seed', '1'], io), 1);
+    assert.match(err.at(-1), /takes no --seed/);
+    assert.equal(await main(['score', 'x', '--mirror'], io), 1);
+    assert.match(err.at(-1), /--mirror goes with blind/);
     assert.equal(await main(['nope'], io), 1);
     assert.equal(await main(['prepare', '--label'], io), 1);
     assert.match(err.at(-1), /--label needs a value/);
