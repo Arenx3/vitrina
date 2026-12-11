@@ -77,15 +77,15 @@ export function recipeDesign(id) {
 
 let patternCache = null;
 
-/** The pattern library of reference/patterns.md: id, name, archetypes and the words that point a hero moment to it. */
+/** The pattern library of reference/patterns.md: id, name, use, archetypes and the words that point a hero moment to it. */
 export function patternLibrary() {
   if (patternCache) return patternCache;
   const md = readFileSync(path.join(REFERENCE, 'patterns.md'), 'utf8').replace(/\r\n/g, '\n');
   const ticks = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1].toLowerCase());
   patternCache = md.split('\n')
-    .map((l) => /^\| \[([^\]]+)\]\(patterns\/([a-z0-9-]+)\.md\) \| .+? \| (.+?) \| (.+?) \|$/.exec(l))
+    .map((l) => /^\| \[([^\]]+)\]\(patterns\/([a-z0-9-]+)\.md\) \| (.+?) \| (.+?) \| (.+?) \|$/.exec(l))
     .filter(Boolean)
-    .map((m) => ({ id: m[2], name: m[1], archetypes: /every archetype/i.test(m[3]) ? [...ARCHETYPES] : ticks(m[3]), matches: ticks(m[4]) }));
+    .map((m) => ({ id: m[2], name: m[1], use: m[3], archetypes: /every archetype/i.test(m[4]) ? [...ARCHETYPES] : ticks(m[4]), matches: ticks(m[5]) }));
   return patternCache;
 }
 

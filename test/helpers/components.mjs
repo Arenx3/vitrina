@@ -1,0 +1,106 @@
+/**
+ * Component files in the shape shadcn/ui gives a project (cva variants, data-slot, Tailwind
+ * classes), and the same files after a component pass for the Ledger direction on the
+ * shadcn-v4 fixture of apply.test.mjs.
+ */
+
+export const BUTTON = `import * as React from "react"
+import { cva, type VariantProps } from "class-variance-authority"
+import { cn } from "@/lib/utils"
+
+const buttonVariants = cva(
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+  {
+    variants: {
+      variant: {
+        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
+        outline: "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
+      },
+      size: {
+        default: "h-9 px-4 py-2 has-[>svg]:px-3",
+        sm: "h-8 rounded-md gap-1.5 px-3",
+        lg: "h-10 rounded-md px-6",
+        icon: "size-9",
+      },
+    },
+    defaultVariants: { variant: "default", size: "default" },
+  }
+)
+
+function Button({ className, variant, size, ...props }: React.ComponentProps<"button"> & VariantProps<typeof buttonVariants>) {
+  return <button data-slot="button" className={cn(buttonVariants({ variant, size, className }))} {...props} />
+}
+
+export { Button, buttonVariants }
+`;
+
+export const CARD = `import * as React from "react"
+import { cn } from "@/lib/utils"
+
+function Card({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="card" className={cn("flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm", className)} {...props} />
+}
+
+function CardContent({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="card-content" className={cn("px-6", className)} {...props} />
+}
+
+export { Card, CardContent }
+`;
+
+export const TABLE = `import * as React from "react"
+import { cn } from "@/lib/utils"
+
+function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  return <tr data-slot="table-row" className={cn("border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted", className)} {...props} />
+}
+
+function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+  return <th data-slot="table-head" className={cn("h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground", className)} {...props} />
+}
+
+function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  return <td data-slot="table-cell" className={cn("p-2 align-middle whitespace-nowrap", className)} {...props} />
+}
+
+export { TableRow, TableHead, TableCell }
+`;
+
+export const SIDEBAR = `const SIDEBAR_WIDTH = "16rem"
+
+function SidebarMenuButton({ className, isActive, ...props }) {
+  return <button data-slot="sidebar-menu-button" data-active={isActive} className={cn("flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-[width,height,padding] duration-200 ease-linear hover:bg-sidebar-accent focus-visible:ring-2 ring-sidebar-ring data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium shadow-[0_0_0_1px_var(--sidebar-border)]", className)} {...props} />
+}
+`;
+
+/** The button after the component pass: the direction's height, padding, focus, hover and motion. */
+export const BUTTON_PORTED = BUTTON
+  .replace('rounded-md text-sm font-medium transition-all', 'rounded-md text-base font-medium transition-colors duration-(--duration-fast) ease-out')
+  .replace('focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]', 'focus-visible:ring-2 focus-visible:ring-ring')
+  .replace('bg-primary text-primary-foreground shadow-xs hover:bg-primary/90', 'bg-primary text-primary-foreground hover:bg-accent-hover')
+  .replace('border bg-background shadow-xs hover:bg-accent', 'border border-border-strong bg-surface hover:bg-surface-2')
+  .replace('h-9 px-4 py-2 has-[>svg]:px-3', 'h-(--control-h) px-(--control-px) has-[>svg]:px-2');
+
+/** The card after the component pass: the direction's radius, padding and shadow-1. */
+export const CARD_PORTED = CARD
+  .replace('gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm', 'gap-4 rounded-lg bg-surface py-(--pad-card) text-foreground shadow-1')
+  .replace('"px-6"', '"px-(--pad-card)"');
+
+/** The board's hero moment, ported as a component of the project, on the token utilities. */
+export const STAGE_STRIP = `import { cn } from "@/lib/utils"
+
+export function StageStrip({ stages, className }: { stages: { name: string; count: number; rate: string }[]; className?: string }) {
+  return (
+    <ol data-slot="stage-strip" className={cn("grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] overflow-clip rounded-lg bg-surface shadow-1", className)}>
+      {stages.map((s) => (
+        <li key={s.name} className="flex flex-col px-3 pt-3 pb-4">
+          <span className="text-sm text-text-muted">{s.name}</span>
+          <span className="font-mono text-2xl tabular-nums">{s.count}</span>
+          <span className="text-xs text-text-muted">{s.rate}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+`;

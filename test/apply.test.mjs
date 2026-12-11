@@ -35,6 +35,7 @@ import { planExplore, startRun } from '../skills/vitrina/scripts/explore.mjs';
 import { findSource, planVariations, startRefine } from '../skills/vitrina/scripts/refine.mjs';
 import { parseSubtle } from '../skills/vitrina/scripts/axes.mjs';
 import { recipe } from './helpers/preview.mjs';
+import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, STAGE_STRIP, TABLE } from './helpers/components.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, '..', 'skills', 'vitrina', 'scripts', 'apply.mjs');
@@ -504,7 +505,7 @@ describe('planApply, stage and write', () => {
     const { root } = project('shadcn-v4');
     const plan = planApply(root);
     assert.deepEqual(plan.files.map((f) => [f.path, f.kind]), [['app/globals.css', 'edit'], ['DESIGN.md', 'create']]);
-    assert.deepEqual(plan.todo, ['Load IBM Plex Mono with next/font/google in the root layout, and point --font-mono at it.'], 'Inter is loaded already');
+    assert.deepEqual(plan.todo.filter((t) => !t.startsWith('Lay out ')), ['Load IBM Plex Mono with next/font/google in the root layout, and point --font-mono at it.'], 'Inter is loaded already');
     assert.equal(plan.notes[0], 'The gate has no report for ledger in 001-explore.');
     assert.equal(read(root, 'app/globals.css'), SHADCN_V4, 'planning writes nothing');
     stagePlan(root, plan);
@@ -579,8 +580,106 @@ describe('planApply, stage and write', () => {
   });
 });
 
+describe('component pass', () => {
+  const COMPONENT_FILES = { 'components/ui/button.tsx': BUTTON, 'components/ui/card.tsx': CARD, 'components/ui/table.tsx': TABLE };
+  const writePort = (root, runId, files) => writeFiles(path.join(root, '.vitrina', 'runs', runId, 'ledger', 'port'), files);
+  const PIPELINE = 'app/(app)/jobs/[id]/pipeline/page.tsx';
+
+  it("measures the project's components and lists every screen to lay out", () => {
+    const { root } = project('shadcn-v4', { extra: COMPONENT_FILES });
+    const plan = planApply(root);
+    assert.deepEqual(plan.components.map((c) => [c.kind, c.file, c.ported, c.findings.map((f) => f.check)]), [
+      ['button', 'components/ui/button.tsx', false, ['Height', 'Padding', 'Depth', 'Focus', 'Hover', 'Motion']],
+      ['card', 'components/ui/card.tsx', false, ['Padding', 'Radius', 'Depth']],
+      ['table', 'components/ui/table.tsx', false, ['Height', 'Selection', 'Figures', 'Motion']],
+    ]);
+    assert.deepEqual(plan.port, { dir: '.vitrina/runs/001-explore/ledger/port', files: [] });
+    const screens = plan.todo.filter((t) => t.startsWith('Lay out '));
+    assert.equal(screens.length, 3);
+    assert.match(screens[0], /^Lay out Candidate pipeline \(app\/\(app\)\/jobs\/\[id\]\/pipeline\/page\.tsx\) as its preview does, the Ledger board layout: A full-width stage strip on top.+\. Lead with its hero moment: The stage strip: .+\.$/);
+    assert.deepEqual(plan.screens.map((s) => s.archetype), ['board', 'table', 'detail']);
+    assert.ok(plan.screens[0].patterns.includes('stage-strip'));
+
+    const doc = plan.files.find((f) => f.path === 'DESIGN.md').after;
+    assert.match(doc, /\n## Components\n\nThe classes each of the project's components takes, on this project's names\./);
+    assert.match(doc, /\n### Button\n\n- Base: `h-\(--control-h\) px-\(--control-px\) rounded-md text-base font-medium transition-colors duration-\(--duration-fast\) ease-out focus-visible:ring-2 focus-visible:ring-focus shadow-none`\n- Primary: `bg-primary text-primary-foreground hover:bg-accent-hover`\n/);
+    assert.match(doc, /\n### Craft\n\nThe details that make the components Ledger's own:\n\n- \*\*Hairline grid:\*\*/);
+    assert.match(doc, /\n## Screens\n\n.+\n\n\| Screen \| File \| Layout \| Hero moment \|\n\| --- \| --- \| --- \| --- \|\n\| Candidate pipeline \| `app\/\(app\)\/jobs\/\[id\]\/pipeline\/page\.tsx` \| A full-width stage strip on top/);
+    assert.match(doc, /\n- \*\*Stage strip:\*\* A pipeline or funnel/);
+  });
+
+  it('stages the port with the tokens: component variants change, and the diff shows every change before it is written', () => {
+    const { root, runId } = project('shadcn-v4', { extra: COMPONENT_FILES });
+    writePort(root, runId, { 'components/ui/button.tsx': BUTTON_PORTED, 'components/ui/card.tsx': CARD_PORTED, 'components/stage-strip.tsx': STAGE_STRIP });
+    const plan = planApply(root);
+    assert.deepEqual(plan.files.map((f) => [f.path, f.kind, Boolean(f.port)]), [
+      ['app/globals.css', 'edit', false],
+      ['DESIGN.md', 'create', false],
+      ['components/stage-strip.tsx', 'create', true],
+      ['components/ui/button.tsx', 'edit', true],
+      ['components/ui/card.tsx', 'edit', true],
+    ]);
+    const diff = (p) => plan.files.find((f) => f.path === p).diff.text;
+    assert.match(diff('app/globals.css'), /^\+ {2}--primary: oklch\(/m);
+    assert.match(diff('components/ui/button.tsx'), /^- {8}default: "h-9 px-4 py-2 has-\[>svg\]:px-3",$/m);
+    assert.match(diff('components/ui/button.tsx'), /^\+ {8}default: "h-\(--control-h\) px-\(--control-px\) has-\[>svg\]:px-2",$/m);
+    assert.match(diff('components/ui/button.tsx'), /^\+ {8}default: "bg-primary text-primary-foreground hover:bg-accent-hover",$/m);
+    assert.match(diff('components/ui/card.tsx'), /^\+.*rounded-lg bg-surface py-\(--pad-card\) text-foreground shadow-1/m);
+    assert.match(diff('components/stage-strip.tsx'), /^--- \/dev\/null\n\+\+\+ b\/components\/stage-strip\.tsx/);
+    assert.deepEqual(plan.components.map((c) => [c.kind, c.ported, c.findings.length]), [['button', true, 0], ['card', true, 0], ['table', false, 4]]);
+    assert.deepEqual(plan.port.files, [
+      { path: 'components/stage-strip.tsx', kind: 'create', hardcoded: null },
+      { path: 'components/ui/button.tsx', kind: 'edit', hardcoded: null },
+      { path: 'components/ui/card.tsx', kind: 'edit', hardcoded: null },
+    ]);
+    assert.equal(read(root, 'components/ui/button.tsx'), BUTTON, 'planning writes nothing');
+
+    stagePlan(root, plan);
+    assert.deepEqual(writeStaged(root), plan.files.map((f) => f.path));
+    assert.equal(read(root, 'components/ui/button.tsx'), BUTTON_PORTED);
+    assert.equal(read(root, 'components/stage-strip.tsx'), STAGE_STRIP);
+    assert.deepEqual(planApply(root).files, [], 'the port is in the project now');
+  });
+
+  it("drops a screen from the to-do once the port lays it out, and measures the port's hard-coded values", () => {
+    const { root, runId } = project('shadcn-v4');
+    writePort(root, runId, { [PIPELINE]: 'export default function Page() {\n  return <main className="bg-[#fafafa]" />;\n}\n' });
+    const plan = planApply(root);
+    const screens = plan.todo.filter((t) => t.startsWith('Lay out '));
+    assert.equal(screens.length, 2);
+    assert.ok(!screens.some((t) => t.includes('Candidate pipeline')));
+    assert.deepEqual(plan.port.files, [{ path: PIPELINE, kind: 'create', hardcoded: { file: PIPELINE, count: 2, kinds: { color: 1, palette: 0, arbitrary: 1 }, lines: [2] } }]);
+  });
+
+  it('refuses a port that would replace a file apply writes', () => {
+    const { root, runId } = project('shadcn-v4');
+    writePort(root, runId, { 'DESIGN.md': '# Ours\n' });
+    assert.throws(() => planApply(root), /\.vitrina\/runs\/001-explore\/ledger\/port\/DESIGN\.md would replace a file apply writes itself/);
+  });
+
+  it('writes component recipes as CSS where the project has no Tailwind', () => {
+    const { root } = project('css', { extra: { 'src/components/button.jsx': 'export const Button = () => <button className="btn" />;\n' } });
+    const plan = planApply(root);
+    assert.deepEqual(plan.components.map((c) => [c.kind, c.findings]), [['button', []]]);
+    assert.match(plan.files.find((f) => f.path === 'DESIGN.md').after, /\n- Base: `height: var\(--control-h\); padding-inline: var\(--control-px\);/);
+  });
+});
+
 describe('command line', () => {
   const run = (args, cwd) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+
+  it('prints the components to port and where', () => {
+    const { root } = project('shadcn-v4', { extra: { 'components/ui/button.tsx': BUTTON } });
+    const r = run([], root);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /\nComponents, measured against the direction:\n {2}button {3}components\/ui\/button\.tsx {2}6 to change\n {4}- Height: controls are 32 px \(control-h\); the default size is 36 px \(h-9\) → h-\(--control-h\)\n/);
+    assert.match(r.stdout, /\nComponent pass: write each component that changes and each screen's hero moment in \.vitrina\/runs\/001-explore\/ledger\/port\/, at its path in the project \(reference\/apply\.md\), then run apply again\.\n/);
+    assert.match(r.stdout, /\n {2}- Lay out Candidate pipeline /);
+    const json = JSON.parse(run(['--json'], root).stdout);
+    assert.equal(json.components[0].findings[0].check, 'Height');
+    assert.equal(json.port.dir, '.vitrina/runs/001-explore/ledger/port');
+    assert.equal(json.screens.length, 3);
+  });
 
   it('prints the diff and stages, then writes with --write', () => {
     const { root } = project('tailwind-v4', { extra: { 'src/Badge.tsx': 'export const B = () => <b className="bg-blue-500" />;\n' } });
