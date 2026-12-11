@@ -68,6 +68,44 @@ describe('judgeProbe', () => {
     assert.deepEqual(judgeProbe(probe({ overflow: 120 }), { viewport: 'desktop' }), []);
   });
 
+  it('judges what a static 390 px view hides or cuts, on mobile only', () => {
+    const mobile = (over) => checks(judgeProbe(probe(over), { viewport: 'mobile' }));
+    const levels = (over) => judgeProbe(probe(over), { viewport: 'mobile' }).map((f) => `${f.check}: ${f.level}`);
+    assert.deepEqual(levels({ clipped: [{ text: 'Tueste medio', by: 'div.bag' }] }), ['Clipped text: block']);
+
+    const table = (over) => ({ scrollers: [{ kind: 'table', name: 'div.wrap', columns: 4, hidden: 0, cut: 0, stickyFirst: false, ...over }] });
+    const narrow = judgeProbe(probe(table({ hidden: 1, cut: 1 })), { viewport: 'mobile' });
+    assert.deepEqual(narrow.map((f) => `${f.check}: ${f.level}`), ['Hidden columns: block']);
+    assert.match(narrow[0].detail, /cutting or hiding 2 of its 4 columns; make each row a card/);
+    assert.deepEqual(mobile(table({ cut: 1, stickyFirst: true })), [], 'a sticky first column keeps each row named');
+    const wide = judgeProbe(probe(table({ columns: 7, hidden: 3 })), { viewport: 'mobile' });
+    assert.match(wide[0].detail, /; keep the first column sticky/);
+    assert.deepEqual(mobile(table({ columns: 7, cut: 1 })), ['Hidden columns']);
+    assert.deepEqual(mobile(table({ columns: 7, hidden: 3, stickyFirst: true })), []);
+    assert.deepEqual(mobile(table()), [], 'a table that fits');
+
+    const nav = (over) => ({ scrollers: [{ kind: 'nav', name: 'ul.tabs', items: 5, hidden: 0, cut: [], faded: false, ...over }] });
+    const cut = judgeProbe(probe(nav({ cut: ['Settings'], hidden: 1 })), { viewport: 'mobile' });
+    assert.deepEqual(cut.map((f) => `${f.check}: ${f.level}`), ['Cut-off chrome: block']);
+    assert.match(cut[0].detail, /ul\.tabs: "Settings"/);
+    assert.deepEqual(levels(nav({ hidden: 2 })), ['Cut-off chrome: warn'], 'items out of view with no hint');
+    assert.deepEqual(mobile(nav({ cut: ['Settings'], faded: true })), [], 'a faded edge shows the row scrolls');
+
+    const action = (top, pinned = false) => ({ primary: { name: 'Añadir a la cesta', top, pinned } });
+    assert.deepEqual(levels(action(1806)), ['Primary action out of reach: warn']);
+    assert.deepEqual(mobile(action(1688)), [], 'two screens down is still in reach');
+    assert.deepEqual(mobile(action(2400, true)), [], 'a sticky bar keeps it in reach');
+
+    const head = probe();
+    head.texts.push(text({ text: 'Yirgacheffe Konga', tag: 'h1', block: 7, y: 460 }), text({ text: 'yirgacheffe  konga', block: 8, y: 200 }));
+    assert.deepEqual(levels(head), ['Repeated heading: warn']);
+    assert.deepEqual(mobile({ ...head, texts: head.texts.map((t, i) => (i === 7 ? { ...t, chrome: true } : t)) }), [], 'the nav may repeat the title');
+    assert.deepEqual(mobile({ ...head, texts: head.texts.map((t, i) => (i === 7 ? { ...t, y: 900 } : t)) }), [], 'below the first screen');
+
+    const everything = probe({ clipped: [{ text: 'x', by: 'div' }], ...table({ hidden: 2 }), primary: { name: 'Pagar', top: 3000, pinned: false } });
+    assert.deepEqual(judgeProbe(everything, { viewport: 'desktop' }), [], 'desktop is not judged on these');
+  });
+
   it('measures text contrast over its composited background', () => {
     const grey = (color, over = {}) => probe({ texts: [...probe().texts, text({ block: 9, color, ...over })] });
     assert.deepEqual(checks(judgeProbe(grey('rgb(148, 148, 148)'))), ['Text contrast']);
@@ -232,6 +270,43 @@ describe('in a browser', { skip: executable ? false : 'no Chromium-based browser
     assert.match(page.errors()[0], /preview broke/);
     await page.load(file, { viewport: 'mobile' });
     assert.ok(checks(judgeProbe(await page.probe(), { viewport: 'mobile' })).includes('Horizontal overflow'));
+  });
+
+  it('measures clipped text, hidden columns, cut navigation, a far action and a repeated title at 390 px', async () => {
+    const MOBILE_CHECKS = ['Clipped text', 'Hidden columns', 'Cut-off chrome', 'Primary action out of reach', 'Repeated heading'];
+    const page390 = (css, body) => `<!DOCTYPE html><html lang="es-ES"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root { --color-accent: #b3261e; }
+body { margin: 0; font: 16px/1.5 sans-serif; color: #18181b; background: #fff; }
+.tabs { display: flex; gap: 8px; margin: 0; padding: 0 16px; list-style: none; overflow-x: auto; }
+.tabs a { display: inline-flex; align-items: center; width: 150px; min-height: 40px; white-space: nowrap; }
+.bag { width: 120px; height: 160px; overflow: hidden; white-space: nowrap; font-size: 32px; }
+.wrap { overflow-x: auto; }
+table { width: 640px; border-collapse: collapse; }
+th, td { padding: 8px; text-align: start; background: #fff; }
+.spacer { height: 1800px; }
+.buy { min-height: 44px; padding: 0 16px; border: 0; background: var(--color-accent); color: #fff; font: inherit; }
+${css}
+</style></head><body>
+<header><nav aria-label="Principal"><ul class="tabs"><li><a href="#">Catálogo</a></li><li><a href="#">Orígenes</a></li><li><a href="#">Suscripción</a></li><li><a href="#">Cuenta</a></li></ul></nav></header>
+<main>${body}<div class="spacer"></div><button class="buy" type="button">Añadir a la cesta</button></main></body></html>`;
+    const cells = (n, tag, words) => Array.from({ length: n }, (_, i) => `<${tag}>${words[i % words.length]}</${tag}>`).join('');
+    const table = (n) => `<div class="wrap"><table><thead><tr>${cells(n, 'th', ['Café', 'Origen', 'Tueste', 'Proceso', 'Altitud', 'Precio', 'Stock'])}</tr></thead><tbody><tr>${cells(n, 'td', ['Konga', 'Etiopía', 'Claro', 'Lavado', '2.050 m', '14,50 €', '32'])}</tr></tbody></table></div>`;
+
+    const bad = path.join(sandbox, 'cut.html');
+    writeFileSync(bad, page390('', `<p>Yirgacheffe Konga</p><h1>Yirgacheffe Konga</h1><div class="bag">Tueste medio · Etiopía</div>${table(4)}`));
+    await page.load(bad, { viewport: 'mobile' });
+    const found = judgeProbe(await page.probe(), { viewport: 'mobile' }).filter((f) => MOBILE_CHECKS.includes(f.check));
+    assert.deepEqual(found.map((f) => `${f.check}: ${f.level}`).sort(), ['Clipped text: block', 'Cut-off chrome: block', 'Hidden columns: block', 'Primary action out of reach: warn', 'Repeated heading: warn']);
+    assert.match(found.find((f) => f.check === 'Clipped text').detail, /"Tueste medio · Etiopía" by its own box/);
+    assert.match(found.find((f) => f.check === 'Cut-off chrome').detail, /"Suscripción"/);
+
+    const good = path.join(sandbox, 'fits.html');
+    writeFileSync(good, page390(`.tabs { mask-image: linear-gradient(to right, #000 80%, transparent); }
+.bag { text-overflow: ellipsis; }
+th:first-child, td:first-child { position: sticky; left: 0; }
+.buy { position: sticky; bottom: 16px; }`, `<p>Etiopía · Tueste claro</p><h1>Yirgacheffe Konga</h1><div class="bag">Tueste medio · Etiopía</div>${table(7)}`));
+    await page.load(good, { viewport: 'mobile' });
+    assert.deepEqual(judgeProbe(await page.probe(), { viewport: 'mobile' }).filter((f) => MOBILE_CHECKS.includes(f.check)), []);
   });
 
   it('measures a template screen as bland: default sans, one radius, grey-bordered cards, a small title', async () => {

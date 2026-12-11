@@ -55,7 +55,7 @@ Every preview starts the same way:
 - Every value comes from a variable named in [tokens.md](tokens.md). Inside spacing, type, radius, border, outline and shadow properties the only px literals are 0, ±1 and ±2; layout sizes that are not tokens (grid tracks, `max-width`, breakpoints) stay in px.
 - `tokens.css` already sets box sizing, body text, the `:focus-visible` ring and the reduced-motion block. Do not repeat them; do not remove an outline anywhere.
 - Each component implements the states in [states.md](states.md): hover inside `@media (hover: hover) and (pointer: fine)`, active, focus-visible, selected, disabled.
-- One `@media (max-width: 767px)` block applies the mobile structure in [layout.md](layout.md). At 390 px nothing scrolls sideways except a table inside its own scroll container.
+- One `@media (max-width: 767px)` block applies the mobile structure in [layout.md](layout.md). At 390 px nothing scrolls sideways except a table of more than 5 columns or a comparison, inside its own scroll container with its first column sticky; no text is cut without an ellipsis, no navigation item is cut by an edge, and the primary action sits in the first 2 screens or in a sticky bar ([anti-slop.md](anti-slop.md), Mobile at 390 px).
 - The recipe's signature element, build notes and every Craft bullet are followed to the number. The signature is visible on every default screen without scrolling, at 1440 × 900.
 
 ## Design the screen

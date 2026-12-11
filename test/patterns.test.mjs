@@ -104,6 +104,8 @@ describe('patterns in the gate', () => {
     const { root, runId } = writePatternsRun(RECIPES, tmp);
     const report = await runGate(root, runId, { executable });
     assert.ok(report.browser, report.note);
-    for (const d of report.directions) assert.deepEqual(d.findings, [], `${d.id}:\n${summary(d)}`);
+    // One page stacks every pattern, so its first accent button sits screens down: that is not a screen's layout.
+    const onScreen = (f) => f.check !== 'Primary action out of reach';
+    for (const d of report.directions) assert.deepEqual(d.findings.filter(onScreen), [], `${d.id}:\n${summary(d)}`);
   });
 });

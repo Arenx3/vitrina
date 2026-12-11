@@ -66,7 +66,7 @@ The mobile layout changes structure instead of shrinking:
 | --- | --- |
 | sidebar navigation | bottom tab bar for up to 5 destinations, otherwise a drawer behind a menu button |
 | table with ≤ 5 columns | one card per row: the primary column as title, 2–3 key fields below |
-| table with > 5 columns | horizontal scroll with the first column sticky |
+| table with > 5 columns, or a comparison | horizontal scroll with the first column sticky |
 | side-by-side panels | stacked, primary panel first |
 | row actions on hover | always visible, or in a menu on each row |
 

@@ -4,7 +4,7 @@ Patterns that make an interface look generated: chosen because they were the eas
 
 A recipe may keep one **warn** pattern on purpose when it is the direction's signature element and the recipe says so; it is recorded in `run.json` like any accepted warning. Block patterns have no exemption.
 
-The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets).
+The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets, and the mobile signals below).
 
 ## Color and surface
 
@@ -59,3 +59,15 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | Removed focus | `outline: none` or `outline: 0` without a `:focus-visible` rule on the same element | block | the focus ring in [states.md](states.md) |
 | Hover-only action | an element hidden at rest and shown only on `:hover`, with no `:focus-within` or touch path | block | always visible, or reachable through a menu |
 | Tiny targets | an interactive element smaller than 24 × 24 px | block | sizes from [layout.md](layout.md) |
+
+## Mobile at 390 px
+
+A static mobile view shows only what fits. These signals are measured on the 390 × 844 capture.
+
+| Pattern | Signal | Level | Instead |
+| --- | --- | --- | --- |
+| Clipped text | text cut by a box with `overflow: hidden` or `clip`, or by the viewport, with no ellipsis or line clamp showing the cut | block | let it wrap; shorten a single line with `text-overflow: ellipsis` |
+| Hidden columns | a table that scrolls sideways with its first column, so columns are cut or out of view and the rows lose their names | block | one card per row up to 5 columns; past that, or for a comparison, horizontal scroll with the first column sticky ([layout.md](layout.md)) |
+| Cut-off chrome | a navigation item cut by the edge of a sideways scroller with no fade; with items wholly out of view and nothing showing the row scrolls, a warn | block | a bottom tab bar for up to 5 destinations, a menu, or a `mask-image` fade on the scroller's edge |
+| Primary action out of reach | the first control painted in `accent` starts more than 2 screens (1688 px) down and none is fixed or sticky | warn | the action in the first screen, or a sticky bar |
+| Repeated heading | the page's `h1` text twice in the first screen, outside navigation and controls | warn | say it once; give the second spot the next fact |
