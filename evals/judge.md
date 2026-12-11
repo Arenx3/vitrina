@@ -1,6 +1,6 @@
 # Judging blind pairs
 
-Each pair shows the same screen of the same product, designed twice. One design was made with a design skill and one without; left and right are assigned at random for every pair, so a side tells you nothing. Do not try to guess which is which: score what you see.
+Each pair shows the same screen of the same product, designed twice, in two different ways. Left and right are assigned at random for every pair, so a side tells you nothing. Do not try to guess how either was made: score what you see.
 
 Open `index.html` in a browser. Each side has a desktop capture (1440 × 900) and a mobile capture (390 × 844). Only the first screen of each is captured, as a user would see it before scrolling.
 
@@ -17,6 +17,9 @@ Score each side on its own first, against the table, then compare. A side can pa
 | `rhythm` | Space inside a group is smaller than space between groups. No region is crammed while the one beside it floats in empty space. The mobile capture keeps the same groups, without horizontal scrolling or clipped text. |
 | `alignment` | Blocks start on a few shared vertical lines. Numbers in columns align right and line up digit by digit. Nothing sits a few pixels off the line next to it. |
 | `fidelity` | It is clearly this product: the content is the product's own (names, figures, labels in its language), not generic filler. The screen keeps the job it had: every region a user needs on it is still there. |
+| `distinctive` | Cover the product name and logo: the design is still recognizable, by its type, color and one detail of its own. It does not read as a default template: a system or stock sans as the only face, one radius on every box, white cards with grey borders as the only surface. |
+| `craft` | The details are finished: figures in tabular numerals and aligned, one radius family, borders and shadows used the same way everywhere, visible marks for the selected item and the current page, icons centered on the text beside them, nothing clipped or overlapping. |
+| `composition` | The screen is laid out for its job, not filled: a layout that fits what the screen is for (a board for a pipeline, a ledger for invoices, a gallery for products) and one moment it leads with, built from the product's own data. A stack of equal boxes, one per region, fails. |
 
 ## Preference
 

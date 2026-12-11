@@ -1,8 +1,8 @@
 # Evals
 
-A repeatable check that Vitrina makes better screens than the same agent without it, and a record of how changes to the recipes move that result.
+A repeatable check that Vitrina makes better screens than the same agent without it, or than an earlier version of itself, and a record of how changes to the skill move that result.
 
-Each eval run gives an agent the same redesign request on five sample projects, twice: once with the skill and once without. The screens from both conditions are captured, shuffled into anonymous pairs, and scored by a person who does not know which side is which. The harness also records what the skill's own scripts measure on both conditions.
+Each eval run gives an agent the same redesign request on five sample projects, twice: once with the skill and once without, or once with the skill as it is and once with the skill at an earlier commit. The screens from both conditions are captured, shuffled into anonymous pairs, and scored by a person who does not know which side is which. The harness also records what the skill's own scripts measure on both conditions.
 
 ## Sample projects
 
@@ -20,7 +20,7 @@ Every project is small but real: its own data in seeds, fixtures or i18n files, 
 
 You need Node 18+, the agent you want to evaluate, and a Chromium-based browser for the screenshots (found automatically, or set `VITRINA_BROWSER`).
 
-1. **Prepare.** `node evals/run.mjs prepare` copies every project twice, into `<workspace>/<project>/with` and `/without`, and writes `evals/runs/<label>/tasks.md` with the exact prompt for each copy. The label defaults to the date and the commit; pass `--label` to choose one, and `--projects saas-dashboard,ats` for a subset. The workspace defaults to `vitrina-evals/<label>` in the system's temporary folder; pass `--workspace` to keep the copies somewhere else. It must be outside this repository, so neither agent finds the skill, or notes about it, in a parent folder.
+1. **Prepare.** `node evals/run.mjs prepare` copies every project twice, into `<workspace>/<project>/with` and `/without` (or `/head` and `/base` with `--baseline`), and writes `evals/runs/<label>/tasks.md` with the exact prompt for each copy. The label defaults to the date and the commit; pass `--label` to choose one, and `--projects saas-dashboard,ats` for a subset. The workspace defaults to `vitrina-evals/<label>` in the system's temporary folder; pass `--workspace` to keep the copies somewhere else. It must be outside this repository, so neither agent finds the skill, or notes about it, in a parent folder.
 2. **Run the agent.** Follow `tasks.md`: one new session per copy, started in that copy's folder, same agent and model for both conditions.
    - *With*: the skill installed, the request plus "Use vitrina." Stop when the gallery opens. Direction A of the explore run is the one judged, so the agent's own ordering counts.
    - *Without*: no design skill installed, the request plus where to write each screen (`eval-out/<screen>.html`).
@@ -37,16 +37,18 @@ You need Node 18+, the agent you want to evaluate, and a Chromium-based browser 
 | Measure | Where it comes from | Read it as |
 | --- | --- | --- |
 | Win rate | judge's preference per pair | share of pairs where the skill's screen was preferred, ties counting half. 50% means no difference |
-| Rubric with / without | judge's five pass/fail criteria | share of criteria passed, over every pair, for each condition |
+| Rubric | judge's eight pass/fail criteria: the five of the screen's basics, plus `distinctive`, `craft` and `composition` from the gate's rubric | share of criteria passed, over every pair, for each condition |
 | Blocks per screen | `slop-check.mjs` on each screen's HTML | anti-slop findings that block in the skill's own gate; lower is better |
 | Rendered blocks per screen | the capture probe | centered blocks, tiny targets, overflow on mobile, low contrast as rendered |
 | States | files next to each screen | share of loading, empty and error variants delivered |
 
 The automated measures favor the skill by design, since it is built to pass them; they show whether it still does after a change. The judge's scores are the result that matters.
 
-## Measuring a change to the recipes
+## Measuring a change to the skill
 
-Each result records the commit and a hash of `reference/directions/`. To measure a change, run one eval before it and one after, with the same agent, model and judge, and compare the two rows. One run of five projects gives 15 pairs: treat a move of less than about 15 points of win rate as noise, and look at the per-project numbers in the JSON before reading anything into it.
+Put the two versions side by side in one run: `node evals/run.mjs prepare --baseline <git ref>` copies each project into `/head` and `/base`, and writes the skill twice beside them, `_skills/head/vitrina` from this checkout and `_skills/base/vitrina` from the ref. Every session gets "Use vitrina." and its own copy of the skill, nothing else; the judge sees pairs of the two versions, and the win rate is the share of pairs `head` won. The result records both commits and both recipe hashes.
+
+Each result also records the commit and a hash of `reference/directions/`, so two separate runs, one before a change and one after, with the same agent, model and judge, can be compared row by row. One run of five projects gives 15 pairs: treat a move of less than about 15 points of win rate as noise, and look at the per-project numbers in the JSON before reading anything into it.
 
 ## Adding a project
 

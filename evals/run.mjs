@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Blind comparison of Vitrina against a baseline agent (evals/README.md).
+ * Blind comparison of Vitrina against a baseline (evals/README.md): the same agent without the
+ * skill, or, with --baseline, the skill as it was at another commit.
  *
  *   node evals/run.mjs list                               the sample projects
- *   node evals/run.mjs prepare [--label <l>] [--projects a,b] [--workspace <dir>]
+ *   node evals/run.mjs prepare [--label <l>] [--projects a,b] [--workspace <dir>] [--baseline <git ref>]
  *                                                         copies each project twice, outside the repo, and writes tasks.md
  *   node evals/run.mjs collect <label> [--no-capture]     finds each screen, checks it, takes screenshots
  *   node evals/run.mjs blind <label> [--seed <n>] [--force]
@@ -26,8 +27,10 @@ import { productTags } from '../skills/vitrina/scripts/discover.mjs';
 import { checkPreview, loadPreview } from '../skills/vitrina/scripts/slop-check.mjs';
 
 const EVALS = path.dirname(fileURLToPath(import.meta.url));
+/** The two conditions of a run: the skill against no skill, or the skill now against the skill at --baseline. */
 export const CONDITIONS = ['with', 'without'];
-export const CRITERIA = ['focal', 'hierarchy', 'rhythm', 'alignment', 'fidelity'];
+export const VERSIONS = ['head', 'base'];
+export const CRITERIA = ['focal', 'hierarchy', 'rhythm', 'alignment', 'fidelity', 'distinctive', 'craft', 'composition'];
 export const STATES = ['loading', 'empty', 'error'];
 const VIEWPORTS = ['desktop', 'mobile'];
 const LABEL = /^[a-z0-9][a-z0-9.-]{0,63}$/;
@@ -129,19 +132,44 @@ export function outputSentence(project) {
   return `Show the redesign as standalone HTML pages with their CSS, one per screen: ${list}. Use the project's real content.`;
 }
 
-/** The prompt each condition gets, word for word. */
-export function promptsFor(project) {
-  return {
-    with: `${project.prompt}\n\nUse vitrina.`,
-    without: `${project.prompt}\n\n${outputSentence(project)}`,
-  };
+/** The prompt each condition gets, word for word. Two versions of the skill get the same one. */
+export function promptsFor(project, { versions = false } = {}) {
+  const skill = `${project.prompt}\n\nUse vitrina.`;
+  if (versions) return { head: skill, base: skill };
+  return { with: skill, without: `${project.prompt}\n\n${outputSentence(project)}` };
 }
 
-function tasksMarkdown(label, projects, workspace) {
+/** Writes skills/vitrina as it is at a git ref into `to`. Returns the ref's short commit. */
+export function exportSkill(ref, to, { repo = path.resolve(EVALS, '..') } = {}) {
+  const git = (args, encoding = 'utf8') => execFileSync('git', args, { cwd: repo, encoding, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+  let commit;
+  try {
+    commit = git(['rev-parse', '--short', `${ref}^{commit}`]).trim();
+  } catch {
+    throw new Error(`Unknown git ref "${ref}": fetch it, or name a commit this clone has.`);
+  }
+  const files = git(['ls-tree', '-r', '-z', '--name-only', commit, '--', 'skills/vitrina']).split('\0').filter(Boolean);
+  if (!files.length) throw new Error(`${ref} has no skills/vitrina.`);
+  for (const file of files) {
+    const dst = path.join(to, ...file.split('/').slice(2));
+    mkdirSync(path.dirname(dst), { recursive: true });
+    writeFileSync(dst, git(['show', `${commit}:${file}`], 'buffer'));
+  }
+  return commit;
+}
+
+function tasksMarkdown(label, projects, workspace, baseline = null) {
   const lines = [`# Eval ${label}`, '', 'Run every task in a new agent session, in the folder it names, with nothing else open. Use the same agent and model for both conditions. Answer any question with the default the agent proposes.', ''];
+  if (baseline) lines.push(`Both conditions use Vitrina: \`head\` the skill as it is in this checkout, \`base\` the skill at ${baseline.ref} (${baseline.commit}). Give each session only its own copy of the skill.`, '');
   for (const p of projects) {
-    const prompts = promptsFor(p);
+    const prompts = promptsFor(p, { versions: Boolean(baseline) });
     lines.push(`## ${p.id} · ${p.name} (${p.kind})`, '');
+    if (baseline) {
+      for (const c of VERSIONS) {
+        lines.push(`### ${c}`, '', `Folder: \`${toPosix(path.join(workspace, p.id, c))}\``, '', `Install the skill in \`${toPosix(path.join(workspace, '_skills', c, 'vitrina'))}\` for this session, and no other design skill, then send:`, '', ...prompts[c].split('\n').map((l) => `> ${l}`), '', 'Stop when the gallery opens. The eval reads direction A of the explore run.', '');
+      }
+      continue;
+    }
     lines.push('### With Vitrina', '', `Folder: \`${toPosix(path.join(workspace, p.id, 'with'))}\``, '', 'Install the skill for this session (`npx skills add Arenx3/vitrina`, or the local checkout), then send:', '', ...prompts.with.split('\n').map((l) => `> ${l}`), '', 'Stop when the gallery opens. The eval reads direction A of the explore run.', '');
     lines.push('### Without (baseline)', '', `Folder: \`${toPosix(path.join(workspace, p.id, 'without'))}\``, '', 'Make sure no design skill is installed for this session, then send:', '', ...prompts.without.split('\n').map((l) => `> ${l}`), '');
   }
@@ -158,7 +186,7 @@ const inside = (child, parent) => {
  * Copies each project into <workspace>/<id>/with and /without and writes the tasks to runs/<label>.
  * The copies live outside this repository so neither agent finds the skill or its notes up the tree.
  */
-export function prepare(base, { label = null, projects: only = null, workspace = null, now = new Date() } = {}) {
+export function prepare(base, { label = null, projects: only = null, workspace = null, baseline = null, now = new Date() } = {}) {
   const paths = pathsFor(base);
   const commit = gitCommit(EVALS);
   const id = label ?? `${now.toISOString().slice(0, 10)}-${commit}`;
@@ -175,10 +203,19 @@ export function prepare(base, { label = null, projects: only = null, workspace =
     if (unknown.length) throw new Error(`Unknown project ${unknown.join(', ')}: ${projects.map((p) => p.id).join(', ')}`);
     projects = projects.filter((p) => only.includes(p.id));
   }
-  for (const p of projects) for (const c of CONDITIONS) copyTree(p.dir, path.join(copies, p.id, c), new Set(['eval.json']));
-  writeJson(path.join(runDir, 'eval-run.json'), { version: 1, label: id, commit, recipes: recipesHash(paths.skill), created: now.toISOString(), workspace: toPosix(copies), projects: projects.map((p) => p.id) });
-  writeFileSync(path.join(runDir, 'tasks.md'), tasksMarkdown(id, projects, copies));
-  return { label: id, runDir, workspace: copies, projects: projects.map((p) => p.id) };
+  const conditions = baseline ? VERSIONS : CONDITIONS;
+  let against = null;
+  if (baseline) {
+    // Each version of the skill gets its own copy beside the projects; the sessions are told which one to load.
+    const baseSkill = path.join(copies, '_skills', 'base', 'vitrina');
+    const baseCommit = exportSkill(baseline, baseSkill);
+    copyTree(paths.skill, path.join(copies, '_skills', 'head', 'vitrina'));
+    against = { ref: baseline, commit: baseCommit, recipes: recipesHash(baseSkill) };
+  }
+  for (const p of projects) for (const c of conditions) copyTree(p.dir, path.join(copies, p.id, c), new Set(['eval.json']));
+  writeJson(path.join(runDir, 'eval-run.json'), { version: 1, label: id, commit, recipes: recipesHash(paths.skill), created: now.toISOString(), workspace: toPosix(copies), projects: projects.map((p) => p.id), conditions, baseline: against });
+  writeFileSync(path.join(runDir, 'tasks.md'), tasksMarkdown(id, projects, copies, against));
+  return { label: id, runDir, workspace: copies, projects: projects.map((p) => p.id), conditions, baseline: against };
 }
 
 // ---------------------------------------------------------------------------
@@ -253,11 +290,12 @@ export async function collect(base, label, { capture = true, executable = findBr
   const projects = loadProjects(base).filter((p) => meta.projects.includes(p.id));
   const shots = capture && executable ? await launch(executable) : null;
   const page = shots ? await shots.open() : null;
-  const metrics = { version: 1, label, captured: Boolean(page), browser: shots?.browser ?? null, projects: {} };
+  const conditions = meta.conditions ?? CONDITIONS;
+  const metrics = { version: 1, label, conditions, captured: Boolean(page), browser: shots?.browser ?? null, projects: {} };
   try {
     for (const p of projects) {
       const entry = { kind: p.kind, viewport: p.viewport ?? 'desktop', conditions: {} };
-      for (const condition of CONDITIONS) {
+      for (const condition of conditions) {
         const dir = path.join(workspace, p.id, condition);
         const where = locate(dir, p, condition);
         const result = { found: false, run: where?.run ?? null, direction: where?.direction ?? null, screens: {} };
@@ -359,6 +397,7 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
   const metrics = readJson(path.join(runDir, 'metrics.json'));
   if (!metrics) throw new Error(`No metrics for "${label}": run collect first.`);
   if (!metrics.captured) throw new Error('collect ran without screenshots: run it again with a browser (VITRINA_BROWSER) to build blind pairs.');
+  const [first, second] = readJson(path.join(runDir, 'eval-run.json'))?.conditions ?? metrics.conditions ?? CONDITIONS;
   const blindDir = path.join(runDir, 'blind');
   const existing = readJson(path.join(blindDir, 'scores.json'));
   if (existing && !force && Object.values(existing.pairs ?? {}).some((p) => p.preference !== null || CRITERIA.some((c) => p.left?.[c] !== null || p.right?.[c] !== null))) {
@@ -370,8 +409,8 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
     const project = projects.find((p) => p.id === id);
     if (!project) continue;
     for (const s of project.screens) {
-      const a = entry.conditions.with?.screens[s.id];
-      const b = entry.conditions.without?.screens[s.id];
+      const a = entry.conditions[first]?.screens[s.id];
+      const b = entry.conditions[second]?.screens[s.id];
       if (a?.shots && b?.shots) candidates.push({ project: id, screen: s.id, context: `${entry.kind} · ${s.name}` });
     }
   }
@@ -386,8 +425,8 @@ export function blind(base, label, { seed = Date.now() % 2147483647, force = fal
   const sheet = { version: 1, label, judge: '', criteria: CRITERIA, pairs: {} };
   const pairs = candidates.map((c, i) => {
     const id = `p${String(i + 1).padStart(2, '0')}`;
-    const left = rand() < 0.5 ? 'with' : 'without';
-    const right = left === 'with' ? 'without' : 'with';
+    const left = rand() < 0.5 ? first : second;
+    const right = left === first ? second : first;
     for (const [side, condition] of [['left', left], ['right', right]]) {
       const shots = metrics.projects[c.project].conditions[condition].screens[c.screen].shots;
       for (const viewport of VIEWPORTS) {
@@ -434,14 +473,15 @@ export function summarizeScores({ sheet, key, metrics, meta }) {
   if (errors.length) throw new Error(`The score sheet is not complete:\n  ${errors.join('\n  ')}`);
   const unknown = Object.keys(sheet.pairs).filter((id) => !key.pairs[id]);
   if (unknown.length) throw new Error(`Pairs not in the key: ${unknown.join(', ')}. Was blind run again after the sheet was copied?`);
+  const [first, second] = meta.conditions ?? CONDITIONS;
   const tally = () => ({ wins: 0, losses: 0, ties: 0, passes: Object.fromEntries(CRITERIA.map((c) => [c, 0])), pairs: 0 });
   const overall = tally();
   const otherSide = { left: 'right', right: 'left' };
   const byProject = {};
-  const rubric = { with: Object.fromEntries(CRITERIA.map((c) => [c, 0])), without: Object.fromEntries(CRITERIA.map((c) => [c, 0])) };
+  const rubric = { [first]: Object.fromEntries(CRITERIA.map((c) => [c, 0])), [second]: Object.fromEntries(CRITERIA.map((c) => [c, 0])) };
   for (const [id, p] of Object.entries(sheet.pairs)) {
     const k = key.pairs[id];
-    const withSide = k.left === 'with' ? 'left' : 'right';
+    const withSide = k.left === first ? 'left' : 'right';
     const t = (byProject[k.project] ??= { ...tally(), passesWithout: Object.fromEntries(CRITERIA.map((c) => [c, 0])) });
     for (const target of [overall, t]) {
       target.pairs++;
@@ -450,15 +490,15 @@ export function summarizeScores({ sheet, key, metrics, meta }) {
       else target.losses++;
     }
     for (const c of CRITERIA) {
-      if (p[withSide][c]) { rubric.with[c]++; t.passes[c]++; }
-      if (p[otherSide[withSide]][c]) { rubric.without[c]++; t.passesWithout[c]++; }
+      if (p[withSide][c]) { rubric[first][c]++; t.passes[c]++; }
+      if (p[otherSide[withSide]][c]) { rubric[second][c]++; t.passesWithout[c]++; }
     }
   }
   const n = overall.pairs;
   const rubricRates = (counts, pairs) => ({ ...Object.fromEntries(CRITERIA.map((c) => [c, rate(counts[c], pairs)])), overall: rate(CRITERIA.reduce((s, c) => s + counts[c], 0), pairs * CRITERIA.length) });
 
   const automated = {};
-  for (const condition of CONDITIONS) {
+  for (const condition of [first, second]) {
     const screens = Object.values(metrics.projects).flatMap((e) => Object.values(e.conditions[condition]?.screens ?? {})).filter((s) => s.file);
     const expected = Object.values(metrics.projects).reduce((s, e) => s + Object.keys(e.conditions[condition]?.screens ?? {}).length, 0);
     const sum = (f) => screens.reduce((s, x) => s + f(x), 0);
@@ -479,15 +519,17 @@ export function summarizeScores({ sheet, key, metrics, meta }) {
     commit: meta.commit,
     recipes: meta.recipes,
     created: meta.created,
+    conditions: [first, second],
+    baseline: meta.baseline ?? null,
     judge: String(sheet.judge ?? '').trim() || 'unnamed',
     pairs: n,
-    preference: { with: overall.wins, without: overall.losses, tie: overall.ties, winRate: rate(overall.wins + overall.ties / 2, n) },
-    rubric: { with: rubricRates(rubric.with, n), without: rubricRates(rubric.without, n) },
+    preference: { [first]: overall.wins, [second]: overall.losses, tie: overall.ties, winRate: rate(overall.wins + overall.ties / 2, n) },
+    rubric: { [first]: rubricRates(rubric[first], n), [second]: rubricRates(rubric[second], n) },
     automated,
     projects: Object.fromEntries(Object.entries(byProject).sort().map(([id, t]) => [id, {
       pairs: t.pairs,
-      preference: { with: t.wins, without: t.losses, tie: t.ties, winRate: rate(t.wins + t.ties / 2, t.pairs) },
-      rubric: { with: rubricRates(t.passes, t.pairs).overall, without: rubricRates(t.passesWithout, t.pairs).overall },
+      preference: { [first]: t.wins, [second]: t.losses, tie: t.ties, winRate: rate(t.wins + t.ties / 2, t.pairs) },
+      rubric: { [first]: rubricRates(t.passes, t.pairs).overall, [second]: rubricRates(t.passesWithout, t.pairs).overall },
     }])),
   };
 }
@@ -496,12 +538,14 @@ const pct = (x) => (x === null || x === undefined ? '–' : `${Math.round(x * 10
 const num = (x) => (x === null || x === undefined ? '–' : String(x));
 
 const TABLE_HEAD = [
-  '| Label | Commit | Recipes | Judge | Pairs | Win rate | Rubric with | Rubric without | Blocks/screen with | Blocks/screen without | States with | States without |',
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  '| Label | Commit | Recipes | Against | Judge | Pairs | Win rate | Rubric | Rubric against | Blocks/screen | Blocks/screen against | States | States against |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
 ];
 
 export function resultRow(r) {
-  return `| ${r.label} | ${r.commit} | ${r.recipes} | ${r.judge.replace(/\|/g, '/')} | ${r.pairs} | ${pct(r.preference.winRate)} | ${pct(r.rubric.with.overall)} | ${pct(r.rubric.without.overall)} | ${num(r.automated.with.blockPerScreen)} | ${num(r.automated.without.blockPerScreen)} | ${pct(r.automated.with.statesCoverage)} | ${pct(r.automated.without.statesCoverage)} |`;
+  const [a, b] = r.conditions ?? CONDITIONS;
+  const against = r.baseline ? `${r.baseline.commit} (${r.baseline.recipes})` : 'no skill';
+  return `| ${r.label} | ${r.commit} | ${r.recipes} | ${against} | ${r.judge.replace(/\|/g, '/')} | ${r.pairs} | ${pct(r.preference.winRate)} | ${pct(r.rubric[a].overall)} | ${pct(r.rubric[b].overall)} | ${num(r.automated[a].blockPerScreen)} | ${num(r.automated[b].blockPerScreen)} | ${pct(r.automated[a].statesCoverage)} | ${pct(r.automated[b].statesCoverage)} |`;
 }
 
 /** Rewrites the history table in results/README.md from every result file, oldest first. */
@@ -541,24 +585,25 @@ export function score(base, label) {
 
 const USAGE = `Usage:
   node evals/run.mjs list
-  node evals/run.mjs prepare [--label <label>] [--projects a,b] [--workspace <dir>]
+  node evals/run.mjs prepare [--label <label>] [--projects a,b] [--workspace <dir>] [--baseline <git ref>]
   node evals/run.mjs collect <label> [--no-capture]
   node evals/run.mjs blind <label> [--seed <n>] [--force]
   node evals/run.mjs score <label>`;
 
 function parseArgs(args) {
   const [command, ...rest] = args;
-  const opts = { command, label: null, projects: null, workspace: null, capture: true, seed: null, force: false };
+  const opts = { command, label: null, projects: null, workspace: null, baseline: null, capture: true, seed: null, force: false };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--no-capture') opts.capture = false;
     else if (a === '--force') opts.force = true;
-    else if (a === '--label' || a === '--projects' || a === '--seed' || a === '--workspace') {
+    else if (a === '--label' || a === '--projects' || a === '--seed' || a === '--workspace' || a === '--baseline') {
       const value = rest[i + 1];
       if (value === undefined || value.startsWith('--')) return { error: `${a} needs a value` };
       i++;
       if (a === '--label') opts.label = value;
       else if (a === '--workspace') opts.workspace = value;
+      else if (a === '--baseline') opts.baseline = value;
       else if (a === '--projects') opts.projects = value.split(',').map((s) => s.trim()).filter(Boolean);
       else if (!/^\d+$/.test(value)) return { error: '--seed takes a whole number' };
       else opts.seed = Number(value);
@@ -581,12 +626,13 @@ export async function main(args, { log = console.log, error = console.error, bas
     if (opts.command === 'list') {
       for (const p of loadProjects(base)) log(`${p.id.padEnd(16)} ${p.kind} · ${p.name} · ${p.locale} · ${p.screens.map((s) => s.id).join(', ')}`);
     } else if (opts.command === 'prepare') {
-      const r = prepare(base, { label: opts.label, projects: opts.projects, workspace: opts.workspace });
-      log(`Prepared ${r.label}: ${r.projects.length} project${r.projects.length === 1 ? '' : 's'}, two copies each, in ${toPosix(r.workspace)}.`);
+      const r = prepare(base, { label: opts.label, projects: opts.projects, workspace: opts.workspace, baseline: opts.baseline });
+      log(`Prepared ${r.label}: ${r.projects.length} project${r.projects.length === 1 ? '' : 's'}, two copies each (${r.conditions.join(', ')}), in ${toPosix(r.workspace)}.`);
+      if (r.baseline) log(`Base: the skill at ${r.baseline.ref} (${r.baseline.commit}), in _skills/base/vitrina; head: this checkout, in _skills/head/vitrina.`);
       log(`Tasks: ${toPosix(path.relative(process.cwd(), path.join(r.runDir, 'tasks.md')))}`);
     } else if (opts.command === 'collect') {
       const m = await collect(base, opts.label, { capture: opts.capture, log });
-      const missing = Object.entries(m.projects).flatMap(([id, e]) => CONDITIONS.filter((c) => !e.conditions[c].found).map((c) => `${id} · ${c}`));
+      const missing = Object.entries(m.projects).flatMap(([id, e]) => m.conditions.filter((c) => !e.conditions[c].found).map((c) => `${id} · ${c}`));
       log(`Collected ${opts.label}${m.captured ? ` with screenshots (${m.browser})` : ', checks only (no screenshots)'}.`);
       if (missing.length) log(`No output found for: ${missing.join(', ')}.`);
     } else if (opts.command === 'blind') {
@@ -594,8 +640,10 @@ export async function main(args, { log = console.log, error = console.error, bas
       log(`${r.pairs} blind pairs in ${toPosix(path.relative(process.cwd(), r.blindDir))} (seed ${r.seed}). Give that folder, and nothing else, to the judge.`);
     } else {
       const r = score(base, opts.label);
-      log(`${r.label}: Vitrina preferred in ${r.preference.with} of ${r.pairs} pairs, baseline in ${r.preference.without}, ${r.preference.tie} ties (win rate ${pct(r.preference.winRate)}).`);
-      log(`Rubric: ${pct(r.rubric.with.overall)} with, ${pct(r.rubric.without.overall)} without. Recorded in evals/results/${r.label}.json.`);
+      const [a, b] = r.conditions;
+      const names = r.baseline ? { [a]: 'head', [b]: `base (${r.baseline.commit})` } : { [a]: 'Vitrina', [b]: 'baseline' };
+      log(`${r.label}: ${names[a]} preferred in ${r.preference[a]} of ${r.pairs} pairs, ${names[b]} in ${r.preference[b]}, ${r.preference.tie} ties (win rate ${pct(r.preference.winRate)}).`);
+      log(`Rubric: ${pct(r.rubric[a].overall)} ${names[a]}, ${pct(r.rubric[b].overall)} ${names[b]}. Recorded in evals/results/${r.label}.json.`);
     }
     return 0;
   } catch (err) {
