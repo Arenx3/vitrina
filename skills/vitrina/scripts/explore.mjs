@@ -669,7 +669,7 @@ export function buildTasks(root, runId, brief, plan) {
       `- Brief: ${abs(root, '.vitrina', 'brief.json')} (screens, regions, content, locale).`,
       `- Write: ${files.join(', ')}.`,
       `- Navigation: ${design.composition.navigation}.`,
-      '- Screens. The regions in the brief are the content; the recipe composes the layout:',
+      '- Screens. The regions in the brief are the content; the recipe composes the layout; mark each hero moment with data-hero:',
       ...screens,
       `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
       `- Patterns: ${abs(REFERENCE, 'patterns')}/<id>.md has the measured HTML and CSS of each pattern named above; copy it, keep its anatomy and accessibility, swap in the brief's records and restyle it by the Craft bullets.`,

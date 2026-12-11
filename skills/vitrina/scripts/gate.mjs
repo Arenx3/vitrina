@@ -21,7 +21,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { checkAxes, checkVariation } from './axes.mjs';
-import { captureDirection, findBrowser, launch } from './capture.mjs';
+import { MAX_LAYOUT_SIMILARITY, captureDirection, findBrowser, launch, layoutSimilarity } from './capture.mjs';
 import { checkTokens, oklchOf } from './contrast.mjs';
 import { checkDistance } from './explore.mjs';
 import { latestRunId, readRun } from './serve.mjs';
@@ -50,6 +50,49 @@ export function acceptedWarnings(run) {
       if (typeof w?.check === 'string' && typeof w.reason === 'string' && w.reason.trim()) map.set(w.check.trim().toLowerCase(), w.reason.trim());
     }
     out.set(d.id, map);
+  }
+  return out;
+}
+
+/** The rubric criteria of reference/gate.md, as run.json `directions[].rubric` names them. */
+export const RUBRIC = Object.freeze(['focal point', 'hierarchy', 'spacing rhythm', 'alignment', 'states', 'distinctive', 'craft', 'composition']);
+/** The score every rubric criterion needs, on a scale of 1 to 5. */
+export const MIN_RUBRIC_SCORE = 4;
+
+/** Problems with one direction's recorded rubric scores; none when it records no rubric. */
+export function checkRubric(rubric) {
+  if (rubric === undefined || rubric === null) return [];
+  if (typeof rubric !== 'object' || Array.isArray(rubric)) return [`rubric must map each criterion to a score: ${RUBRIC.join(', ')}`];
+  const problems = [];
+  const scores = new Map(Object.entries(rubric).map(([k, v]) => [k.trim().toLowerCase(), v]));
+  for (const key of scores.keys()) if (!RUBRIC.includes(key)) problems.push(`"${key}" is not a rubric criterion`);
+  const missing = RUBRIC.filter((c) => !scores.has(c));
+  if (missing.length) problems.push(`not scored: ${missing.join(', ')}`);
+  for (const c of RUBRIC) {
+    if (!scores.has(c)) continue;
+    const v = scores.get(c);
+    if (!Number.isInteger(v) || v < 1 || v > 5) problems.push(`${c}: ${JSON.stringify(v)} is not a score from 1 to 5`);
+    else if (v < MIN_RUBRIC_SCORE) problems.push(`${c} scored ${v}; every criterion needs ${MIN_RUBRIC_SCORE} or more`);
+  }
+  return problems;
+}
+
+/**
+ * Pairs of directions whose default screens share their layout: the mean similarity over the screens
+ * both captured reaches MAX_LAYOUT_SIMILARITY. `directions`: [{ letter, name, layouts: { screen: cells } }].
+ */
+export function sameStructure(directions) {
+  const out = [];
+  for (let j = 1; j < directions.length; j++) {
+    for (let i = 0; i < j; i++) {
+      const a = directions[i];
+      const b = directions[j];
+      if (!a.layouts || !b.layouts) continue;
+      const shared = Object.keys(a.layouts).filter((s) => b.layouts[s]).sort();
+      if (!shared.length) continue;
+      const similarity = shared.reduce((sum, s) => sum + layoutSimilarity(a.layouts[s], b.layouts[s]), 0) / shared.length;
+      if (similarity >= MAX_LAYOUT_SIMILARITY) out.push({ a, b, similarity, screens: shared });
+    }
   }
   return out;
 }
@@ -91,6 +134,7 @@ export async function runGate(root, runId, { capture = true, executable, log = (
   const source = run.command === 'refine' && runJson.parent && runJson.from
     ? readJson(path.join(root, '.vitrina', 'runs', String(runJson.parent), String(runJson.from), 'tokens.json'))
     : null;
+  const rubricOf = new Map((Array.isArray(runJson.directions) ? runJson.directions : []).filter((d) => d && d.rubric !== undefined).map((d) => [d.id, d.rubric]));
   const variationOf = new Map((Array.isArray(runJson.directions) ? runJson.directions : []).map((d) => [d?.id, d?.variation]));
 
   const directions = [];
@@ -113,7 +157,10 @@ export async function runGate(root, runId, { capture = true, executable, log = (
           for (const detail of problems) findings.push({ check: 'Variation rule', level: 'block', file: 'tokens.json', line: null, detail, source: 'variation' });
         }
       }
+      for (const detail of checkRubric(rubricOf.get(d.id))) findings.push({ check: 'Rubric score', level: 'block', file: 'run.json', line: null, detail, source: 'rubric' });
       let sheets = [];
+      let layouts = null;
+      let measures = null;
       if (page) {
         const out = path.join(outRoot, d.id);
         rmSync(out, { recursive: true, force: true });
@@ -121,20 +168,33 @@ export async function runGate(root, runId, { capture = true, executable, log = (
           const captured = await captureDirection(page, dir, out, { screens, name: `${d.letter} · ${d.name}`, mode: d.mode });
           findings.push(...captured.findings);
           sheets = captured.sheets.map((s) => toPosix(path.relative(root, s)));
+          layouts = captured.layouts;
+          measures = captured.measures;
         } catch (err) {
           findings.push({ check: 'Capture failed', level: 'warn', file: null, line: null, detail: err.message, source: 'rendered' });
         }
       }
-      const mine = accepted.get(d.id) ?? new Map();
-      for (const f of findings) if (f.level === 'warn' && mine.has(f.check.toLowerCase())) f.accepted = mine.get(f.check.toLowerCase());
-      const acceptedChecks = new Set(findings.filter((f) => f.accepted).map((f) => f.check));
-      if (acceptedChecks.size > MAX_ACCEPTED) findings.push({ check: 'Too many exceptions', level: 'block', file: 'run.json', line: null, detail: `${acceptedChecks.size} warnings accepted (${[...acceptedChecks].join(', ')}); at most ${MAX_ACCEPTED} per direction`, source: 'gate' });
-      const blocks = findings.filter((f) => f.level === 'block').length;
-      const open = findings.filter((f) => f.level === 'warn' && !f.accepted).length;
-      directions.push({ id: d.id, letter: d.letter, name: d.name, status: blocks || open ? 'fail' : 'pass', blocks, openWarnings: open, findings, sheets });
+      directions.push({ id: d.id, letter: d.letter, name: d.name, status: null, blocks: 0, openWarnings: 0, findings, sheets, measures, rubric: rubricOf.get(d.id) ?? null, layouts });
     }
   } finally {
     if (browser) await browser.close();
+  }
+
+  if (run.command === 'explore') {
+    for (const { a, b, similarity, screens: shared } of sameStructure(directions)) {
+      b.findings.push({ check: 'Same structure', level: 'block', file: null, line: null, detail: `shares ${Math.round(similarity * 100)}% of its layout with ${a.letter} · ${a.name} on ${shared.join(', ')}; compose each screen by its recipe, not by another direction`, source: 'structure' });
+    }
+  }
+  for (const d of directions) {
+    const { findings } = d;
+    const mine = accepted.get(d.id) ?? new Map();
+    for (const f of findings) if (f.level === 'warn' && mine.has(f.check.toLowerCase())) f.accepted = mine.get(f.check.toLowerCase());
+    const acceptedChecks = new Set(findings.filter((f) => f.accepted).map((f) => f.check));
+    if (acceptedChecks.size > MAX_ACCEPTED) findings.push({ check: 'Too many exceptions', level: 'block', file: 'run.json', line: null, detail: `${acceptedChecks.size} warnings accepted (${[...acceptedChecks].join(', ')}); at most ${MAX_ACCEPTED} per direction`, source: 'gate' });
+    d.blocks = findings.filter((f) => f.level === 'block').length;
+    d.openWarnings = findings.filter((f) => f.level === 'warn' && !f.accepted).length;
+    d.status = d.blocks || d.openWarnings ? 'fail' : 'pass';
+    delete d.layouts;
   }
 
   const report = {

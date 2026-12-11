@@ -15,7 +15,7 @@ For each direction it runs, in order:
 
 1. **Token contrast**, `scripts/contrast.mjs`: every text and surface pair in [color.md](color.md) "Contrast minimums", in both modes, from `tokens.json`. Text roles must be opaque and every color must be inside the sRGB gamut.
 2. **Static checks**, `scripts/slop-check.mjs`: the anti-slop signals that can be read from HTML and CSS, plus the preview rules below.
-3. **Rendered checks**, `scripts/capture.mjs`: each screen loaded in a headless browser with reduced motion, measured, and captured: the default variant in its designed mode on desktop (1440 × 900) and mobile (390 × 844), the other mode on desktop, and the loading, empty and error variants. Then one contact sheet per screen.
+3. **Rendered checks**, `scripts/capture.mjs`: each screen loaded in a headless browser with reduced motion, measured, and captured: the default variant in its designed mode on desktop (1440 × 900) and mobile (390 × 844), the other mode on desktop, and the loading, empty and error variants. On the default desktop capture it also measures the design: type contrast, the hero moment, the surface treatments and the template fingerprint; in an `explore` run it then compares the directions' layouts. Then one contact sheet per screen.
 
 It prints one line per direction, `pass` or `FAIL`, with each open finding as `level check · file:line · detail`, then the contact sheet paths. The full report is `.vitrina/gate/<run>/gate.json`, next to the captures. It exits 1 when any direction fails.
 
@@ -57,9 +57,16 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Reduced motion | no `@media (prefers-reduced-motion: reduce)` block ([motion.md](motion.md)) | block |
 | Horizontal overflow | the mobile capture is wider than 390 px | block |
 | Text contrast | a rendered text below 4.5:1 against what it actually sits on; 3:1 for large text and `text-subtle` | block |
+| No hero moment | a default screen with no element carrying `data-hero`, or with more than one ([build.md](build.md)) | block |
+| Hero moment | the `data-hero` element hidden, or starting below the first 900 px of the desktop capture; it warns instead when it covers less than 2.5% of that first screen | block |
+| Weak type contrast | on the desktop capture, the largest text under 2× the body size (the size that carries the most characters) | block |
+| Template fingerprint | on the desktop capture, all three: one default sans family (Inter, Roboto, Arial, Helvetica, Segoe UI, `system-ui` and the like), one radius on every rounded box and control, grey-bordered boxes on one background as the only surface; two of the three warn | block |
+| Same structure | in an `explore` run, two directions whose desktop captures share 75% or more of their layout lines on the screens they both have, after aligning for a change of density | block |
+| Rubric score | a score in `run.json` `directions[].rubric` under 4, outside 1–5, a criterion missing or one that is not in the rubric below | block |
 | Language | `<html lang>` missing or different from the brief's locale | warn |
 | Loading state | the loading variant has no `aria-busy="true"` region | warn |
 | Error state | the error variant has no retry or recovery button | warn |
+| Single surface | on the desktop capture, one surface treatment or none: every region sits on the same box (background, border, shadow and radius) | warn |
 | Script error | a preview throws while loading | warn |
 | Capture failed | the browser could not load or capture a preview | warn |
 
@@ -71,7 +78,7 @@ With no browser, the gate still runs the token and static checks; the report lis
 
 ## Rubric
 
-After the scripts pass, open each contact sheet (`.vitrina/gate/<run>/<direction>/sheet-<screen>.png`) and score the five criteria. The sheet shows, in its first row, the desktop capture in the designed mode, the mobile capture and the same desktop capture blurred and greyed for the squint test; in its second row, the other mode and the loading, empty and error variants.
+After the scripts pass, open each contact sheet (`.vitrina/gate/<run>/<direction>/sheet-<screen>.png`) and score each criterion from 1 to 5. The sheet shows, in its first row, the desktop capture in the designed mode, the mobile capture and the same desktop capture blurred and greyed for the squint test; in its second row, the other mode and the loading, empty and error variants.
 
 | Criterion | Look at | Passes when |
 | --- | --- | --- |
@@ -80,8 +87,13 @@ After the scripts pass, open each contact sheet (`.vitrina/gate/<run>/<direction
 | Spacing rhythm | desktop and mobile | space inside a group is visibly smaller than space between groups ([layout.md](layout.md) proximity rule); no region is crammed while a neighbor floats in empty space; the mobile capture keeps the same grouping |
 | Alignment | desktop | content blocks start on at most 3 vertical lines ([layout.md](layout.md)); numeric columns and row actions align right; nothing is off by a few pixels from the line beside it |
 | States | second row | the other mode keeps the same hierarchy with no washed-out or glaring surface; loading mirrors the layout it replaces; empty and error follow [states.md](states.md), with their message centered in the data region (or beside its drawing) and the toolbar still visible |
+| Distinctive | desktop, with the product name covered | the direction is recognizable by its signature, type and composition alone; next to the other directions of the run it could not be mistaken for one of them recolored |
+| Craft | desktop at full size | every Craft detail of the recipe that applies to the screen is visible: the numerals, rules, states of rows and controls, the small marks the recipe names |
+| Composition | desktop and mobile | the screen is laid out by its recipe's composition and its hero moment, not a stack of equal boxes filled with the brief's regions; the mobile capture recomposes it rather than shrinking it |
 
-Also check the direction against its own recipe: the signature element is present and visible at first glance, and the axis positions in `run.json` are what the captures show. A direction that passes every script but fails a criterion is rebuilt like any other failure.
+A score of 5 means nothing to fix, 4 a detail to polish, 3 or less a visible problem. Every criterion needs 4 or more. Record the scores in `run.json` `directions[].rubric` as [runs.md](runs.md) shows and run the gate again: it blocks any score under 4 as "Rubric score".
+
+Also check the direction against its own recipe: the signature element is present and visible at first glance, and the axis positions in `run.json` are what the captures show. A direction that passes every script but fails a criterion is rebuilt like any other failure; score it again after the rebuild.
 
 ## Rebuilding
 

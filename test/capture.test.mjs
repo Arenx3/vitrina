@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { captureDirection, findBrowser, judgeProbe, launch } from '../skills/vitrina/scripts/capture.mjs';
+import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, judgeDesign, judgeProbe, launch, layoutLines, layoutSimilarity } from '../skills/vitrina/scripts/capture.mjs';
 import { cleanPreview, recipe, writeRun } from './helpers/preview.mjs';
 
 const text = (over = {}) => ({
@@ -81,6 +81,88 @@ describe('judgeProbe', () => {
   });
 });
 
+describe('judgeDesign', () => {
+  const surface = (over = {}) => ({ x: 0, y: 0, w: 400, h: 200, bg: 'rgb(255, 255, 255)', border: null, shadow: true, radius: 8, ...over });
+  // A designed default screen: a 30px figure over 14px body, a hero in view, a sidebar and two kinds of card.
+  const designed = (over = {}) => ({
+    ...probe(),
+    texts: [text({ size: 30, length: 4, family: 'ibm plex sans' }), ...Array.from({ length: 8 }, (_, i) => text({ block: i + 1, size: 14, length: 40, family: 'ibm plex sans' }))],
+    hero: { x: 240, y: 120, w: 900, h: 140 },
+    surfaces: [surface({ w: 224, h: 900, shadow: false, radius: 0, bg: 'rgb(250, 250, 250)' }), surface(), surface({ x: 420, bg: 'rgb(240, 244, 255)', shadow: false })],
+    radii: [6, 6],
+    ...over,
+  });
+  const levels = (findings) => findings.map((f) => `${f.check}:${f.level}`);
+
+  it('passes a designed screen and measures it', () => {
+    assert.deepEqual(judgeDesign(designed(), { viewport: 'desktop' }), []);
+    assert.deepEqual(designMeasures(designed()), { body: 14, largest: 30, typeContrast: 2.14, surfaces: 3, families: 1, signals: [] });
+  });
+
+  it('blocks weak type contrast measured against the body, not the smallest text', () => {
+    const weak = designed({ texts: [text({ size: 24, length: 4 }), ...Array.from({ length: 8 }, (_, i) => text({ block: i + 1, size: 14, length: 40 })), text({ block: 9, size: 11, length: 3 })] });
+    assert.deepEqual(levels(judgeDesign(weak)), ['Weak type contrast:block']);
+    assert.match(judgeDesign(weak)[0].detail, /^the largest text is 24px, 1\.71× the 14px body/);
+  });
+
+  it('blocks a hidden hero or one below the first screen, and warns on a small one', () => {
+    assert.deepEqual(levels(judgeDesign(designed({ hero: { hidden: true } }))), ['Hero moment:block']);
+    assert.deepEqual(levels(judgeDesign(designed({ hero: { x: 0, y: 960, w: 900, h: 300 } }))), ['Hero moment:block']);
+    assert.deepEqual(levels(judgeDesign(designed({ hero: { x: 0, y: 100, w: 120, h: 80 } }))), ['Hero moment:warn']);
+    assert.deepEqual(judgeDesign(designed({ hero: null })), [], 'a missing marker is the static check\'s');
+  });
+
+  it('warns when every region sits on one surface treatment', () => {
+    assert.deepEqual(levels(judgeDesign(designed({ surfaces: [surface(), surface({ x: 420 })] }))), ['Single surface:warn']);
+  });
+
+  it('warns on two template signals and blocks all three', () => {
+    const grey = (x) => surface({ x, border: 'rgb(228, 228, 231)', shadow: false });
+    const template = {
+      texts: designed().texts.map((t) => ({ ...t, family: 'inter' })),
+      surfaces: [grey(0), grey(420), grey(840)],
+      radii: [8, 8],
+    };
+    const both = judgeDesign(designed({ texts: template.texts, radii: template.radii }));
+    assert.deepEqual(levels(both), ['Template fingerprint:warn']);
+    assert.match(both[0].detail, /one default family \(inter\); one radius everywhere \(8px on 4 boxes\)/);
+    const all = judgeDesign(designed(template));
+    assert.ok(levels(all).includes('Template fingerprint:block'));
+    assert.match(all.find((f) => f.check === 'Template fingerprint').detail, /grey-bordered boxes on one background as the only surface/);
+  });
+});
+
+describe('layout structure', () => {
+  const box = (x, y, w, h) => ({ x, y, w, h });
+  // A sidebar screen: nav, title, a band of four figures and a table, all as surfaces and text blocks.
+  const sidebarScreen = (pad = 24, scale = 1) => ({
+    surfaces: [box(0, 0, 224, 900), box(224 + pad, 140 * scale, 1100, 120 * scale), box(224 + pad, 300 * scale, 1100, 520)],
+    blocks: [box(224 + pad, 40, 400, 36 * scale), ...[0, 1, 2, 3].map((i) => box(224 + pad + 16 + i * 275, 160 * scale, 120, 40)), ...[0, 1, 2, 3, 4].map((i) => box(224 + pad + 12, (340 + i * 40) * scale, 200, 20))],
+    media: [],
+    hero: box(224 + pad, 140 * scale, 1100, 120 * scale),
+  });
+  const boardScreen = () => ({
+    surfaces: [box(0, 0, 1440, 56), ...[0, 1, 2, 3].map((i) => box(32 + i * 264, 300, 248, 520)), box(32, 120, 1376, 110)],
+    blocks: [box(32, 72, 500, 36), ...[0, 1, 2, 3].map((i) => box(48 + i * 264, 320, 180, 20)), ...[0, 1, 2, 3, 4, 5].map((i) => box(48 + i * 228, 140, 100, 60))],
+    media: [],
+    hero: box(32, 120, 1376, 110),
+  });
+
+  it('reads the lines boxes draw in the first screen, leaving wrappers out', () => {
+    const lines = layoutLines({ surfaces: [box(0, 0, 224, 900), box(0, 0, 1440, 2000), box(240, 1200, 400, 200)], blocks: [box(260, 40, 300, 30)], media: [], hero: null });
+    assert.deepEqual(lines.x, [[0, 900], [224, 900], [260, 30]]);
+    assert.deepEqual(lines.y, [[0, 224], [40, 300]]);
+  });
+
+  it('calls a reskin with other spacing the same structure, and another composition a different one', () => {
+    const base = layoutLines(sidebarScreen());
+    assert.equal(layoutSimilarity(base, base), 1);
+    assert.ok(layoutSimilarity(base, layoutLines(sidebarScreen(48, 1.15))) >= MAX_LAYOUT_SIMILARITY, 'more padding and a larger scale');
+    assert.ok(layoutSimilarity(base, layoutLines(boardScreen())) < MAX_LAYOUT_SIMILARITY, 'top bar and columns');
+    assert.equal(layoutSimilarity(base, { x: [], y: [] }), 0);
+  });
+});
+
 describe('findBrowser', () => {
   it('prefers VITRINA_BROWSER when it exists', () => {
     const fake = path.join(mkdtempSync(path.join(os.tmpdir(), 'vitrina-browser-')), 'chrome');
@@ -152,6 +234,26 @@ describe('in a browser', { skip: executable ? false : 'no Chromium-based browser
     assert.ok(checks(judgeProbe(await page.probe(), { viewport: 'mobile' })).includes('Horizontal overflow'));
   });
 
+  it('measures a template screen as bland: default sans, one radius, grey-bordered cards, a small title', async () => {
+    const file = path.join(sandbox, 'template.html');
+    const card = (title, figure) => `<div class="card"><h2>${title}</h2><p>${figure}</p><button type="button">Ver detalle</button></div>`;
+    writeFileSync(file, `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; padding: 32px; font: 14px/1.5 Inter, system-ui, sans-serif; background: #fff; color: #18181b; }
+h1 { margin: 0 0 24px; font-size: 22px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.card { padding: 16px; border: 1px solid #e4e4e7; border-radius: 8px; background: #fff; }
+.card h2 { margin: 0; font-size: 16px; } .card p { margin: 8px 0; }
+button { padding: 6px 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #fff; font: inherit; }
+</style></head><body><h1 data-hero>Panel de contratación</h1><div class="grid">${card('Vacantes abiertas', '18 vacantes en 4 equipos')}${card('Postulaciones', '1,284 este trimestre')}${card('Entrevistas', '46 agendadas esta semana')}</div></body></html>`);
+    await page.load(file, { viewport: 'desktop' });
+    const probed = await page.probe();
+    const m = designMeasures(probed);
+    assert.equal(m.families, 1);
+    assert.deepEqual(m.signals.map((s) => s.split(' (')[0]), ['one default family', 'one radius everywhere', 'grey-bordered boxes on one background as the only surface']);
+    assert.deepEqual(checks(judgeDesign(probed, { viewport: 'desktop' })).sort(), ['Single surface', 'Template fingerprint', 'Weak type contrast']);
+    assert.ok(layoutLines(probed).x.length > 3);
+  });
+
   it('captures a direction into screenshots and one contact sheet per screen', async () => {
     const run = writeRun(path.join(sandbox, 'project'), '001-explore', ['nocturne']);
     const out = path.join(sandbox, 'shots');
@@ -165,5 +267,8 @@ describe('in a browser', { skip: executable ? false : 'no Chromium-based browser
     assert.equal(png.readUInt32BE(16), 1488, 'sheet width');
     assert.ok(png.readUInt32BE(20) > 700, 'sheet height');
     assert.deepEqual(result.findings, []);
+    assert.deepEqual(Object.keys(result.layouts), ['pipeline']);
+    assert.ok(result.layouts.pipeline.x.length > 0 && result.layouts.pipeline.y.length > 0);
+    assert.ok(result.measures.pipeline.typeContrast >= 2);
   });
 });
