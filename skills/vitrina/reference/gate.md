@@ -56,6 +56,9 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Missing viewport | no `<meta name="viewport" content="width=device-width, initial-scale=1">` | block |
 | Reduced motion | no `@media (prefers-reduced-motion: reduce)` block ([motion.md](motion.md)) | block |
 | Horizontal overflow | the mobile capture is wider than 390 px | block |
+| Clipped text | on the mobile capture, text cut by an `overflow: hidden` or `clip` box or by the viewport, without an ellipsis or line clamp ([anti-slop.md](anti-slop.md)) | block |
+| Hidden columns | on the mobile capture, a table that scrolls sideways with columns cut or out of view and no sticky first column ([layout.md](layout.md)) | block |
+| Cut-off chrome | on the mobile capture, a navigation item cut by the edge of a sideways scroller with no fade; a warn when items are wholly out of view with nothing showing the row scrolls | block |
 | Text contrast | a rendered text below 4.5:1 against what it actually sits on; 3:1 for large text and `text-subtle` | block |
 | No hero moment | a default screen with no element carrying `data-hero`, or with more than one ([build.md](build.md)) | block |
 | Hero moment | the `data-hero` element hidden, or starting below the first 900 px of the desktop capture; it warns instead when it covers less than 2.5% of that first screen | block |
@@ -66,6 +69,8 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Language | `<html lang>` missing or different from the brief's locale | warn |
 | Loading state | the loading variant has no `aria-busy="true"` region | warn |
 | Error state | the error variant has no retry or recovery button | warn |
+| Primary action out of reach | on the mobile capture, the first `accent` control starts more than 1688 px down (2 screens) and none is fixed or sticky | warn |
+| Repeated heading | on the mobile capture, the `h1` text twice in the first 844 px, outside navigation and controls | warn |
 | Single surface | on the desktop capture, one surface treatment or none: every region sits on the same box (background, border, shadow and radius) | warn |
 | Script error | a preview throws while loading | warn |
 | Capture failed | the browser could not load or capture a preview | warn |

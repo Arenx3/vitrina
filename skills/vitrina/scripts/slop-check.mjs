@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { NAMED_COLORS, oklchOf, parseColor } from './contrast.mjs';
 
-export const RENDERED_CHECKS = ['Everything centered', 'Everything bold', 'Flat hierarchy', 'Uniform spacing', 'Tiny targets', 'Horizontal overflow', 'Text contrast', 'Weak type contrast', 'Hero moment', 'Single surface', 'Template fingerprint', 'Same structure'];
+export const RENDERED_CHECKS = ['Everything centered', 'Everything bold', 'Flat hierarchy', 'Uniform spacing', 'Tiny targets', 'Horizontal overflow', 'Clipped text', 'Hidden columns', 'Cut-off chrome', 'Primary action out of reach', 'Repeated heading', 'Text contrast', 'Weak type contrast', 'Hero moment', 'Single surface', 'Template fingerprint', 'Same structure'];
 export const VARIANTS = ['default', 'loading', 'empty', 'error'];
 
 // ---------------------------------------------------------------------------

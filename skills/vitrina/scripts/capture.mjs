@@ -380,10 +380,37 @@ export async function launch(executable = findBrowser()) {
 // ---------------------------------------------------------------------------
 
 const PROBE = `(() => {
-  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '' };
+  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null };
   const root = document.documentElement;
   out.subtle = getComputedStyle(root).getPropertyValue('--color-text-subtle').trim();
   out.overflow = Math.max(0, Math.round(root.scrollWidth - root.clientWidth));
+  const scrolls = (s) => /auto|scroll/.test(s.overflowX);
+  const clips = (s) => /hidden|clip/.test(s.overflowX + ' ' + s.overflowY);
+  const name = (n) => n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\\s+/)[0] : '');
+  // Text cut by a box that hides overflow, or by the viewport when the page cannot scroll sideways.
+  // An ellipsis or a line clamp is a designed cut that shows itself, so it does not count; text
+  // inside a scroll container can be reached, and the scroller measures below judge it.
+  const clippedBy = (el, range, text) => {
+    const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    if (!rects.length) return null;
+    const ink = { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)), top: Math.min(...rects.map((r) => r.top)), bottom: Math.max(...rects.map((r) => r.bottom)) };
+    const labelled = el.closest('[title],[aria-label]');
+    const full = labelled ? (labelled.getAttribute('title') || labelled.getAttribute('aria-label') || '').replace(/\\s+/g, ' ') : '';
+    if (full.includes(text.slice(0, 30))) return null;
+    for (let n = el; n && n !== root; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (scrolls(s)) return null;
+      if (!clips(s)) continue;
+      if (s.textOverflow === 'ellipsis' || (s.webkitLineClamp && s.webkitLineClamp !== 'none')) return null;
+      const b = n.getBoundingClientRect();
+      if (b.width <= 2 || b.height <= 2) return null;
+      const left = b.left + n.clientLeft;
+      const top = b.top + n.clientTop;
+      if (ink.left < left - 1 || ink.right > left + n.clientWidth + 1 || ink.top < top - 1 || ink.bottom > top + n.clientHeight + 1) return n === el ? 'its own box' : name(n);
+    }
+    if (out.overflow <= 1 && (ink.right > innerWidth + 1 || ink.left < -1)) return 'the viewport';
+    return null;
+  };
   const hidden = (el) => el.closest('[hidden],[aria-hidden="true"],template,noscript,svg,head');
   const visible = (el) => {
     const s = getComputedStyle(el);
@@ -416,7 +443,11 @@ const PROBE = `(() => {
     const range = document.createRange();
     range.selectNodeContents(node);
     const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    const cut = clippedBy(el, range, text);
+    if (cut) out.clipped.push({ text: text.slice(0, 40), by: cut });
     out.texts.push({
+      y: Math.round(el.getBoundingClientRect().top + scrollY),
+      chrome: Boolean(el.closest('nav,header,[role=navigation],[role=tablist],[role=banner]')),
       text: text.slice(0, 60), length: text.length, tag: el.tagName.toLowerCase(),
       size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400,
       family: s.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase(),
@@ -442,6 +473,47 @@ const PROBE = `(() => {
       }
     }
     if (w < 24 || h < 24) out.targets.push({ tag: el.tagName.toLowerCase(), name: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('type') || '').trim().slice(0, 40), w: Math.round(w), h: Math.round(h) });
+  }
+  // Sideways scrollers: a static view shows only what fits, so a table's hidden columns and a
+  // navigation row cut mid-item read as broken unless the edge fades.
+  const faded = (n) => n && [getComputedStyle(n).maskImage, getComputedStyle(n).webkitMaskImage, getComputedStyle(n, '::before').backgroundImage, getComputedStyle(n, '::after').backgroundImage].some((v) => v && v !== 'none');
+  for (const el of document.body.querySelectorAll('*')) {
+    if (hidden(el) || !visible(el)) continue;
+    const s = getComputedStyle(el);
+    if (!scrolls(s) || el.scrollWidth <= el.clientWidth + 1) continue;
+    const edge = Math.min(el.getBoundingClientRect().left + el.clientLeft + el.clientWidth, innerWidth);
+    const beyond = (r) => r.left >= edge - 1;
+    const across = (r) => r.left < edge - 1 && r.right > edge + 1;
+    const table = el.querySelector('table');
+    if (table) {
+      const row = table.querySelector('tr');
+      const cells = row ? [...row.children].map((c) => c.getBoundingClientRect()) : [];
+      const firsts = [...table.querySelectorAll('tr > :first-child')];
+      const stickyFirst = firsts.length > 0 && firsts.every((c) => getComputedStyle(c).position === 'sticky');
+      out.scrollers.push({ kind: 'table', name: name(el), columns: cells.length, hidden: cells.filter(beyond).length, cut: cells.filter(across).length, stickyFirst });
+      continue;
+    }
+    if (!el.closest('nav,header,[role=navigation],[role=tablist]') && !el.querySelector('[role=tab]')) continue;
+    const items = [...el.querySelectorAll(interactive)].filter((i) => !hidden(i) && visible(i));
+    out.scrollers.push({
+      kind: 'nav', name: name(el), items: items.length, faded: faded(el) || faded(el.parentElement),
+      hidden: items.filter((i) => beyond(i.getBoundingClientRect())).length,
+      cut: items.filter((i) => across(i.getBoundingClientRect())).map((i) => i.textContent.replace(/\\s+/g, ' ').trim().slice(0, 24)),
+    });
+  }
+  // The primary action: controls painted in the accent. Where the first one starts, and whether it is pinned.
+  if (getComputedStyle(root).getPropertyValue('--color-accent').trim()) {
+    const swatch = document.createElement('i');
+    swatch.style.backgroundColor = 'var(--color-accent)';
+    document.body.appendChild(swatch);
+    const accent = getComputedStyle(swatch).backgroundColor;
+    swatch.remove();
+    const actions = [...document.querySelectorAll('button,a[href],[role=button],input[type=submit]')].filter((a) => !hidden(a) && visible(a) && getComputedStyle(a).backgroundColor === accent);
+    const pinned = (a) => { for (let n = a; n; n = n.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(n).position)) return true; return false; };
+    if (actions.length) {
+      const first = actions.reduce((a, b) => (a.getBoundingClientRect().top <= b.getBoundingClientRect().top ? a : b));
+      out.primary = { name: first.textContent.replace(/\\s+/g, ' ').trim().slice(0, 40), top: Math.round(first.getBoundingClientRect().top + scrollY), pinned: actions.some(pinned) };
+    }
   }
   for (const parent of document.body.querySelectorAll('*')) {
     if (hidden(parent) || parent.children.length < 3) continue;
@@ -529,6 +601,7 @@ export function judgeProbe(probe, where = {}) {
   }
   if (probe.targets?.length) add('Tiny targets', 'block', `${probe.targets.length} target${probe.targets.length === 1 ? '' : 's'} under 24 × 24 px, e.g. ${probe.targets.slice(0, 3).map((t) => `<${t.tag}> "${t.name}" ${t.w}×${t.h}`).join('; ')}`);
   if (where.viewport === 'mobile' && probe.overflow > 1) add('Horizontal overflow', 'block', `the page is ${probe.overflow}px wider than the 390px viewport`);
+  if (where.viewport === 'mobile') judgeMobile(probe, add);
   const subtle = parseColor(probe.subtle);
   const low = [];
   for (const t of texts) {
@@ -553,6 +626,37 @@ export function judgeProbe(probe, where = {}) {
   }
   if (low.length) add('Text contrast', 'block', `${low.length} text element${low.length === 1 ? '' : 's'} below the minimum, e.g. ${low.slice(0, 3).join('; ')}`);
   return findings;
+}
+
+/** How far down the page, in mobile screens, the primary action may start when nothing pins it. */
+export const PRIMARY_REACH = 2;
+/** The widest table layout.md turns into one card per row on mobile; a wider one scrolls with its first column sticky. */
+export const CARD_TABLE_COLUMNS = 5;
+
+/** What a static 390 px view hides or cuts: clipped text, hidden columns, cut navigation, an action out of reach. */
+function judgeMobile(probe, add) {
+  const clipped = probe.clipped ?? [];
+  if (clipped.length) add('Clipped text', 'block', `${clipped.length} text${clipped.length === 1 ? '' : 's'} cut off, e.g. ${clipped.slice(0, 3).map((c) => `"${c.text}" by ${c.by}`).join('; ')}; let it wrap, or shorten it with an ellipsis`);
+  for (const s of probe.scrollers ?? []) {
+    if (s.kind === 'table' && !s.stickyFirst && (s.hidden || s.cut)) {
+      const fix = s.columns <= CARD_TABLE_COLUMNS ? `make each row a card, as layout.md does up to ${CARD_TABLE_COLUMNS} columns, or keep the first column sticky` : 'keep the first column sticky (layout.md)';
+      add('Hidden columns', 'block', `the table in ${s.name} scrolls sideways with its first column, cutting or hiding ${s.hidden + s.cut} of its ${s.columns} columns; ${fix}`);
+    }
+    if (s.kind !== 'nav' || s.faded) continue;
+    if (s.cut.length) add('Cut-off chrome', 'block', `navigation cut by the edge of ${s.name}: ${s.cut.map((t) => `"${t}"`).join(', ')}; wrap it, shorten it, fade the edge or move items into a menu`);
+    else if (s.hidden) add('Cut-off chrome', 'warn', `${s.hidden} of ${s.items} navigation items in ${s.name} are out of view, with nothing showing that the row scrolls`);
+  }
+  const p = probe.primary;
+  const reach = PRIMARY_REACH * VIEWPORTS.mobile.height;
+  if (p && !p.pinned && p.top > reach) add('Primary action out of reach', 'warn', `"${p.name}" starts at ${p.top}px, below the first ${reach}px, and nothing pins it`);
+  const fold = VIEWPORTS.mobile.height;
+  const norm = (t) => t.text.toLowerCase().replace(/\s+/g, ' ').trim();
+  const top = (probe.texts ?? []).filter((t) => t.y < fold && !t.chrome && !t.control);
+  const heading = top.find((t) => t.tag === 'h1');
+  if (heading && norm(heading).length >= 4) {
+    const twice = top.filter((t) => norm(t) === norm(heading));
+    if (twice.length > 1) add('Repeated heading', 'warn', `"${heading.text}" appears ${twice.length} times in the first screen`);
+  }
 }
 
 // ---------------------------------------------------------------------------
