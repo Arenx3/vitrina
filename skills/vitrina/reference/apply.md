@@ -1,6 +1,6 @@
 # Apply
 
-`apply` writes the chosen direction into the project: its tokens in the format the stack already uses, on the names the project already declares, and `DESIGN.md` with the system, why it fits and the rules that keep later work consistent. Nothing outside `.vitrina/` changes until the user has seen the diff.
+`apply` writes the chosen direction into the project: its tokens in the format the stack already uses, on the names the project already declares; the project's components and each key screen's hero moment, ported in the component pass; and `DESIGN.md` with the system, why it fits and the rules that keep later work consistent. Nothing outside `.vitrina/` changes until the user has seen the diff.
 
 ## Contents
 
@@ -8,14 +8,16 @@
 - [Formats](#formats)
 - [Names](#names)
 - [The Vitrina block](#the-vitrina-block)
+- [Component pass](#component-pass)
 - [DESIGN.md](#designmd)
 - [After writing](#after-writing)
 
 ## Run it
 
-1. Run `node scripts/apply.mjs` from the project root. It reads the latest `choice.json` (its `action` must be `choose`), maps the tokens, and stages every file in `.vitrina/apply/` without touching the project. It prints the format and target, the names it mapped, one unified diff per file, a to-do list and the components that still hard-code values.
-2. Show the user the diff, every file, as printed. Point out each line of the to-do list and any `Note:` line, such as a gate report that did not pass.
-3. Wait for the user to confirm. Then run `node scripts/apply.mjs --write`: it writes exactly the staged files, and refuses when a target changed after the diff was printed. In that case run step 1 again and show the new diff.
+1. Run `node scripts/apply.mjs` from the project root. It reads the latest `choice.json` (its `action` must be `choose`), maps the tokens, and stages every file in `.vitrina/apply/` without touching the project. It prints the format and target, the names it mapped, one unified diff per file, the project's components measured against the direction, a to-do list and the components that still hard-code values.
+2. Do the [component pass](#component-pass) and run step 1 again, until every component it lists reads `matches`.
+3. Show the user the diff, every file, as printed, the port included. Point out each line of the to-do list and any `Note:` line, such as a gate report that did not pass.
+4. Wait for the user to confirm. Then run `node scripts/apply.mjs --write`: it writes exactly the staged files, and refuses when a target changed after the diff was printed. In that case run step 1 again and show the new diff.
 
 | Situation | Option |
 | --- | --- |
@@ -90,6 +92,35 @@ Everything Vitrina adds to a stylesheet sits between two comments:
 
 The block goes at the end of the file the first time and stays where it is afterwards; the next apply replaces only what is between the comments. Values written in place, outside the block, are replaced in place again. Generated files (`tailwind.vitrina.*`, `tokens.json`) carry the same marker at the top; a file of that name without it is never overwritten.
 
+## Component pass
+
+Tokens alone leave the project looking like its component library with new colors. The component pass carries the direction into the components themselves and gives each key screen its hero moment.
+
+The port is the folder `.vitrina/runs/<run>/<direction>/port/`. A file there, at the path it has in the project (`port/src/components/ui/button.tsx`), replaces that file; a path the project lacks creates it. Apply stages every port file with the tokens and prints its diff, so nothing in the port reaches the project before the user confirms. A port file may not replace a file apply writes itself: the stylesheet, `DESIGN.md` or the Tailwind preset.
+
+1. **Components.** For each component apply lists with changes, copy the project's file into the port and change its classes, not its structure, props or exports. Take the values from the Components section of the staged `DESIGN.md` (`.vitrina/apply/files/DESIGN.md`, or the project's own when apply has nothing new for it): height, padding, radius, depth, focus ring, hover, selection and motion, on the project's names. Then add every Craft bullet of the recipe that applies to the component, as the direction's `styles.css` builds it. Variants keep their names, so every screen that uses them changes with them; add a variant only for a Craft detail no existing variant can carry.
+2. **Hero moments.** Build each key screen's hero moment, from the Screens section of `DESIGN.md`, as one component in the project's stack, next to its other components: the markup of the preview's `data-hero` element, the anatomy, states and accessibility of its [pattern](patterns.md), and the project's utilities or CSS on the tokens only. Name it after what it shows (`StageStrip`, `TotalsBand`), never after the direction.
+3. **Screens.** A screen's file in the port takes its line off the to-do list. Port a screen only when the user asked for its layout too; otherwise the to-do list says what to change.
+4. Run apply again. It measures the ported components and lists the hard-coded values in every port file; repeat until every component reads `matches`, or tell the user why one does not.
+
+In a Tailwind project apply measures each component's classes:
+
+| Check | Measured on | Needs |
+| --- | --- | --- |
+| Height | the default size of the button, the input, the tabs; table rows | `control-h`; `row-h` |
+| Padding | the default size of the button, the input; the card | `control-px` a side; `pad-card` |
+| Width | the sidebar's `SIDEBAR_WIDTH` | `sidebar` |
+| Radius | every component | only the direction's radii, or a value built on a radius token |
+| Depth | the card | `shadow-1` (`one-shadow`, `layered`), or a 1 px border or ring and no shadow (`borders`) |
+| Depth | every other component | none of Tailwind's own shadows; no shadow at all unless the depth is `layered`. A line drawn with an inset or unblurred shadow is not depth |
+| Focus | the button, the input, the tabs, the sidebar | a 2 px ring in the focus role, never faded |
+| Hover | the button | the accent hovers to `accent-hover`, never by opacity |
+| Selection | table rows, sidebar items | `accent-soft` |
+| Figures | the table | `tabular-nums` |
+| Motion | every component with a transition | one of the direction's durations and `ease-out`; never `transition-all` |
+
+Elsewhere the Components section of `DESIGN.md` is CSS, and the port is checked by reading it against that section.
+
 ## DESIGN.md
 
 `DESIGN.md` at the project root gets a block between `<!-- vitrina:start … -->` and `<!-- vitrina:end -->`. If the file exists, the block goes after the existing content, which stays as it is. The block holds:
@@ -102,6 +133,8 @@ The block goes at the end of the file the first time and stays where it is after
 | Color | every role in light and dark, the name to use in code, and what the role is for |
 | Type, Space and density, Shape and depth, Motion | every token value |
 | Rules | do and don't, written from the direction's own values: control and row heights, gaps, the type steps, where shadows go, where the accent goes; then the recipe's build notes, with a warning when the direction moved axes away from the recipe |
+| Components | the classes (Tailwind) or CSS of the button, card, badge, input, tabs, table and sidebar, part by part, on the project's names; then the recipe's Craft bullets |
+| Screens | each key screen with its file, the recipe's layout for its archetype and its hero moment, and the patterns the hero moments use |
 | Tokens in code | the format and file, and the table of names mapped onto the project's |
 
 ## After writing
@@ -116,6 +149,7 @@ The to-do list names what the script does not change itself:
 - the Tailwind v3 preset line to add to the config
 - a new stylesheet to import, or a dark mode switch the project lacks
 - a dark-first direction: make dark the default mode
+- each key screen the port does not lay out: the recipe's layout for its archetype and the hero moment it leads with
 
 Each of these changes a project file: show its diff and wait for confirmation, as for the files the script wrote.
 

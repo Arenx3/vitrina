@@ -91,10 +91,11 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 
 ## apply
 
-1. **Stage.** Run `node scripts/apply.mjs`. It reads the final pick, detects the format (shadcn theme, Tailwind v4 `@theme`, Tailwind v3 preset, CSS variables, or `tokens.json`), writes each token onto the name the project already uses for it, adds the rest in a marked Vitrina block, and drafts `DESIGN.md`: the system with its values, why it fits this product, and do/don't rules. It stages everything in `.vitrina/apply/` and prints the diff. Follow `reference/apply.md` for the options and what each format writes.
-2. **Confirm.** Show the user every diff and the to-do list, and wait for confirmation.
-3. **Write.** Run `node scripts/apply.mjs --write`. It writes exactly the staged files and refuses if one changed since the diff.
-4. **Finish.** Do the to-do items (fonts, a preset line, a dark mode switch), each shown as a diff first. Then list the components the script reports as still hard-coding values, and offer to move them onto the tokens.
+1. **Stage.** Run `node scripts/apply.mjs`. It reads the final pick, detects the format (shadcn theme, Tailwind v4 `@theme`, Tailwind v3 preset, CSS variables, or `tokens.json`), writes each token onto the name the project already uses for it, adds the rest in a marked Vitrina block, and drafts `DESIGN.md`: the system with its values, why it fits this product, and do/don't rules. It stages everything in `.vitrina/apply/`, measures the project's components against the direction and prints the diff. Follow `reference/apply.md` for the options and what each format writes.
+2. **Component pass.** Follow `reference/apply.md` "Component pass": port each component that changes and each key screen's hero moment into the direction's `port/` folder, then stage again until every component matches.
+3. **Confirm.** Show the user every diff and the to-do list, and wait for confirmation.
+4. **Write.** Run `node scripts/apply.mjs --write`. It writes exactly the staged files and refuses if one changed since the diff.
+5. **Finish.** Do the to-do items (fonts, a preset line, a dark mode switch, the layout of each screen the port left out), each shown as a diff first. Then list the components the script reports as still hard-coding values, and offer to move them onto the tokens.
 
 ## Workspace
 
@@ -113,6 +114,7 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
         styles.css        the direction's components
         <screen>.html     one standalone preview per key screen
         <screen>.<state>.html   loading, empty and error variants
+        port/             the component pass: project files at their paths, staged by apply
     002-refine/
   apply/
     plan.json             the files apply staged, with the hash of each target as diffed

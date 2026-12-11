@@ -22,7 +22,7 @@ Works with Claude Code, Cursor, Codex and other agents supported by the [skills 
 | --- | --- |
 | `explore` | Generates 3–4 directions for your key screens and opens the gallery |
 | `refine` | Takes the winner and produces subtle, medium and bold variations |
-| `apply` | Writes tokens (shadcn theme, Tailwind v4 `@theme`, Tailwind v3 preset, CSS variables or `tokens.json`) and `DESIGN.md` |
+| `apply` | Writes tokens (shadcn theme, Tailwind v4 `@theme`, Tailwind v3 preset, CSS variables or `tokens.json`), carries the direction into your components and hero moments, and writes `DESIGN.md` |
 
 Ask your agent in plain language, e.g. *"use vitrina to explore a new look for the dashboard"*. On a typical project the first gallery opens within about 15 minutes; agents that can run subagents build the directions in parallel.
 
@@ -72,7 +72,8 @@ Each refine run records the run and direction it came from and your notes, and p
 
 - `.vitrina/`: gallery runs and your choices (add it to `.gitignore`).
 - Design tokens in the format your stack uses, written onto the names your project already declares (`--primary`, `--background`, `--color-brand`…), in place. Anything new goes in one block marked `vitrina:start` / `vitrina:end`, which the next apply replaces.
-- `DESIGN.md`: the chosen system with every value, why it fits your product, your notes from each round, and do/don't rules measured in px and roles, so future work stays consistent.
+- Your components (button, card, badge, input, tabs, table, sidebar) with the direction's heights, radius, depth, focus, hover and motion, measured against it before you see the diff, and each key screen's hero moment as a component of your stack.
+- `DESIGN.md`: the chosen system with every value, the classes each component takes, why it fits your product, your notes from each round, and do/don't rules measured in px and roles, so future work stays consistent.
 
 Nothing outside `.vitrina/` is written until you have seen the diff: `apply` stages the files and prints the diff first, and writes only after you confirm, exactly what you saw. It also lists the components that still hard-code colors or sizes.
 

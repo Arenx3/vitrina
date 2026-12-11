@@ -1,0 +1,156 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  checkComponent,
+  classTokens,
+  componentRecipes,
+  cvaEntry,
+  findComponents,
+  parseClass,
+  recipeText,
+  vocabulary,
+} from '../skills/vitrina/scripts/components.mjs';
+import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, SIDEBAR, TABLE } from './helpers/components.mjs';
+import { recipe } from './helpers/preview.mjs';
+
+const SHADCN = { '--color-accent': ['--primary', '--sidebar-primary'], '--color-accent-soft': ['--accent', '--sidebar-accent'], '--color-focus': ['--ring'], '--color-border': ['--border'], '--color-surface-2': ['--secondary', '--muted'] };
+const shadcnVocab = (tokens, options = {}) => vocabulary(tokens, { tailwind: 4, nameOf: (t) => SHADCN[t]?.[0] ?? t, namesOf: (t) => SHADCN[t] ?? [], ...options });
+const checks = (kind, text, tokens = recipe('ledger'), vocab = shadcnVocab(tokens)) => checkComponent(kind, text, { tokens, vocab, monoFigures: true });
+const names = (findings) => findings.map((f) => f.check);
+
+describe('finding components', () => {
+  it('takes the file named after each component, ui/ first, never a test', () => {
+    const files = ['src/components/button.tsx', 'src/components/ui/button.tsx', 'src/components/ui/button.test.tsx', 'src/components/ui/card.jsx', 'components/ui/sidebar.tsx', 'app/page.tsx', 'src/table.tsx'];
+    assert.deepEqual(findComponents(files), { button: 'src/components/ui/button.tsx', card: 'src/components/ui/card.jsx', sidebar: 'components/ui/sidebar.tsx' });
+  });
+});
+
+describe('reading classes', () => {
+  it('splits variants from the utility, brackets kept whole', () => {
+    assert.deepEqual(parseClass('dark:hover:bg-primary/90'), { token: 'dark:hover:bg-primary/90', variants: ['dark', 'hover'], utility: 'bg-primary/90' });
+    assert.deepEqual(parseClass("[&_svg:not([class*='size-'])]:size-4").variants, ["[&_svg:not([class*='size-'])]"]);
+    assert.equal(parseClass('data-[state=open]:!p-2').utility, 'p-2');
+    assert.ok(classTokens(CARD).some((c) => c.utility === 'rounded-xl'));
+  });
+
+  it('reads one cva variant', () => {
+    assert.equal(cvaEntry(BUTTON, 'size', 'default'), 'h-9 px-4 py-2 has-[>svg]:px-3');
+    assert.equal(cvaEntry(BUTTON, 'variant', 'ghost'), 'hover:bg-accent hover:text-accent-foreground');
+    assert.equal(cvaEntry(CARD, 'size', 'default'), null);
+  });
+});
+
+describe('vocabulary', () => {
+  const ledger = recipe('ledger');
+
+  it('writes tokens the way each kind of project reads them', () => {
+    const v4 = shadcnVocab(ledger);
+    assert.equal(v4.color('accent'), 'primary');
+    assert.deepEqual(v4.colors('accent-soft'), ['accent', 'sidebar-accent']);
+    assert.equal(v4.color('accent-hover'), 'accent-hover');
+    assert.equal(v4.space('control-h'), '(--control-h)');
+    assert.equal(v4.duration('fast'), '(--duration-fast)');
+    const v3 = vocabulary(ledger, { tailwind: 3 });
+    assert.equal(v3.space('control-h'), 'control-h');
+    assert.equal(v3.duration('fast'), 'fast');
+    const css = vocabulary(ledger, { tailwind: null });
+    assert.equal(css.cssSpace('row-h'), 'var(--row-h)');
+  });
+
+  it('writes a token apply could not write as its value', () => {
+    const v = shadcnVocab(ledger, { skipped: new Set(['--sidebar']) });
+    assert.equal(v.space('sidebar'), '56');
+    assert.equal(v.cssSpace('sidebar'), '224px');
+  });
+});
+
+describe('component recipes', () => {
+  const part = (recipes, kind, name, tailwind = 4) => recipeText(recipes.find((r) => r.kind === kind).parts.find(([p]) => p === name)[1], tailwind);
+
+  it('follow the depth axis', () => {
+    const ledger = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')));
+    assert.match(part(ledger, 'card', 'Surface'), /^rounded-lg bg-surface text-text p-\(--pad-card\) shadow-1$/);
+    assert.match(part(ledger, 'tabs', 'Trigger'), /aria-selected:border-primary/);
+    const signal = componentRecipes(recipe('signal'), shadcnVocab(recipe('signal')));
+    assert.match(part(signal, 'card', 'Surface'), /border border-border shadow-none$/);
+    const atelier = componentRecipes(recipe('atelier'), shadcnVocab(recipe('atelier')));
+    assert.match(part(atelier, 'tabs', 'List'), /bg-secondary/);
+    assert.match(part(atelier, 'tabs', 'Trigger'), /aria-selected:shadow-1/);
+  });
+
+  it('carry focus, hover, motion and figures as measured values', () => {
+    const r = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')), { monoFigures: true });
+    assert.equal(part(r, 'button', 'Base'), 'h-(--control-h) px-(--control-px) rounded-md text-base font-medium transition-colors duration-(--duration-fast) ease-out focus-visible:ring-2 focus-visible:ring-ring shadow-none');
+    assert.equal(part(r, 'button', 'Primary'), 'bg-primary text-on-accent hover:bg-accent-hover');
+    assert.equal(part(r, 'table', 'Figures'), 'text-right font-mono');
+    assert.equal(part(r, 'table', 'Row'), 'border-b border-border hover:bg-secondary data-[state=selected]:bg-accent');
+    const bold = componentRecipes(recipe('poster'), shadcnVocab(recipe('poster')));
+    assert.match(part(bold, 'button', 'Base'), /active:scale-\[0\.98\]$/);
+  });
+
+  it('come as CSS for a project without Tailwind', () => {
+    const r = componentRecipes(recipe('ledger'), vocabulary(recipe('ledger')));
+    const base = part(r, 'button', 'Base', null);
+    assert.match(base, /^height: var\(--control-h\); padding-inline: var\(--control-px\); border-radius: var\(--radius-md\);/);
+    assert.match(base, /:focus-visible \{ outline: 2px solid var\(--color-focus\); outline-offset: 2px \}/);
+    assert.match(part(r, 'button', 'Primary', null), /^background: var\(--color-accent\); color: var\(--color-on-accent\) :hover \{ background: var\(--color-accent-hover\) \}$/);
+  });
+});
+
+describe('component check', () => {
+  it('measures a shadcn button against the direction, and passes its port', () => {
+    const found = checks('button', BUTTON);
+    assert.deepEqual(names(found), ['Height', 'Padding', 'Depth', 'Focus', 'Hover', 'Motion']);
+    const by = Object.fromEntries(found.map((f) => [f.check, f]));
+    assert.equal(by.Height.detail, 'controls are 32 px (control-h); the default size is 36 px (h-9)');
+    assert.equal(by.Height.fix, 'h-(--control-h)');
+    assert.equal(by.Padding.detail, 'controls pad 10 px a side (control-px); this one pads 16 px (px-4)');
+    assert.equal(by.Depth.detail, 'shadow-xs: the direction keeps shadows for cards and overlays');
+    assert.equal(by.Focus.detail, "the focus ring is 3 px in a faded color (focus-visible:ring-ring/50); the direction's is 2 px, solid");
+    assert.equal(by.Hover.detail, 'the accent hovers by opacity (hover:bg-primary/90)');
+    assert.equal(by.Hover.fix, 'hover:bg-accent-hover');
+    assert.equal(by.Motion.detail, "transition-all also animates layout; transitions run at Tailwind's 150 ms default; no ease-out");
+    assert.deepEqual(checks('button', BUTTON_PORTED), []);
+  });
+
+  it('measures a card: radius, padding and depth', () => {
+    const found = checks('card', CARD);
+    assert.deepEqual(names(found), ['Padding', 'Radius', 'Depth']);
+    assert.equal(found[0].detail, 'cards pad 16 px (pad-card); this one pads 24 px (py-6), 24 px (px-6)');
+    assert.equal(found[1].detail, "rounded-xl is outside the direction's radii (sm 2 px, md 4 px, lg 6 px, full)");
+    assert.equal(found[2].detail, 'cards cast shadow-1; this one has shadow-sm');
+    assert.deepEqual(checks('card', CARD_PORTED), []);
+    const signal = recipe('signal');
+    const borders = checks('card', CARD_PORTED.replace(/py-\(--pad-card\)/, `py-${signal.density['pad-card'] / 4}`).replace('"px-(--pad-card)"', `"px-${signal.density['pad-card'] / 4}"`).replace(/rounded-lg/, 'rounded-md'), signal);
+    assert.deepEqual(names(borders), ['Depth']);
+    assert.match(borders[0].detail, /^cards sit on a 1 px border with no shadow; this one has no border, shadow-1$/);
+    assert.deepEqual(names(checks('card', `cn("rounded-md ring-1 ring-border p-(--pad-card) shadow-none")`, signal)), [], 'a 1 px ring is an edge');
+  });
+
+  it('measures a table: row height, selection, figures and motion', () => {
+    const found = checks('table', TABLE);
+    assert.deepEqual(names(found), ['Height', 'Selection', 'Figures', 'Motion']);
+    assert.equal(found[0].detail, 'rows are 36 px (row-h); this one is 40 px (h-10)');
+    assert.equal(found[1].detail, 'the selected row takes data-[state=selected]:bg-muted; the direction selects with accent-soft');
+    assert.equal(found[1].fix, 'data-[state=selected]:bg-accent');
+    assert.equal(found[2].fix, 'tabular-nums font-mono');
+  });
+
+  it('reads a sidebar width constant, takes every name of a role, and leaves line shadows alone', () => {
+    const found = checks('sidebar', SIDEBAR);
+    assert.deepEqual(names(found), ['Width', 'Motion']);
+    assert.equal(found[0].detail, "the sidebar is 256 px (SIDEBAR_WIDTH 16rem); the direction's is 224 px");
+    assert.equal(found[0].fix, 'SIDEBAR_WIDTH = "14rem"');
+    assert.equal(found[1].detail, "duration-200 is not one of the direction's durations (120, 180, 240 ms); no ease-out");
+  });
+
+  it('accepts radii built on the radius tokens and flags the rest', () => {
+    assert.deepEqual(names(checks('badge', 'cn("rounded-[min(var(--radius-md),10px)] text-xs")')), []);
+    assert.deepEqual(names(checks('badge', 'cn("rounded-4xl text-xs")')), ['Radius']);
+  });
+
+  it('measures nothing without Tailwind', () => {
+    assert.deepEqual(checkComponent('button', BUTTON, { tokens: recipe('ledger'), vocab: vocabulary(recipe('ledger')) }), []);
+  });
+});

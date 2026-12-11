@@ -22,7 +22,7 @@ Funciona con Claude Code, Cursor, Codex y otros agentes compatibles con el [CLI 
 | --- | --- |
 | `explore` | Genera 3–4 direcciones para tus pantallas clave y abre la galería |
 | `refine` | Toma la ganadora y produce variaciones sutil, media y atrevida |
-| `apply` | Escribe los tokens (tema shadcn, Tailwind v4 `@theme`, preset de Tailwind v3, variables CSS o `tokens.json`) y `DESIGN.md` |
+| `apply` | Escribe los tokens (tema shadcn, Tailwind v4 `@theme`, preset de Tailwind v3, variables CSS o `tokens.json`), lleva la dirección a tus componentes y momentos héroe, y escribe `DESIGN.md` |
 
 Pídeselo a tu agente con lenguaje natural, por ejemplo: *"usa vitrina para explorar un nuevo look del dashboard"*. En un proyecto típico la primera galería se abre en unos 15 minutos; los agentes que pueden lanzar subagentes construyen las direcciones en paralelo.
 
@@ -72,7 +72,8 @@ Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa
 
 - `.vitrina/`: corridas de la galería y tus elecciones (agrégalo a `.gitignore`).
 - Tokens de diseño en el formato que usa tu stack, escritos sobre los nombres que tu proyecto ya declara (`--primary`, `--background`, `--color-brand`…), en su lugar. Lo nuevo va en un bloque marcado `vitrina:start` / `vitrina:end`, que el siguiente apply reemplaza.
-- `DESIGN.md`: el sistema elegido con todos sus valores, por qué encaja con tu producto, tus notas de cada ronda y reglas de qué hacer y qué no, medidas en px y roles, para que el trabajo futuro sea consistente.
+- Tus componentes (button, card, badge, input, tabs, table, sidebar) con la altura, el radio, la profundidad, el foco, el hover y el movimiento de la dirección, medidos contra ella antes de que veas el diff, y el momento héroe de cada pantalla clave como componente de tu stack.
+- `DESIGN.md`: el sistema elegido con todos sus valores, las clases de cada componente, por qué encaja con tu producto, tus notas de cada ronda y reglas de qué hacer y qué no, medidas en px y roles, para que el trabajo futuro sea consistente.
 
 No se escribe nada fuera de `.vitrina/` hasta que ves el diff: `apply` prepara los archivos e imprime el diff primero, y escribe solo cuando confirmas, exactamente lo que viste. También lista los componentes que todavía tienen colores o tamaños fijos en el código.
 
