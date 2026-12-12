@@ -1,11 +1,11 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   diffSnapshots,
@@ -19,6 +19,7 @@ import {
   snapshot,
   startServer,
   validateChoice,
+  writeJsonAtomic,
 } from '../skills/vitrina/scripts/serve.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'vitrina', 'scripts', 'serve.mjs');
@@ -438,5 +439,60 @@ describe('command line', () => {
     assert.equal((await runCli([root, '--run', '009-missing'])).code, 1);
     assert.equal((await runCli(['--port', 'abc'])).code, 1);
     assert.equal((await runCli(['--nope'])).code, 1);
+  });
+});
+
+describe('writeJsonAtomic', () => {
+  it('writes and replaces the file, creating its folder, and leaves no temporary file', () => {
+    const dir = path.join(sandbox, `atomic-${++counter}`, '.vitrina');
+    const file = path.join(dir, 'waiting.json');
+    writeJsonAtomic(file, { run: '001-explore' });
+    writeJsonAtomic(file, { run: '002-refine', pid: 7 });
+    assert.equal(readFileSync(file, 'utf8'), '{\n  "run": "002-refine",\n  "pid": 7\n}\n');
+    assert.deepEqual(readdirSync(dir), ['waiting.json']);
+  });
+
+  it('never shows a reader half a file while another process rewrites it', async () => {
+    const file = path.join(sandbox, `atomic-${++counter}`, '.vitrina', 'waiting.json');
+    writeJsonAtomic(file, { n: 0, pad: '', check: 0 });
+    // The writer rewrites a large file for 1.5 s, so reads land in the middle of writes on any machine.
+    const code = `
+      import { writeJsonAtomic } from ${JSON.stringify(pathToFileURL(script).href)};
+      const pad = 'x'.repeat(200000);
+      const end = Date.now() + 1500;
+      let n = 0;
+      while (Date.now() < end) writeJsonAtomic(${JSON.stringify(file)}, { n: ++n, pad, check: n });
+      process.stdout.write(String(n));
+    `;
+    const writer = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    writer.stdout.on('data', (d) => { stdout += d; });
+    writer.stderr.on('data', (d) => { stderr += d; });
+    let done = false;
+    const exited = new Promise((resolve) => writer.on('close', (status) => { done = true; resolve(status); }));
+    let reads = 0;
+    let last = 0;
+    while (!done) {
+      // Readers poll: the --wait test every 50 ms, the gallery on each request.
+      await new Promise((r) => setTimeout(r, 20));
+      let raw;
+      try {
+        raw = readFileSync(file, 'utf8');
+      } catch (error) {
+        // Windows may refuse to open a file for the instant it is replaced; that is no partial read.
+        assert.ok(['EPERM', 'EACCES', 'EBUSY'].includes(error.code), error.message);
+        continue;
+      }
+      const mark = JSON.parse(raw);
+      assert.equal(mark.check, mark.n, 'one version per read');
+      assert.ok(mark.n >= last, 'versions only move forward');
+      last = mark.n;
+      reads++;
+    }
+    assert.equal(await exited, 0, stderr);
+    assert.ok(reads >= 20, `only ${reads} reads overlapped the writes`);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).n, Number(stdout));
+    assert.deepEqual(readdirSync(path.dirname(file)), ['waiting.json'], 'no temporary file left behind');
   });
 });
