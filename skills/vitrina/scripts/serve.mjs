@@ -81,6 +81,52 @@ function readJson(file) {
   }
 }
 
+/**
+ * How long a rename keeps trying on Windows, where a file another process has open (often a virus
+ * scanner, for a few milliseconds after each read) cannot be replaced until it closes.
+ */
+export const RENAME_RETRY_MS = 1000;
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+let tmpCount = 0;
+
+/**
+ * Writes JSON through a temporary file in the target's folder, then renames it over the target,
+ * so a reader sees the old file or the new one and never half of either. If the target stays
+ * locked past RENAME_RETRY_MS, it is written in place rather than lost.
+ */
+export function writeJsonAtomic(file, value) {
+  const dir = path.dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const body = `${JSON.stringify(value, null, 2)}\n`;
+  const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${++tmpCount}.tmp`);
+  writeFileSync(tmp, body);
+  const removeTmp = () => {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // already gone
+    }
+  };
+  const start = Date.now();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(tmp, file);
+      return file;
+    } catch (error) {
+      if (!BUSY.has(error.code)) {
+        removeTmp();
+        throw error;
+      }
+      if (Date.now() - start > RENAME_RETRY_MS) {
+        writeFileSync(file, body);
+        removeTmp();
+        return file;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(2 * attempt, 25));
+    }
+  }
+}
+
 function entries(dir) {
   try {
     return readdirSync(dir, { withFileTypes: true });
@@ -269,13 +315,9 @@ export function validateChoice(root, input) {
   };
 }
 
-/** Writes choice.json through a temporary file so readers never see half a file. */
+/** Writes choice.json atomically, so readers never see half a file. */
 export function writeChoice(root, choice) {
-  const file = path.join(runsDir(root), choice.run, 'choice.json');
-  const tmp = path.join(path.dirname(file), `.choice.${process.pid}.tmp`);
-  writeFileSync(tmp, `${JSON.stringify(choice, null, 2)}\n`);
-  renameSync(tmp, file);
-  return file;
+  return writeJsonAtomic(path.join(runsDir(root), choice.run, 'choice.json'), choice);
 }
 
 // ---------------------------------------------------------------------------
@@ -556,8 +598,7 @@ export async function startServer(options = {}) {
   const url = `http://127.0.0.1:${port}/`;
   const writeState = options.writeState !== false;
   if (writeState) {
-    mkdirSync(path.dirname(statePath(root)), { recursive: true });
-    writeFileSync(statePath(root), `${JSON.stringify({ app: 'vitrina', pid: process.pid, port, url, root: toPosix(root), token: ctx.token, startedAt: new Date().toISOString() }, null, 2)}\n`);
+    writeJsonAtomic(statePath(root), { app: 'vitrina', pid: process.pid, port, url, root: toPosix(root), token: ctx.token, startedAt: new Date().toISOString() });
   }
 
   let closing = null;
@@ -671,8 +712,7 @@ export async function waitForChoice(root, runId, timeoutMinutes, log, { pollMs =
   const before = mtimeOf(file);
   const deadline = timeoutMinutes > 0 ? Date.now() + timeoutMinutes * 60_000 : Infinity;
   const marker = waitingPath(root);
-  mkdirSync(path.dirname(marker), { recursive: true });
-  writeFileSync(marker, `${JSON.stringify({ run: id, pid: process.pid, since: new Date().toISOString() }, null, 2)}\n`);
+  writeJsonAtomic(marker, { run: id, pid: process.pid, since: new Date().toISOString() });
   const unmark = () => {
     try {
       if (readJson(marker)?.pid === process.pid) unlinkSync(marker);
@@ -694,7 +734,7 @@ export async function waitForChoice(root, runId, timeoutMinutes, log, { pollMs =
         const choice = readJson(file);
         if (choice) {
           // Heard is written before the marker goes, so the gallery always sees one of them.
-          writeFileSync(heardPath(root), `${JSON.stringify({ run: id, at: choice.at ?? null }, null, 2)}\n`);
+          writeJsonAtomic(heardPath(root), { run: id, at: choice.at ?? null });
           log(describeChoice(choice));
           return { code: 0, choice };
         }
