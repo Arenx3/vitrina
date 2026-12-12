@@ -12,7 +12,7 @@ Paths to scripts are relative to the folder that holds `SKILL.md`. The script pr
 
 Read its output before opening any file, and do not re-derive what it reports.
 
-- **Monorepo**: if `workspaces` lists several apps, use the one the user named; otherwise the one with the most routes. Run the script again on that app's folder.
+- **Monorepo**: if `workspaces` lists several apps, use the one the user named; otherwise the one with the most routes. Run the script again on that app's folder. An app folder with no README of its own reports the repository's README (`project.readme.file` starts with `../`), so the summary and the sector still come from it.
 - **`stats.truncated` is true**: the project has more than 20,000 files. Run the script on the app's own folder.
 
 ## 2. Decide the product tags and the sector

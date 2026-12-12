@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkBrief, classifyRoute, productTags, routeFromFile, scan, walk } from '../skills/vitrina/scripts/discover.mjs';
+import { SUMMARY_MAX, checkBrief, classifyRoute, productTags, readmeFacts, routeFromFile, scan, walk } from '../skills/vitrina/scripts/discover.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'skills', 'vitrina', 'scripts', 'discover.mjs');
@@ -257,6 +257,55 @@ describe('scan: test code', () => {
     assert.ok(routeOf(facts, '/test'));
     assert.ok(facts.content.sources.some((s) => s.file === 'tests/fixtures/orders.json' && s.kind === 'fixture'));
     assert.equal(facts.stats.testFiles, 6);
+  });
+});
+
+describe('README', () => {
+  const readme = [
+    '# Terna',
+    '',
+    '[![CI](https://example.org/badge.svg)](https://example.org/ci)',
+    '',
+    '**From 300 résumés to your shortlist, with evidence.**',
+    '',
+    'Terna is a multi-tenant applicant tracking system (ATS) built on one idea: every hiring decision should rest on evidence you can see. It screens résumés requirement by requirement.',
+    '',
+    '[Leer en español](README.es.md)',
+    '',
+    '> **Status:** all five phases have shipped.',
+    '',
+  ].join('\n');
+
+  it('reads the summary past a one-line tagline, without emphasis, links or quotes', () => {
+    const { title, summary } = readmeFacts(readme);
+    assert.equal(title, 'Terna');
+    assert.match(summary, /^From 300 résumés to your shortlist, with evidence\. Terna is a multi-tenant applicant tracking system \(ATS\)/);
+    assert.doesNotMatch(summary, /\*|Leer en español|Status/);
+    assert.ok(summary.length <= SUMMARY_MAX);
+  });
+
+  it('keeps a single long paragraph as it is', () => {
+    const text = '# Ledgerly\n\nInvoicing for freelancers: send invoices, chase late payments and see what each client owes, in one list.\n';
+    assert.equal(readmeFacts(text).summary, 'Invoicing for freelancers: send invoices, chase late payments and see what each client owes, in one list.');
+  });
+
+  it('reads the repository README from an app folder that has none, and the sector with it', () => {
+    const repo = project({ 'README.md': readme, 'frontend/package.json': { name: 'terna-frontend', dependencies: { react: '19.0.0' } } });
+    mkdirSync(path.join(repo, '.git'));
+    const facts = scan(path.join(repo, 'frontend'));
+    assert.equal(facts.project.readme.file, '../README.md');
+    assert.equal(facts.project.readme.title, 'Terna');
+    assert.match(facts.project.readme.summary, /applicant tracking system/);
+    assert.equal(facts.sector.id, 'hr-recruiting');
+    assert.ok(facts.sector.evidence.includes('readme summary: applicant'), facts.sector.evidence.join(', '));
+  });
+
+  it('never reads a parent README outside a git repository, nor above its top', () => {
+    const loose = project({ 'README.md': readme, 'frontend/package.json': { name: 'web' } });
+    assert.equal(scan(path.join(loose, 'frontend')).project.readme, null);
+    const outer = project({ 'README.md': readme, 'repo/frontend/package.json': { name: 'web' } });
+    mkdirSync(path.join(outer, 'repo', '.git'));
+    assert.equal(scan(path.join(outer, 'repo', 'frontend')).project.readme, null, 'the README sits above the repository');
   });
 });
 
