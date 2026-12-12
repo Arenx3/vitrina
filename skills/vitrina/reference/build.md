@@ -65,6 +65,19 @@ A direction designs the screen; it is not a skin over the current layout. The br
 - **Content is fixed.** Every region of `brief.screens[].regions` appears with its records and copy. Nothing is invented and nothing is dropped; a region may merge into another or move into a drawer, panel or tab when the composition says so.
 - **Arrangement is free.** Lay the screen out as the recipe's Composition row for its archetype, and the app's navigation as its `navigation` row. Keep the app's destinations: every navigation item, tab and primary action the regions list, with the current page marked `aria-current="page"`. Their shape and place come from the recipe, not from the current app.
 - **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records, visible without scrolling at 1440 × 900 and marked with a `data-hero` attribute on its outer element (one per screen; the gate measures it). It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply. Start from the patterns the task names after the hero moment ([patterns.md](patterns.md)): their HTML and CSS are measured and already pass the gate in both modes.
+- **Hero and job.** The hero leads; it never hides the job. Mark the region that does the screen's job with `data-primary` (one per default screen; the gate measures it):
+
+  | Archetype | The job (`data-primary`) | Hero size |
+  | --- | --- | --- |
+  | table | the rows, cards or product grid | a band of 40% of the first 1440 × 900 screen or less, or a tile inside the grid |
+  | board | the columns | a band of 40% or less, or inside the board |
+  | comparison | the plans or the matrix | a band of 40% or less above it, or the winning column itself |
+  | detail | the record: its key facts and its main action | free, as long as the job starts in the first screen |
+  | form | the fields | free, as long as the first field starts in the first screen |
+  | dashboard | the first chart or figure group; the hero may be it | free |
+  | landing | the offer: the hero and its call to action may be it | free |
+
+  At 1440 × 900 and at 390 × 844 the job starts in the first screen. When the recipe's hero moment is tall (a full-bleed opener, a long verdict, a cover), shorten it to the band on table, board and comparison screens instead of pushing the records down.
 - **Craft.** Implement every Craft bullet of the recipe wherever the screen has the element it describes; skip a bullet only when the screen has no such element.
 - **Type contrast.** The hero figure or page title is set at `3xl` or larger (`display` where the recipe has it), at least twice the body size; a region uses at most 3 sizes and 2 weights.
 - **Directions differ in shape.** Every recipe composes each archetype differently, so following the composition literally is what keeps the directions of a run apart. Never fall back to the current app's layout when a row seems hard to fit; adapt the row to the content instead.

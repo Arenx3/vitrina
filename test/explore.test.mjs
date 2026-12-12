@@ -114,6 +114,12 @@ describe('archetype of the key screens', () => {
     assert.equal(a('Enlaces', 'lista: enlaces para compartir'), 'table');
   });
 
+  it('reads a catalog or a collection as records to browse, not a landing page', () => {
+    assert.equal(a('Catálogo', 'presentación: título Cafés de temporada', 'rejilla de cafés: bolsa, nombre, precio'), 'table');
+    assert.equal(a('Spring collection', 'hero: headline and season note', 'product grid: image, name, price'), 'table');
+    assert.equal(a('Coleção de verão', 'grade de produtos'), 'table');
+  });
+
   it('breaks ties toward the more specific archetype and falls back to table', () => {
     assert.equal(a('Plans', 'comparison table: one column per plan'), 'comparison');
     assert.deepEqual(screenArchetype({ name: 'Inicio', regions: ['saludo'] }), { archetype: 'table', signal: 'no signal' });

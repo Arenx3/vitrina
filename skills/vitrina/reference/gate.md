@@ -61,6 +61,8 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Cut-off chrome | on the mobile capture, a navigation item cut by the edge of a sideways scroller with no fade; a warn when items are wholly out of view with nothing showing the row scrolls | block |
 | Text contrast | a rendered text below 4.5:1 against what it actually sits on; 3:1 for large text and `text-subtle` | block |
 | No hero moment | a default screen with no element carrying `data-hero`, or with more than one ([build.md](build.md)) | block |
+| No primary region | a default screen with no element carrying `data-primary`, or with more than one ([build.md](build.md), Hero and job) | block |
+| Job below the fold | the `data-primary` element hidden, or starting below the first screen: 900 px on desktop, 844 px on mobile | block |
 | Hero moment | the `data-hero` element hidden, or starting below the first 900 px of the desktop capture; it warns instead when it covers less than 2.5% of that first screen | block |
 | Weak type contrast | on the desktop capture, the largest text under 2× the body size (the size that carries the most characters) | block |
 | Template fingerprint | on the desktop capture, all three: one default sans family (Inter, Roboto, Arial, Helvetica, Segoe UI, `system-ui` and the like), one radius on every rounded box and control, grey-bordered boxes on one background as the only surface; two of the three warn | block |
@@ -69,6 +71,7 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Language | `<html lang>` missing or different from the brief's locale | warn |
 | Loading state | the loading variant has no `aria-busy="true"` region | warn |
 | Error state | the error variant has no retry or recovery button | warn |
+| Oversized hero | on the desktop capture of a table, board or comparison screen, the hero moment takes more than 40% of the first 1440 × 900 screen, unless it sits inside the `data-primary` element or holds it | warn |
 | Primary action out of reach | on the mobile capture, the first `accent` control starts more than 1688 px down (2 screens) and none is fixed or sticky | warn |
 | Repeated heading | on the mobile capture, the `h1` text twice in the first 844 px, outside navigation and controls | warn |
 | Single surface | on the desktop capture, one surface treatment or none: every region sits on the same box (background, border, shadow and radius) | warn |
