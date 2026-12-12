@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Reads a frontend project and reports the facts a Vitrina brief needs:
- * stack, styling, tokens, fonts, routes, models, content sources, locale,
+ * sector, stack, styling, tokens, fonts, routes, models, content sources, locale,
  * brand signals and accessibility signals. It only reads files; judgment
  * (which screens matter, which content to use) stays with the agent.
  *
@@ -478,6 +478,77 @@ function detectLocale(root, files, available) {
 }
 
 // ---------------------------------------------------------------------------
+// Sector
+// ---------------------------------------------------------------------------
+
+const REFERENCE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'reference');
+let sectorCache = null;
+
+/** Lowercase words without accents, split on anything that is not a letter or digit, camelCase split too. */
+export const foldText = (text) => String(text ?? '')
+  .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+  .normalize('NFD')
+  .replace(/\p{M}/gu, '')
+  .toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .trim();
+
+/** Sectors from reference/sectors.md, the single source: id, name, note, signals, fits, avoid. */
+export function loadSectors() {
+  if (sectorCache) return sectorCache;
+  const md = readFileSync(path.join(REFERENCE_DIR, 'sectors.md'), 'utf8').replace(/\r\n/g, '\n');
+  const section = (title) => md.split(`## ${title}\n`)[1]?.split('\n## ')[0] ?? '';
+  const list = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+  const affinity = new Map();
+  for (const m of section('Recipe affinity').matchAll(/^\| `([a-z-]+)` \| ([a-z, -]+) \| ([a-z, -]+) \|$/gm)) affinity.set(m[1], { fits: list(m[2]), avoid: list(m[3]) });
+  sectorCache = [...section('Vocabulary').matchAll(/^\| `([a-z-]+)` \| \[([^\]]+)\]\((sectors\/[a-z-]+\.md)\) \| (.+) \|$/gm)].map((m) => {
+    const signals = list(m[4]).map((raw) => {
+      const prefix = raw.endsWith('*');
+      // Folded words hold only letters, digits and single spaces, so they need no escaping.
+      const words = foldText(prefix ? raw.slice(0, -1) : raw);
+      return { raw, re: new RegExp(`(?:^| )(${words}${prefix ? '[\\p{L}\\p{N}]*' : ''})(?= |$)`, 'u') };
+    });
+    return { id: m[1], name: m[2], note: m[3], signals, ...(affinity.get(m[1]) ?? { fits: [], avoid: [] }) };
+  });
+  return sectorCache;
+}
+
+/** Points per place a signal appears in, once per place (reference/sectors.md, Detection). */
+export const SECTOR_WEIGHTS = { name: 3, description: 3, 'readme title': 2, 'readme summary': 1, route: 1, model: 1, image: 1 };
+export const SECTOR_MIN_SCORE = 3;
+
+/**
+ * The sector the project's words point to: { id, name, score, evidence, runnerUp } or null when no sector
+ * scores SECTOR_MIN_SCORE. places maps a place in SECTOR_WEIGHTS to its text or a list of texts.
+ */
+export function sectorOf(places, sectors = loadSectors()) {
+  const texts = Object.entries(places)
+    .filter(([place]) => SECTOR_WEIGHTS[place])
+    .map(([place, value]) => [place, foldText([].concat(value ?? []).join(' ; '))])
+    .filter(([, text]) => text);
+  const scored = sectors.map((s) => {
+    let score = 0;
+    const evidence = [];
+    for (const [place, text] of texts) {
+      const seen = new Set();
+      for (const signal of s.signals) {
+        const hit = signal.re.exec(text);
+        if (!hit || seen.has(hit[1])) continue;
+        seen.add(hit[1]);
+        score += SECTOR_WEIGHTS[place];
+        evidence.push(`${place}: ${hit[1]}`);
+      }
+    }
+    return { id: s.id, name: s.name, score, evidence };
+  }).sort((a, b) => b.score - a.score);
+  const [top, next] = scored;
+  if (!top || top.score < SECTOR_MIN_SCORE) return null;
+  return { ...top, runnerUp: next?.score ? { id: next.id, score: next.score } : null };
+}
+
+const IMAGE_FILE = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
+
+// ---------------------------------------------------------------------------
 // Scan
 // ---------------------------------------------------------------------------
 
@@ -563,15 +634,30 @@ export function scan(projectDir) {
   }
 
   const gitignore = readText(root, '.gitignore');
+  const project = { name: pkg?.name ?? path.basename(root), description: pkg?.description ?? null, readme: readmeInfo };
+  const routes = detectRoutes(root, files, framework);
+  const models = detectModels(root, files);
+  // Logos and icons name the brand, not the world it sells in.
+  const images = files.filter((f) => IMAGE_FILE.test(f.rel) && !/(^|\/)(logo|brand|wordmark|logomark|favicon|icons?|apple-touch)[\w-]*\./i.test(f.rel)).map((f) => base(f.rel).replace(IMAGE_FILE, '')).slice(0, 200);
+  const sector = sectorOf({
+    name: project.name,
+    description: project.description,
+    'readme title': readmeInfo?.title,
+    'readme summary': readmeInfo?.summary,
+    route: routes.map((r) => r.route),
+    model: models.map((m) => m.name),
+    image: images,
+  });
   const result = {
     root: toPosix(root),
-    project: { name: pkg?.name ?? path.basename(root), description: pkg?.description ?? null, readme: readmeInfo },
+    project,
+    sector,
     workspaces: detectWorkspaces(root, pkg),
     stack: { framework, frameworkVersion: version, styling, tailwind, shadcn, componentLibraries: unique(componentLibraries), icons, darkMode },
     tokens: { format, files: unique([...tokens.map((t) => t.file), ...tokenFiles]), items: tokens.slice(0, 150) },
     fonts: detectFonts(root, files, deps),
-    routes: detectRoutes(root, files, framework),
-    models: detectModels(root, files),
+    routes,
+    models,
     content: { sources: content.sources },
     locale: detectLocale(root, files, content.locales),
     brand: { colors: brandColors, themeColor, logos },
@@ -630,6 +716,12 @@ export function checkBrief(brief, tags = productTags()) {
 
   if (!Array.isArray(brief.product) || brief.product.length < 1 || brief.product.length > 3) err('"product" must list 1–3 tags');
   else for (const tag of brief.product) if (!tags.includes(tag)) err(`"product" tag "${tag}" is not in the vocabulary: ${tags.join(', ')}`);
+
+  if (brief.sector !== undefined) {
+    const ids = loadSectors().map((s) => s.id);
+    if (!ids.includes(brief.sector?.id)) err(`"sector.id" must be one of ${ids.join(', ')}; leave "sector" out when none fits`);
+    if (!Array.isArray(brief.sector?.evidence) || !brief.sector.evidence.length || brief.sector.evidence.some((e) => typeof e !== 'string' || !e.trim())) err('"sector.evidence" must list the words that point to the sector, such as "description: café"');
+  }
 
   if (!FRAMEWORK_IDS.includes(brief.stack?.framework)) err(`"stack.framework" must be one of ${FRAMEWORK_IDS.join(', ')}`);
   if (!brief.stack?.tokens?.format) err('"stack.tokens.format" is required (use "none" when the project has no tokens)');
