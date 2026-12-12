@@ -38,10 +38,16 @@ import { recipe } from './helpers/preview.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, '..', 'skills', 'vitrina', 'scripts', 'explore.mjs');
 
-/** The example brief from discovery.md: Reclutia, b2b-saas + data-dense, brand blue at hue 262, Inter. */
-function exampleBrief() {
+/** The brief example of discovery.md as written: Reclutia, b2b-saas + data-dense, sector hr-recruiting, brand blue at hue 262, Inter. */
+function documentedBrief() {
   const md = readFileSync(path.join(here, '..', 'skills', 'vitrina', 'reference', 'discovery.md'), 'utf8');
   return JSON.parse(/## Brief format[\s\S]*?```json\n([\s\S]*?)\n```/.exec(md)[1]);
+}
+
+/** The example brief without its sector, so these tests pin the product-tag scoring; the sector tests use documentedBrief. */
+function exampleBrief() {
+  const { sector, ...brief } = documentedBrief();
+  return brief;
 }
 
 let sandbox;
@@ -357,6 +363,60 @@ describe('startRun', () => {
     assert.ok(!tasks[1].text.includes(ledger.composition.board), 'each direction gets its own recipe\'s layout');
     assert.match(tasks[2].text, /^- Loud chrome, quiet data \(.*directions\.md\): this product is dense, so the signature expression goes in navigation/m, 'Harbor is signature and the brief is data-dense');
     assert.doesNotMatch(tasks[0].text, /Loud chrome/, 'Ledger is restrained');
+    assert.doesNotMatch(tasks[0].text, /^- Sector:/m, 'a brief with no sector names no note');
+  });
+});
+
+describe('sector', () => {
+  const store = (sector) => ({
+    product: ['ecommerce', 'marketing'],
+    screens: [
+      { id: 'catalog', name: 'Catalog', regions: ['header', 'filter bar', 'grid of product cards'] },
+      { id: 'product', name: 'Product page', regions: ['gallery', 'details', 'add to cart'] },
+    ],
+    ...(sector ? { sector: { id: sector, evidence: ['description: test'] } } : {}),
+  });
+
+  it('adds 3 for a sector fit and takes 3 for a sector avoid, without excluding', () => {
+    const plain = Object.fromEntries(pickRecipes(store()).scores.map((s) => [s.id, s]));
+    const cars = Object.fromEntries(pickRecipes(store('automotive')).scores.map((s) => [s.id, s]));
+    assert.equal(cars.signal.score, plain.signal.score + 3);
+    assert.ok(cars.signal.sectorFit && !plain.signal.sectorFit);
+    assert.equal(cars.pop.score, plain.pop.score - 3);
+    assert.ok(cars.pop.sectorAvoid && cars.pop.avoided.length === 0, 'a sector avoid is a penalty, not an exclusion');
+    assert.equal(cars.ledger.score, plain.ledger.score, 'recipes the sector does not name keep their score');
+  });
+
+  it('gives two stores in different sectors different runs', () => {
+    const coffee = ids(pickRecipes(store('food-drink')).chosen);
+    const cars = ids(pickRecipes(store('automotive')).chosen);
+    assert.notDeepEqual([...coffee].sort(), [...cars].sort());
+    assert.ok(coffee.includes('atelier') || coffee.includes('poster'), coffee.join(', '));
+    assert.ok(!cars.includes('pop'), cars.join(', '));
+  });
+
+  it('keeps the dense recipes of a back office in any sector', () => {
+    const brief = { ...exampleBrief(), sector: { id: 'food-drink', evidence: ['description: test'] } };
+    assert.deepEqual(ids(pickRecipes(brief).chosen).sort(), ids(pickRecipes(exampleBrief()).chosen).sort());
+  });
+
+  it('puts the sector note into every build task and the plan', () => {
+    const brief = documentedBrief();
+    const root = project(brief);
+    const plan = planExplore(brief);
+    assert.equal(plan.sector.id, 'hr-recruiting');
+    assert.equal(plan.directions[0].id, 'harbor', 'Harbor fits b2b-saas and the hiring sector');
+    const tasks = buildTasks(root, '001-explore', brief, plan);
+    for (const t of tasks) {
+      const line = t.text.split('\n').find((l) => l.startsWith('- Sector: Hiring and people. '));
+      assert.ok(line, t.letter);
+      const note = /(\S+\/sectors\/hr-recruiting\.md)/.exec(line)[1];
+      assert.ok(path.isAbsolute(note) && existsSync(note), note);
+      assert.match(line, /nothing from its Slop list\. With the logo removed, every screen still reads as hiring and people\.$/);
+    }
+    const r = spawnSync(process.execPath, [script, '--json'], { cwd: root, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout).sector, { id: 'hr-recruiting', name: 'Hiring and people', note: 'reference/sectors/hr-recruiting.md' });
   });
 });
 

@@ -19,7 +19,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { checkTokens, oklabToSrgb, oklchOf, recipeTokens } from './contrast.mjs';
-import { ARCHETYPES, checkBrief } from './discover.mjs';
+import { ARCHETYPES, checkBrief, loadSectors } from './discover.mjs';
 import { tokensStylesheet } from './tokens-css.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -185,19 +185,34 @@ export function briefDensity(brief) {
 // Scoring and picking
 // ---------------------------------------------------------------------------
 
-/** Every recipe scored for the brief: +2 per brief tag in its best fit, +1 when its density matches. */
-export function scoreRecipes(brief, density, library = loadLibrary()) {
+/** Points a recipe gains when the brief's sector lists it as a fit, and loses when it lists it as an avoid (sectors.md). */
+export const SECTOR_POINTS = 3;
+
+/** The brief's sector from reference/sectors.md, or null when the brief has none. */
+export function briefSector(brief, sectors = loadSectors()) {
+  return sectors.find((s) => s.id === brief?.sector?.id) ?? null;
+}
+
+/**
+ * Every recipe scored for the brief: +2 per brief tag in its best fit, +1 when its density matches,
+ * SECTOR_POINTS more when the brief's sector fits it, and SECTOR_POINTS fewer when the sector avoids it.
+ */
+export function scoreRecipes(brief, density, library = loadLibrary(), sector = briefSector(brief)) {
   const tags = Array.isArray(brief?.product) ? brief.product : [];
   return library.map((r, order) => {
     const fit = tags.filter((t) => r.bestFit.includes(t));
     const densityMatch = r.axes.density === density;
+    const sectorFit = Boolean(sector?.fits.includes(r.id));
+    const sectorAvoid = Boolean(sector?.avoid.includes(r.id));
     return {
       id: r.id,
       name: r.name,
       order,
-      score: 2 * fit.length + (densityMatch ? 1 : 0),
+      score: 2 * fit.length + (densityMatch ? 1 : 0) + (sectorFit ? SECTOR_POINTS : 0) - (sectorAvoid ? SECTOR_POINTS : 0),
       fit,
       densityMatch,
+      sectorFit,
+      sectorAvoid,
       avoided: tags.filter((t) => r.avoid.includes(t)),
       firstTag: tags.length > 0 && r.bestFit.includes(tags[0]),
       dark: r.axes.theme === 'dark',
@@ -290,7 +305,7 @@ export function pickRecipes(brief, { density, count, only, library = loadLibrary
       }
     }
   }
-  return { density: dens, scores: [...scores].sort(rank), chosen, notes };
+  return { density: dens, sector: briefSector(brief), scores: [...scores].sort(rank), chosen, notes };
 }
 
 // ---------------------------------------------------------------------------
@@ -520,7 +535,7 @@ export function planExplore(brief, options = {}) {
   const notes = [...pick.notes];
   const directions = pick.chosen.map((s, i) => {
     const recipe = library[s.order];
-    return { id: recipe.id, letter: LETTERS[i], name: recipe.name, recipe: recipe.id, axes: recipe.axes, signature: recipe.signature, score: s.score, fit: s.fit, densityMatch: s.densityMatch, tokens: structuredClone(recipe.tokens), adaptations: [] };
+    return { id: recipe.id, letter: LETTERS[i], name: recipe.name, recipe: recipe.id, axes: recipe.axes, signature: recipe.signature, score: s.score, fit: s.fit, densityMatch: s.densityMatch, sectorFit: s.sectorFit, sectorAvoid: s.sectorAvoid, tokens: structuredClone(recipe.tokens), adaptations: [] };
   });
 
   const recolor = (d, hue, why, allowFormChange) => {
@@ -573,7 +588,7 @@ export function planExplore(brief, options = {}) {
     else recolor(d, target, `to stay ${ACCENT_GAP}° from ${close.map((p) => p.letter).join(' and ')}`, false);
   }
 
-  return { density: pick.density, scores: pick.scores, directions, notes };
+  return { density: pick.density, sector: pick.sector, scores: pick.scores, directions, notes };
 }
 
 /** Distance findings for the directions of an explore run: axes (3 of 5) and accent hues (40°). Map(id → findings). */
@@ -673,6 +688,7 @@ export function buildTasks(root, runId, brief, plan) {
       ...screens,
       `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
       `- Patterns: ${abs(REFERENCE, 'patterns')}/<id>.md has the measured HTML and CSS of each pattern named above; copy it, keep its anatomy and accessibility, swap in the brief's records and restyle it by the Craft bullets.`,
+      ...(plan.sector ? [`- Sector: ${plan.sector.name}. ${abs(REFERENCE, plan.sector.note)} gives the imagery (or its stand-in when the project has no photos), materials, motifs, copy and palette moves, to the number, inside this recipe's tokens; nothing from its Slop list. With the logo removed, every screen still reads as ${plan.sector.name.toLowerCase()}.`] : []),
       ...(quietData(brief, plan, d) ? [`- Loud chrome, quiet data (${abs(REFERENCE, 'directions.md')}): this product is dense, so the ${d.axes.expressiveness} expression goes in navigation, page headers, empty states and the hero moment; rows, cells, figures, fields and chart axes stay in neutrals and status colors.`] : []),
       `- Follow ${abs(REFERENCE, 'build.md')}, critique pass included. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
       '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, critique scores, and each warning you kept with its reason.',
@@ -739,6 +755,7 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
   if (opts.json) {
     log(JSON.stringify({
       density: plan.density,
+      sector: plan.sector ? { id: plan.sector.id, name: plan.sector.name, note: `reference/${plan.sector.note}` } : null,
       screens: archetypes,
       directions: plan.directions.map(({ tokens, ...d }) => d),
       excluded: plan.scores.filter((s) => s.avoided.length && !plan.directions.some((d) => d.id === s.id)).map((s) => ({ id: s.id, avoided: s.avoided })),
@@ -752,9 +769,10 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
   const d = plan.density;
   log(`Density: ${d.density}${d.forced ? ' (--density)' : ` (${d.screens.map((s) => `${s.id}: ${s.signal}`).join('; ')})`}`);
   log(`Screens: ${archetypes.map((s) => `${s.id} ${s.archetype} (${s.signal})`).join('; ')}`);
+  log(plan.sector ? `Sector: ${plan.sector.name} (reference/${plan.sector.note})` : 'Sector: none in the brief');
   log('Directions:');
   for (const dir of plan.directions) {
-    const why = [...dir.fit, ...(dir.densityMatch ? [`${d.density} density`] : [])].join(', ') || 'no fit';
+    const why = [...dir.fit, ...(dir.densityMatch ? [`${d.density} density`] : []), ...(dir.sectorFit ? [`${plan.sector.id} sector`] : []), ...(dir.sectorAvoid ? [`avoided by ${plan.sector.id}`] : [])].join(', ') || 'no fit';
     log(`  ${dir.letter}  ${dir.name.padEnd(9)} score ${dir.score} (${why}) · ${AXES.map((a) => dir.axes[a]).join(' · ')}`);
     for (const a of dir.adaptations) log(`       ${a}`);
   }

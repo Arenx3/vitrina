@@ -78,7 +78,7 @@ The brief describes the product with 1–3 of these tags. Each recipe lists the 
 `node scripts/explore.mjs` applies these steps to `.vitrina/brief.json` and prints the plan; `--start` also writes the run. It guesses the density of the key screens from the words in their regions (a table with 8 or more columns, logs, boards, forms…): pass `--density` when the guess is wrong, `--only` to use recipes the user asked for, and `--count` to force 3 or 4.
 
 1. **Exclude** every recipe whose "Avoid for" contains one of the brief's tags.
-2. **Score** the rest: +2 for each brief tag in "Best fit", +1 if the recipe's density matches the key screens:
+2. **Score** the rest: +2 for each brief tag in "Best fit", +1 if the recipe's density matches the key screens, +3 when the brief's sector lists the recipe as a fit and −3 when it lists it as an avoid ([sectors.md](sectors.md)):
 
    | The key screens are mostly | Density |
    | --- | --- |

@@ -8,16 +8,18 @@ Discovery turns the project into `.vitrina/brief.json`, the file every later ste
 node scripts/discover.mjs <project-root>
 ```
 
-Paths to scripts are relative to the folder that holds `SKILL.md`. The script prints JSON: stack, Tailwind version, shadcn and component libraries, icon set, dark mode strategy, tokens, fonts, ranked routes, models, content sources, locale, brand signals, accessibility signals. It skips dependencies, build output, `.env` files, keys and credentials. Test code (`tests/`, `__tests__/`, `e2e/`, `*.test.*`, `*.spec.*`) does not count toward stack, tokens, fonts, routes, models or locale, but fixtures inside it still appear as content sources.
+Paths to scripts are relative to the folder that holds `SKILL.md`. The script prints JSON: the sector, stack, Tailwind version, shadcn and component libraries, icon set, dark mode strategy, tokens, fonts, ranked routes, models, content sources, locale, brand signals, accessibility signals. It skips dependencies, build output, `.env` files, keys and credentials. Test code (`tests/`, `__tests__/`, `e2e/`, `*.test.*`, `*.spec.*`) does not count toward stack, tokens, fonts, routes, models or locale, but fixtures inside it still appear as content sources.
 
 Read its output before opening any file, and do not re-derive what it reports.
 
 - **Monorepo**: if `workspaces` lists several apps, use the one the user named; otherwise the one with the most routes. Run the script again on that app's folder.
 - **`stats.truncated` is true**: the project has more than 20,000 files. Run the script on the app's own folder.
 
-## 2. Decide the product tags
+## 2. Decide the product tags and the sector
 
 Pick 1–3 tags from the vocabulary in [directions.md](directions.md), using the README summary, the models and the routes. Most products need 2. Order them by weight: the first tag decides ties when picking directions.
+
+Then the sector, the world the product serves ([sectors.md](sectors.md)). Copy the script's `sector` into the brief as `{ "id", "evidence" }`, and state it in `assumptions` (`Sector food-drink, from "café" and "tostador" in the description`) so the user sees it with the plan. When the runner-up is within 2 points, decide from the description and the main model. When the script reports none, pick one only if the README or the models name the world plainly, with the words that do as evidence; otherwise leave `sector` out.
 
 ## 3. Choose 2–3 key screens
 
@@ -69,7 +71,8 @@ Ask only what the code cannot answer, in one message, each with the default you 
 
 1. **Which screens matter most**: only when no route is clearly ahead (the top 4 routes are within 1 point) and the README does not say.
 2. **What must not change**: only for `marketing`, `ecommerce` or `consumer` products with no brand color or logo found, or with two conflicting brand colors.
-3. **What the product is**: only when no README or description exists and the models are generic.
+3. **Which world the product serves**: only when the sector's runner-up is within 2 points, the two sectors pick different directions, and the description and models do not settle it.
+4. **What the product is**: only when no README or description exists and the models are generic.
 
 Record each question and its answer in `questions`. If nothing needs asking, ask nothing.
 
@@ -95,6 +98,7 @@ Example, trimmed: a real brief holds enough records to fill each screen.
     "description": "Applicant tracking for small hiring teams: post jobs, move candidates through stages and schedule interviews."
   },
   "product": ["b2b-saas", "data-dense"],
+  "sector": { "id": "hr-recruiting", "evidence": ["description: applicant", "description: hiring", "route: candidates"] },
   "stack": {
     "framework": "next",
     "frameworkVersion": "15.1.0",
@@ -171,6 +175,7 @@ Example, trimmed: a real brief holds enough records to fill each screen.
     "accessibility": ["WCAG 2.2 AA"]
   },
   "assumptions": [
+    "Sector hr-recruiting, from \"applicant\" and \"hiring\" in the description and the /candidates route.",
     "The pipeline has 5 stages, taken from the Stage enum in prisma/schema.prisma.",
     "Days open is computed from each job's createdAt in the seed."
   ],
@@ -183,6 +188,7 @@ Example, trimmed: a real brief holds enough records to fill each screen.
 | `version` | `1` |
 | `project` | `name` and a one-sentence `description` of what the product does |
 | `product` | 1–3 tags from [directions.md](directions.md) |
+| `sector` | optional; an `id` from [sectors.md](sectors.md) and the `evidence` that points to it |
 | `stack.framework` | an id the script reports: `next`, `nuxt`, `sveltekit`, `astro`, `remix`, `react-router`, `gatsby`, `angular`, `solid-start`, `svelte`, `vue`, `solid`, `preact`, `react`, `html` or `other` |
 | `stack.tokens.format` | the script's `tokens.format`, `none` when there are no tokens |
 | `screens` | 2–3 entries, each with a kebab-case `id`, `name`, `route` or `file`, `why` and at least one region |

@@ -79,6 +79,7 @@ A direction designs the screen; it is not a skin over the current layout. The br
 
   At 1440 × 900 and at 390 × 844 the job starts in the first screen. When the recipe's hero moment is tall (a full-bleed opener, a long verdict, a cover), shorten it to the band on table, board and comparison screens instead of pushing the records down.
 - **Craft.** Implement every Craft bullet of the recipe wherever the screen has the element it describes; skip a bullet only when the screen has no such element.
+- **Sector.** When the task names a sector note ([sectors.md](sectors.md)), its imagery, materials, motifs, copy and palette moves apply inside the recipe's tokens. Photos are the project's own, copied into the folder; without them, build the note's stand-in from the brief's records. Colors the note derives are `color-mix()` of the direction's variables, never new literals.
 - **Type contrast.** The hero figure or page title is set at `3xl` or larger (`display` where the recipe has it), at least twice the body size; a region uses at most 3 sizes and 2 weights.
 - **Directions differ in shape.** Every recipe composes each archetype differently, so following the composition literally is what keeps the directions of a run apart. Never fall back to the current app's layout when a row seems hard to fit; adapt the row to the content instead.
 
@@ -94,7 +95,7 @@ After the default screens and before the states, look at what was built, not at 
 
 1. Capture each default screen at desktop size in its designed mode: `node scripts/capture.mjs <folder>/<screen>.html --theme <light|dark> --out <folder>/critique-<screen>.png`, with `dark` for a recipe whose theme is `dark`. Without a browser, use the agent's own screenshots; with neither, re-read the markup against the questions below.
 2. Score each screen 1–5 on the eight rubric criteria of [gate.md](gate.md). The gate needs 4 or more on every one, so this is the rehearsal: **Focal point** is the hero moment reading first, **Craft** is every Craft bullet that applies visible in the capture, and **Composition** is the recipe's layout, not the current app recolored.
-3. Fix the lowest score, capture again and score once more. A low **Composition** or **Distinctive** is fixed in the layout and the signature, never in the colors.
+3. Fix the lowest score, capture again and score once more. A low **Composition** or **Distinctive** is fixed in the layout and the signature, never in the colors. With a sector note, read its Slop list against the capture: each item seen there is a finding.
 4. Delete the `critique-*.png` files and report the final scores in the reply, lowest first.
 
 ## States
