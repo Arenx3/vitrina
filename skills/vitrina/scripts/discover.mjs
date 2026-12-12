@@ -549,6 +549,68 @@ export function sectorOf(places, sectors = loadSectors()) {
 const IMAGE_FILE = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
 
 // ---------------------------------------------------------------------------
+// README
+// ---------------------------------------------------------------------------
+
+const README_FILE = /^readme(\.md|\.markdown)?$/i;
+/** The summary joins README paragraphs until it holds this many characters, so a one-line tagline is not all of it. */
+export const SUMMARY_MIN = 160;
+export const SUMMARY_MAX = 400;
+/** How many folders up discover looks for the top of the git repository. */
+const REPO_DEPTH = 6;
+
+/** Title and summary of a README's text: the first heading, then its prose paragraphs joined up to SUMMARY_MIN characters. */
+export function readmeFacts(text) {
+  const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? null;
+  const paragraphs = text
+    .replace(/^#.*$/gm, '')
+    .replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)|\[!\[.*$/gm, '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 30 && !/^(```|\||>)/.test(p) && !/^\[[^\]]+\]\([^)]*\)$/.test(p));
+  let summary = '';
+  for (const p of paragraphs) {
+    summary = summary ? `${summary} ${p}` : p;
+    if (summary.length >= SUMMARY_MIN) break;
+  }
+  summary = summary.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX);
+  return { title, summary: summary || null };
+}
+
+/**
+ * The README of the scanned folder, else of the nearest parent folder inside the same git repository.
+ * A folder outside any repository never reads a parent's README. Returns { abs, rel } or null.
+ */
+function findReadme(root, files) {
+  const own = files.find((f) => README_FILE.test(f.rel));
+  if (own) return { abs: path.join(root, own.rel), rel: own.rel };
+  const chain = [];
+  let top = null;
+  for (let dir = root, i = 0; i <= REPO_DEPTH; i++) {
+    chain.push(dir);
+    if (existsSync(path.join(dir, '.git'))) {
+      top = dir;
+      break;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  if (!top || top === root) return null;
+  for (const dir of chain.slice(1)) {
+    let names = [];
+    try {
+      names = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+    } catch {
+      // unreadable folder
+    }
+    const name = names.find((n) => README_FILE.test(n));
+    if (name) return { abs: path.join(dir, name), rel: toPosix(path.relative(root, path.join(dir, name))) };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Scan
 // ---------------------------------------------------------------------------
 
@@ -624,13 +686,16 @@ export function scan(projectDir) {
   for (const dep of A11Y_DEPS) if (deps[dep]) a11ySignals.push(`dependency ${dep}`);
 
   const content = detectContent(root, allFiles);
-  const readme = files.find((f) => /^readme(\.md|\.markdown)?$/i.test(f.rel));
+  const readme = findReadme(root, files);
   let readmeInfo = null;
   if (readme) {
-    const text = readText(root, readme.rel);
-    const title = /^#\s+(.+)$/m.exec(text)?.[1]?.trim() ?? null;
-    const summary = text.replace(/^#.*$/gm, '').replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)|\[!\[.*$/gm, '').split(/\n\s*\n/).map((p) => p.trim()).find((p) => p.length > 30 && !p.startsWith('```') && !p.startsWith('|')) ?? null;
-    readmeInfo = { file: readme.rel, title, summary: summary ? summary.replace(/\s+/g, ' ').slice(0, 400) : null };
+    let text = '';
+    try {
+      if (statSync(readme.abs).size <= MAX_READ_BYTES) text = readFileSync(readme.abs, 'utf8');
+    } catch {
+      // unreadable files count as empty
+    }
+    readmeInfo = { file: readme.rel, ...readmeFacts(text) };
   }
 
   const gitignore = readText(root, '.gitignore');
