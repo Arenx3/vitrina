@@ -47,7 +47,8 @@ function patternsCss() {
 
 function page(tokens, variant) {
   const html = Object.fromEntries(IDS.map((id) => [id, pattern(id).html[0]]));
-  const head = '<header class="page__head"><h1 class="page__title">Senior backend engineer</h1><p class="page__meta">Platform · Berlin or remote · 412 applicants since Oct 6</p></header>';
+  // The page stacks every pattern, so no one of them is its job: the head stands in for it.
+  const head = '<header class="page__head" data-primary><h1 class="page__title">Senior backend engineer</h1><p class="page__meta">Platform · Berlin or remote · 412 applicants since Oct 6</p></header>';
   const bodies = {
     default: `${head}
 ${html['command-bar']}

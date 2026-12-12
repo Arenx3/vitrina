@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 import { NAMED_COLORS, oklchOf, parseColor } from './contrast.mjs';
 
-export const RENDERED_CHECKS = ['Everything centered', 'Everything bold', 'Flat hierarchy', 'Uniform spacing', 'Tiny targets', 'Horizontal overflow', 'Clipped text', 'Hidden columns', 'Cut-off chrome', 'Primary action out of reach', 'Repeated heading', 'Text contrast', 'Weak type contrast', 'Hero moment', 'Single surface', 'Template fingerprint', 'Same structure'];
+export const RENDERED_CHECKS = ['Everything centered', 'Everything bold', 'Flat hierarchy', 'Uniform spacing', 'Tiny targets', 'Horizontal overflow', 'Clipped text', 'Hidden columns', 'Cut-off chrome', 'Primary action out of reach', 'Repeated heading', 'Text contrast', 'Weak type contrast', 'Hero moment', 'Job below the fold', 'Oversized hero', 'Single surface', 'Template fingerprint', 'Same structure'];
 export const VARIANTS = ['default', 'loading', 'empty', 'error'];
 
 // ---------------------------------------------------------------------------
@@ -784,11 +784,15 @@ export function checkDirection(dir, { brief = null, screens = null } = {}) {
     if (tokens && variant === 'default') findings.push(...checkTokensUse(tokens, preview, f));
     if (variant === 'default') {
       let hero = 0;
+      let job = 0;
       walk(preview.doc, (n) => {
         if (n.type === 'element' && 'data-hero' in n.attrs) hero++;
+        if (n.type === 'element' && 'data-primary' in n.attrs) job++;
       });
       if (!hero) findings.push(finding('No hero moment', 'block', f, null, 'no element carries data-hero: mark the one element the screen leads with (build.md)'));
       else if (hero > 1) findings.push(finding('No hero moment', 'block', f, null, `${hero} elements carry data-hero; a screen leads with one`));
+      if (!job) findings.push(finding('No primary region', 'block', f, null, 'no element carries data-primary: mark the region that does the screen\'s job, the grid, plans, fields or record (build.md, Hero and job)'));
+      else if (job > 1) findings.push(finding('No primary region', 'block', f, null, `${job} elements carry data-primary; a screen has one job`));
     }
   }
   return { id, findings };

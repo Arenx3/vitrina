@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, judgeDesign, judgeProbe, launch, layoutLines, layoutSimilarity } from '../skills/vitrina/scripts/capture.mjs';
+import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, judgeDesign, judgeJob, judgeProbe, launch, layoutLines, layoutSimilarity } from '../skills/vitrina/scripts/capture.mjs';
 import { cleanPreview, recipe, writeRun } from './helpers/preview.mjs';
 
 const text = (over = {}) => ({
@@ -104,6 +104,25 @@ describe('judgeProbe', () => {
 
     const everything = probe({ clipped: [{ text: 'x', by: 'div' }], ...table({ hidden: 2 }), primary: { name: 'Pagar', top: 3000, pinned: false } });
     assert.deepEqual(judgeProbe(everything, { viewport: 'desktop' }), [], 'desktop is not judged on these');
+  });
+
+  it('blocks a job that starts below the fold, and warns about a hero that crowds records', () => {
+    const levels = (p, where) => judgeJob(p, where).map((f) => `${f.check}: ${f.level}`);
+    const box = (x, y, w, h) => ({ x, y, w, h });
+    const grid = { job: box(160, 1040, 1120, 1600), hero: box(0, 0, 1440, 792) };
+    assert.deepEqual(levels(grid, { viewport: 'desktop', archetype: 'table' }), ['Job below the fold: block', 'Oversized hero: warn']);
+    assert.match(judgeJob(grid, { archetype: 'table' })[1].detail, /takes 88% of the first screen/);
+    assert.deepEqual(levels(grid, { viewport: 'desktop', archetype: 'landing' }), ['Job below the fold: block'], 'a landing hero may be large');
+    assert.deepEqual(levels({ job: box(0, 800, 390, 400), hero: null }, { viewport: 'mobile' }), []);
+    assert.deepEqual(levels({ job: box(0, 850, 390, 400), hero: null }, { viewport: 'mobile' }), ['Job below the fold: block'], 'the mobile screen is 844 px');
+    assert.deepEqual(levels({ job: { hidden: true }, hero: null }, {}), ['Job below the fold: block']);
+
+    const band = { job: box(160, 576, 1120, 1600), hero: box(0, 0, 1440, 328) };
+    assert.deepEqual(levels(band, { archetype: 'table' }), [], 'a band of 36%');
+    assert.deepEqual(levels({ job: box(0, 400, 1440, 2000), hero: box(0, 400, 960, 640) }, { archetype: 'table' }), [], 'a featured tile inside the grid');
+    assert.deepEqual(levels({ job: box(0, 64, 1440, 836), hero: box(0, 64, 1440, 836) }, { archetype: 'comparison' }), [], 'the hero is the plans');
+    assert.deepEqual(levels({ job: box(0, 500, 390, 400), hero: box(0, 0, 390, 480) }, { viewport: 'mobile', archetype: 'table' }), [], 'on mobile only the fold counts');
+    assert.deepEqual(levels({ job: null, hero: null }, { archetype: 'table' }), [], 'no marker: the static check reports it');
   });
 
   it('measures text contrast over its composited background', () => {
@@ -307,6 +326,30 @@ th:first-child, td:first-child { position: sticky; left: 0; }
 .buy { position: sticky; bottom: 16px; }`, `<p>Etiopía · Tueste claro</p><h1>Yirgacheffe Konga</h1><div class="bag">Tueste medio · Etiopía</div>${table(7)}`));
     await page.load(good, { viewport: 'mobile' });
     assert.deepEqual(judgeProbe(await page.probe(), { viewport: 'mobile' }).filter((f) => MOBILE_CHECKS.includes(f.check)), []);
+  });
+
+  it('measures where the job starts and how much of the first screen the hero takes', async () => {
+    const catalog = (css) => `<!DOCTYPE html><html lang="es-ES"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #18181b; background: #fff; }
+.open { display: grid; align-content: center; min-height: 100vh; padding: 96px 160px; background: #f4efe6; }
+.open h1 { margin: 0; font-size: 96px; line-height: 1; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px; margin: 0; padding: 48px 160px; list-style: none; }
+.grid li { height: 360px; background: #eee; }
+@media (max-width: 767px) { .open, .grid { padding: 24px 16px; } .open h1 { font-size: 48px; } }
+${css}
+</style></head><body><section class="open" data-hero><h1>Cafés de temporada</h1><p>Tueste martes y jueves en el obrador de Russafa.</p></section>
+<ul class="grid" data-primary>${['Yirgacheffe Konga', 'Huila La Plata', 'Cerrado Mineiro', 'Gesha Volcán'].map((n) => `<li>${n}</li>`).join('')}</ul></body></html>`;
+    const file = path.join(sandbox, 'catalogo.html');
+    const judged = async (viewport) => {
+      await page.load(file, { viewport });
+      return judgeJob(await page.probe(), { viewport, archetype: 'table' }).map((f) => `${f.check}: ${f.level}`);
+    };
+    writeFileSync(file, catalog(''));
+    assert.deepEqual(await judged('desktop'), ['Job below the fold: block', 'Oversized hero: warn']);
+    assert.deepEqual(await judged('mobile'), ['Job below the fold: block']);
+    writeFileSync(file, catalog('.open { min-height: 0; padding-block: 48px 24px; } .open h1 { font-size: 56px; }'));
+    assert.deepEqual(await judged('desktop'), []);
+    assert.deepEqual(await judged('mobile'), []);
   });
 
   it('measures a template screen as bland: default sans, one radius, grey-bordered cards, a small title', async () => {

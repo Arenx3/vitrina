@@ -109,7 +109,7 @@ const ARCHETYPE_SIGNALS = {
   form: /\b(forms?|wizards?|checkout|sign[- ]?up|onboarding|booking|steps?|formularios?|registro|pasos?)\b/gi,
   landing: /\b(landing|hero|marketing|launch|home ?page|portada)\b/gi,
   detail: /\b(details?|profiles?|records?|articles?|posts?|product pages?|perfil|ficha|detalle|artículo)\b/gi,
-  table: /\b(tables?|lists?|logs?|inbox(?:es)?|queues?|grids?|rows|feeds?|tablas?|listas?|filas|bandeja)\b/gi,
+  table: /\b(tables?|lists?|logs?|inbox(?:es)?|queues?|grids?|rows|feeds?|catalog(?:ue)?s?|cat[aá]logos?|collections?|colecci[oó]n(?:es)?|cole[cç][aã]o|tablas?|listas?|filas|bandeja)\b/gi,
 };
 
 /**
@@ -669,7 +669,7 @@ export function buildTasks(root, runId, brief, plan) {
       `- Brief: ${abs(root, '.vitrina', 'brief.json')} (screens, regions, content, locale).`,
       `- Write: ${files.join(', ')}.`,
       `- Navigation: ${design.composition.navigation}.`,
-      '- Screens. The regions in the brief are the content; the recipe composes the layout; mark each hero moment with data-hero:',
+      '- Screens. The regions in the brief are the content; the recipe composes the layout; mark each hero moment with data-hero and the region that does the screen\'s job with data-primary. On table, board and comparison screens the hero takes 40% of the first screen or less and the job starts in it (build.md, Hero and job):',
       ...screens,
       `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
       `- Patterns: ${abs(REFERENCE, 'patterns')}/<id>.md has the measured HTML and CSS of each pattern named above; copy it, keep its anatomy and accessibility, swap in the brief's records and restyle it by the Craft bullets.`,

@@ -82,7 +82,7 @@ export function region(variant) {
     return `<div class="table-wrap"><div class="state"><span class="danger">${icon('M12 8v5M12 16h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z')}</span><h2>No pudimos cargar los candidatos</h2><p>Revisa tu conexión e intenta de nuevo. Código CAND-503.</p><button class="button" type="button">Reintentar</button></div></div>`;
   }
   const rows = CANDIDATES.map(([name, source, stage, date]) => `<tr><td>${name}</td><td class="source">${source}</td><td><span class="stage">${stage}</span></td><td class="num">${date}</td></tr>`).join('');
-  return `<div class="table-wrap">${table(rows)}</div>`;
+  return `<div class="table-wrap" data-primary>${table(rows)}</div>`;
 }
 
 const table = (rows) => `<table><thead><tr><th scope="col">Candidato</th><th scope="col" class="source">Fuente</th><th scope="col">Etapa</th><th scope="col" class="num">Postulación</th></tr></thead><tbody>${rows}</tbody></table>`;

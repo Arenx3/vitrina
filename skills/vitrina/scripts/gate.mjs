@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { checkAxes, checkVariation } from './axes.mjs';
 import { MAX_LAYOUT_SIMILARITY, captureDirection, findBrowser, launch, layoutSimilarity } from './capture.mjs';
 import { checkTokens, oklchOf } from './contrast.mjs';
-import { checkDistance } from './explore.mjs';
+import { checkDistance, screenArchetype } from './explore.mjs';
 import { latestRunId, readRun } from './serve.mjs';
 import { RENDERED_CHECKS, checkDirection } from './slop-check.mjs';
 
@@ -105,6 +105,7 @@ export async function runGate(root, runId, { capture = true, executable, log = (
   const runJson = readJson(path.join(runDir, 'run.json')) ?? {};
   const brief = readJson(path.join(root, '.vitrina', 'brief.json'));
   const screens = run.screens.length ? run.screens.map((s) => s.id) : null;
+  const archetypes = Object.fromEntries((brief?.screens ?? []).map((s) => [s.id, screenArchetype(s).archetype]));
   const accepted = acceptedWarnings(runJson);
   const outRoot = path.join(root, '.vitrina', 'gate', runId);
   mkdirSync(outRoot, { recursive: true });
@@ -165,7 +166,7 @@ export async function runGate(root, runId, { capture = true, executable, log = (
         const out = path.join(outRoot, d.id);
         rmSync(out, { recursive: true, force: true });
         try {
-          const captured = await captureDirection(page, dir, out, { screens, name: `${d.letter} · ${d.name}`, mode: d.mode });
+          const captured = await captureDirection(page, dir, out, { screens, archetypes, name: `${d.letter} · ${d.name}`, mode: d.mode });
           findings.push(...captured.findings);
           sheets = captured.sheets.map((s) => toPosix(path.relative(root, s)));
           layouts = captured.layouts;

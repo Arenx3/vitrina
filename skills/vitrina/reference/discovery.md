@@ -34,7 +34,7 @@ For each screen, read its source and record:
 - **regions**: the layout areas from top to bottom and left to right, each with what it holds ("table: title, team, location, applicants, days open, status");
 - **data**: which content entities fill it;
 - **states**: the copy the code already has for empty, error and loading states;
-- **archetype** (optional): `table`, `board`, `detail`, `comparison`, `dashboard`, `form` or `landing`. Set it only when the regions' words would mislead; otherwise `explore.mjs` infers it.
+- **archetype** (optional): `table`, `board`, `detail`, `comparison`, `dashboard`, `form` or `landing`. Set it only when the regions' words would mislead; otherwise `explore.mjs` infers it. Pick it by the screen's job, not its tone: a catalog, a collection or a search result is `table` (the job is the grid), a pricing page is `comparison`, and `landing` is only for a page whose job is to present the product, with no records to browse.
 
 ## 4. Gather real content
 

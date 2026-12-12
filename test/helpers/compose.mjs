@@ -108,7 +108,7 @@ const tile = ([name, source, , score, value, due, reviews]) => `<li class="tile"
 
 const lane = (title, people) => `<section class="lane" aria-label="${title}"><h3 class="lane__head"><span>${title}</span><span class="lane__count">${people.length}</span></h3><ul class="lane__list">${people.map(tile).join('')}</ul></section>`;
 
-const board = `<div class="board" tabindex="0" role="region" aria-label="Candidatos por etapa">
+const board = `<div class="board" data-primary tabindex="0" role="region" aria-label="Candidatos por etapa">
       ${lane('Revisión de CV', [CANDIDATES[1], CANDIDATES[4]])}
       ${lane('Entrevista técnica', [CANDIDATES[0]])}
       ${lane('Entrevista final', [CANDIDATES[3]])}
@@ -156,7 +156,7 @@ function body(layout, variant) {
   ${people}
   <main id="main" class="detail">
     <div class="detail__head"><div><h1 class="hero-title">Mariana Robles</h1><p class="meta">Desarrolladora backend Sr. · Referido · Entrevista técnica</p></div><button class="button" type="button">Mover a entrevista final</button></div>
-    ${data ? `<div class="detail__cols"><div class="detail__main">${ring}<section class="next" aria-labelledby="siguiente"><h2 id="siguiente">Siguiente paso</h2><p>Entrevista final con Aisha Bello el 3 de diciembre a las 11:00. Falta confirmar la sala y enviar la invitación a la candidata.</p></section><dl class="facts"><div><dt>Fuente</dt><dd>Referido de Diego Salazar</dd></div><div><dt>Experiencia</dt><dd>6 años con Go y Postgres</dd></div><div><dt>Ubicación</dt><dd>Ciudad de México, híbrido</dd></div><div><dt>Salario esperado</dt><dd>92,000 MXN al mes</dd></div></dl></div>${activity}</div>` : region(variant)}
+    ${data ? `<div class="detail__cols" data-primary><div class="detail__main">${ring}<section class="next" aria-labelledby="siguiente"><h2 id="siguiente">Siguiente paso</h2><p>Entrevista final con Aisha Bello el 3 de diciembre a las 11:00. Falta confirmar la sala y enviar la invitación a la candidata.</p></section><dl class="facts"><div><dt>Fuente</dt><dd>Referido de Diego Salazar</dd></div><div><dt>Experiencia</dt><dd>6 años con Go y Postgres</dd></div><div><dt>Ubicación</dt><dd>Ciudad de México, híbrido</dd></div><div><dt>Salario esperado</dt><dd>92,000 MXN al mes</dd></div></dl></div>${activity}</div>` : region(variant)}
   </main>
 </div>`;
 }

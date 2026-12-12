@@ -530,6 +530,8 @@ const PROBE = `(() => {
   out.blocks = [...blocks.keys()].map((b) => box(b.getBoundingClientRect()));
   const hero = document.querySelector('[data-hero]');
   out.hero = !hero ? null : visible(hero) ? box(hero.getBoundingClientRect()) : { hidden: true };
+  const job = document.querySelector('[data-primary]');
+  out.job = !job ? null : visible(job) ? box(job.getBoundingClientRect()) : { hidden: true };
   const CONTROL = 'a,button,input,select,textarea,summary,label,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch],[role=checkbox],[role=radio]';
   const painted = (s) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent';
   const behind = (el) => {
@@ -711,6 +713,33 @@ export function judgeDesign(probe, where = {}) {
   return findings;
 }
 
+/** The share of the first screen a hero may take where the job is a set of records (build.md, Hero and job). */
+export const MAX_HERO_SHARE = 0.4;
+/** The archetypes whose job is records to browse or compare, so the hero must leave them room. */
+export const RECORD_ARCHETYPES = ['table', 'board', 'comparison'];
+
+const inside = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
+
+/**
+ * Findings that say the hero moment crowds out the screen's job, on a default screen: the job's
+ * start at either width, the hero's share on desktop. `where`: { file, viewport, theme, archetype }.
+ */
+export function judgeJob(probe, where = {}) {
+  const findings = [];
+  const add = (check, level, detail) => findings.push({ check, level, file: where.file ?? null, line: null, detail: `${detail} (${where.viewport ?? 'desktop'}, ${where.theme ?? 'light'})`, source: 'rendered' });
+  const view = VIEWPORTS[where.viewport ?? 'desktop'];
+  const { job, hero } = probe;
+  if (job?.hidden) add('Job below the fold', 'block', 'the [data-primary] element is not visible');
+  else if (job && job.y >= view.height) add('Job below the fold', 'block', `the screen's job ([data-primary]) starts at ${job.y}px, below the first ${view.height}px; shrink what sits above it`);
+  // On mobile everything stacks, so the fold above is the measure; the share is judged on desktop.
+  if (where.viewport !== 'mobile' && RECORD_ARCHETYPES.includes(where.archetype) && hero && !hero.hidden && !(job && !job.hidden && (inside(hero, job) || inside(job, hero)))) {
+    const shown = Math.max(0, Math.min(hero.y + hero.h, view.height) - Math.max(hero.y, 0));
+    const share = (Math.min(hero.w, view.width) * shown) / (view.width * view.height);
+    if (share > MAX_HERO_SHARE) add('Oversized hero', 'warn', `on a ${where.archetype} screen the hero moment takes ${Math.round(share * 100)}% of the first screen; keep it to ${MAX_HERO_SHARE * 100}% or less so the records lead`);
+  }
+  return findings;
+}
+
 /**
  * The structure of a screen within its first viewport, as the lines its boxes draw: `x` holds the left
  * and right edges of surfaces, images, charts and the hero moment and the left edges of text blocks,
@@ -812,9 +841,10 @@ img,.missing{display:block;border:1px solid #d4d4d8;object-fit:cover;object-posi
  * Captures one direction: per screen, the default variant in its designed mode on desktop and
  * mobile and in the other mode on desktop, plus each state variant on desktop; then a contact sheet.
  * Returns { captures, sheets, findings, layouts, measures }: the last two per screen, from the default
- * desktop capture in the designed mode (layoutLines and designMeasures).
+ * desktop capture in the designed mode (layoutLines and designMeasures). `archetypes` maps each screen
+ * to its archetype, for the hero's share on record screens (judgeJob).
  */
-export async function captureDirection(page, dir, outDir, { screens = null, name = path.basename(dir), mode = 'light' } = {}) {
+export async function captureDirection(page, dir, outDir, { screens = null, archetypes = {}, name = path.basename(dir), mode = 'light' } = {}) {
   const files = {};
   for (const f of readdirSync(dir)) {
     const m = PREVIEW_FILE.exec(f);
@@ -852,6 +882,7 @@ export async function captureDirection(page, dir, outDir, { screens = null, name
       const where = { file: path.basename(file), viewport, theme };
       const probe = await page.probe();
       findings.push(...judgeProbe(probe, where));
+      if (variant === 'default' && theme === mode) findings.push(...judgeJob(probe, { ...where, archetype: archetypes[screen] }));
       if (cell === 'main') {
         findings.push(...judgeDesign(probe, where));
         layouts[screen] = layoutLines(probe);

@@ -71,7 +71,7 @@ describe('runGate without a browser', () => {
 
   it('never waives a block, even when run.json lists it', async () => {
     const { root, run } = project(['ledger'], { warnings: { ledger: [{ check: 'Placeholder text', reason: 'Filler for now.' }] } });
-    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<p data-hero>Lorem ipsum dolor</p>' }));
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<p data-hero data-primary>Lorem ipsum dolor</p>' }));
     const ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
     assert.deepEqual([ledger.status, ledger.blocks], ['fail', 1]);
     assert.equal(ledger.findings[0].accepted, undefined);
@@ -129,7 +129,7 @@ describe('command line', () => {
 
   it('exits 1 on a failing direction, bad arguments or no runs', () => {
     const { root, run } = project(['pop']);
-    writeFileSync(path.join(run, 'pop', 'pipeline.html'), cleanPreview(recipe('pop'), 'default', { body: '<button type="button" data-hero>🚀 Publicar</button>' }));
+    writeFileSync(path.join(run, 'pop', 'pipeline.html'), cleanPreview(recipe('pop'), 'default', { body: '<button type="button" data-hero>🚀 Publicar</button><p data-primary>Mariana Robles · Entrevista técnica</p>' }));
     let r = gate(['--no-capture'], root);
     assert.equal(r.status, 1);
     assert.match(r.stdout, /^FAIL A · .+: 1 block, 0 open warn$/m);
@@ -176,12 +176,25 @@ describe('rubric scores', () => {
 describe('hero moment marker', () => {
   it('blocks a default screen with no data-hero, or with two', async () => {
     const { root, run } = project(['ledger']);
-    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1>Pipeline</h1><p>Mariana Robles</p>' }));
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1>Pipeline</h1><p data-primary>Mariana Robles</p>' }));
     let ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
     assert.deepEqual(ledger.findings.map((f) => [f.check, f.level, f.file]), [['No hero moment', 'block', 'pipeline.html']]);
-    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1 data-hero>Pipeline</h1><p data-hero>Mariana Robles</p>' }));
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1 data-hero>Pipeline</h1><p data-hero data-primary>Mariana Robles</p>' }));
     ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
     assert.match(ledger.findings[0].detail, /^2 elements carry data-hero/);
+  });
+
+  it('blocks a default screen with no data-primary, or with two', async () => {
+    const { root, run } = project(['ledger']);
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1 data-hero>Pipeline</h1><p>Mariana Robles</p>' }));
+    let ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
+    assert.deepEqual(ledger.findings.map((f) => [f.check, f.level, f.file]), [['No primary region', 'block', 'pipeline.html']]);
+    writeFileSync(path.join(run, 'ledger', 'pipeline.html'), cleanPreview(recipe('ledger'), 'default', { body: '<h1 data-hero>Pipeline</h1><p data-primary>Mariana Robles</p><p data-primary>Tomás Ferreira</p>' }));
+    ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
+    assert.match(ledger.findings[0].detail, /^2 elements carry data-primary; a screen has one job/);
+    writeFileSync(path.join(run, 'ledger', 'pipeline.loading.html'), cleanPreview(recipe('ledger'), 'loading', { body: '<h1>Pipeline</h1><p aria-busy="true">Cargando</p>' }));
+    ledger = byId(await runGate(root, '001-explore', { capture: false }), 'ledger');
+    assert.ok(!ledger.findings.some((f) => f.file === 'pipeline.loading.html' && f.check === 'No primary region'), 'state variants need no marker');
   });
 });
 
