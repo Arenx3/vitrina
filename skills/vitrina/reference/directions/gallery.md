@@ -13,14 +13,15 @@ For pages that must sell or present: product launches, stores with strong imager
 - **Best fit:** `marketing`, `ecommerce`, `creative`. Launch pages, brand stores, agency and portfolio sites.
 - **Avoid for:** `data-dense`, `b2b-saas`, `devtools`.
 - **Families:** Bricolage Grotesque condensed for headlines, Albert Sans for text.
-- **Accent:** ultramarine, hue 265, used in full-bleed sections with white text.
+- **Accent:** ultramarine, hue 265: `accent` on controls and marks, its deep shade in full-bleed sections with white text.
 
 ## Signature
 
-Headlines in Bricolage Grotesque condensed (`font-stretch: 75%`, weight 800) at 60 px with tracking −0.03 em, over full-bleed ultramarine sections with white text. One display headline per viewport.
+Headlines in Bricolage Grotesque condensed (`font-stretch: 75%`, weight 800) at 60 px with tracking −0.03 em, over full-bleed sections in deep ultramarine with white text. One display headline per viewport.
 
 ## Build notes
 
+- Declare the deep shade `--gallery-deep`, oklch(0.38 0.19 265) in both modes, in `:root` of `styles.css`. Every ultramarine section, panel and tile takes it rather than `accent`, so its white text holds in dark mode, where `accent` turns light.
 - Ultramarine sections cover 20–40% of a page; between them, `bg` sections with images carry the rhythm.
 - Images lead: product shots at 4:5, edge to edge on mobile, `radius` 0 at full bleed and 4 px inside the grid.
 - Body in Albert Sans 16/24; navigation 72 px tall with items at `sm` weight 500.

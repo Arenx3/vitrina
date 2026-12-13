@@ -100,6 +100,15 @@ Only as a recipe's signature element, interpolated in OKLCH (`linear-gradient(in
 
 - **Two stops:** within 40° of hue and at least 0.08 apart in L.
 - **A gradient system,** where the gradient is the recipe's signature (Prism): up to 3 stops spanning at most 90° of hue with at most 50° between neighbours, kept to the chrome (headers, one hero panel, progress), with no stop in 250–330 unless the whole span stays within 40° ([anti-slop.md](anti-slop.md)).
+- **Titles and tabs on a gradient** only when every stop is a tint or a deep surface (Text on color, below), as Prism's band is.
+
+## Text on color
+
+Text sits on a surface with C 0.06 or less (a neutral, or a tint such as `accent-soft`) or with L 0.40 or less (a deep surface). It never sits on a saturated mid-tone, L 0.50–0.90 with C above 0.10, whatever its contrast ratio: dark text on it looks muddy and white text on a wide field of it glares. The gate blocks it ([gate.md](gate.md), Text on loud color).
+
+- **Full chroma** goes where there is no text: rules and segments 4 px thick or less, progress and meter fills, borders, hard shadows, chart marks, illustrations and image backdrops.
+- **Controls and small marks** keep it: a button, a selected pill or tab, a tag, a sticker, anything under 4,000 px². Their label is `on-accent` or a status text color, and the pairs above hold it.
+- **A wide surface in the brand hue,** such as a band, a card, a tile or a block behind a word, takes `accent-soft` with `text`, or a deep shade of the hue at L 0.36–0.40 with white text, declared as a recipe variable beside the tokens.
 
 ## Data visualization
 

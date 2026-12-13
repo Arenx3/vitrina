@@ -60,6 +60,7 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Hidden columns | on the mobile capture, a table that scrolls sideways with columns cut or out of view and no sticky first column ([layout.md](layout.md)) | block |
 | Cut-off chrome | on the mobile capture, a navigation item cut by the edge of a sideways scroller with no fade; a warn when items are wholly out of view with nothing showing the row scrolls | block |
 | Text contrast | a rendered text below 4.5:1 against what it actually sits on; 3:1 for large text and `text-subtle` | block |
+| Text on loud color | a rendered text on a saturated mid-tone, L 0.50–0.90 and C over 0.10, whatever its contrast: the surface's computed color, or for a linear gradient the color under the start, middle or end of the text. Controls and marks under 4,000 px², such as a tag or a sticker, are left to the contrast pairs ([color.md](color.md), Text on color) | block |
 | No hero moment | a default screen with no element carrying `data-hero`, or with more than one ([build.md](build.md)) | block |
 | No primary region | a default screen with no element carrying `data-primary`, or with more than one ([build.md](build.md), Hero and job) | block |
 | Job below the fold | the `data-primary` element hidden, or starting below the first screen: 900 px on desktop, 844 px on mobile | block |

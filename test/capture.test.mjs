@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, judgeDesign, judgeJob, judgeProbe, launch, layoutLines, layoutSimilarity } from '../skills/vitrina/scripts/capture.mjs';
+import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, judgeDesign, judgeJob, judgeProbe, launch, layoutLines, layoutSimilarity, parseGradient, surfaceColors } from '../skills/vitrina/scripts/capture.mjs';
 import { cleanPreview, recipe, writeRun } from './helpers/preview.mjs';
 
 const text = (over = {}) => ({
@@ -135,6 +135,58 @@ describe('judgeProbe', () => {
     assert.deepEqual(judgeProbe(grey('rgb(148, 148, 148)', { backgrounds: null })), [], 'text over an image is left to the rubric');
     assert.deepEqual(checks(judgeProbe(grey('rgb(255, 255, 255)', { backgrounds: ['rgba(0, 0, 0, 0.1)'] }))), ['Text contrast'], 'translucent layers blend over the page');
     assert.deepEqual(judgeProbe(grey('rgb(230, 230, 230)', { backgrounds: [] }), { theme: 'dark' }), [], 'an unpainted page is black in dark mode');
+  });
+
+  it('blocks text on a saturated mid-tone, flat or under a gradient, whatever its contrast', () => {
+    const on = (paint) => probe({ texts: [...probe().texts, text({ block: 9, text: 'Panel de contratación', paint })] });
+    const band = 'linear-gradient(100deg in oklch, oklch(0.68 0.2 355), oklch(0.74 0.15 35), oklch(0.82 0.14 80))';
+    const tint = 'linear-gradient(100deg in oklch, oklch(0.955 0.03 355), oklch(0.96 0.03 35), oklch(0.965 0.04 80))';
+    const box = { x: 0, y: 0, w: 1440, h: 120 };
+    const title = { x: 160, y: 40, w: 420, h: 40 };
+    const loud = judgeProbe(on({ layers: [], gradient: band, box, text: title }));
+    assert.deepEqual(checks(loud), ['Text on loud color']);
+    assert.match(loud[0].detail, /"Panel de contratación" on oklch\(0\.6\d 0\.\d\d \d+\)/);
+    assert.deepEqual(judgeProbe(on({ layers: [], gradient: tint, box, text: title })), [], 'a pastel tint');
+    assert.deepEqual(checks(judgeProbe(on({ layers: ['oklch(0.84 0.16 88)'], text: title }))), ['Text on loud color'], 'a gold surface');
+    assert.deepEqual(checks(judgeProbe(on({ layers: ['oklch(0.88 0.18 118)'], text: title }))), ['Text on loud color'], 'an acid lime surface');
+    assert.deepEqual(judgeProbe(on({ layers: ['oklch(0.38 0.17 332)'], text: title })), [], 'a deep surface');
+    assert.deepEqual(judgeProbe(on({ layers: ['oklch(0.95 0.034 332)'], text: title })), [], 'the accent tint');
+    assert.deepEqual(judgeProbe(on({ layers: ['oklch(0.62 0.05 250)'], text: title })), [], 'a muted mid-tone');
+    assert.deepEqual(judgeProbe(on({ layers: ['rgba(255, 255, 255, 0.9)'], gradient: band, box, text: title })), [], 'a frosted layer over the band');
+    assert.deepEqual(judgeProbe(on(null)), [], 'a control, a tag or an image');
+    const right = { ...title, x: 1200, w: 200 };
+    const half = 'linear-gradient(to right, oklch(0.97 0.01 80) 50%, oklch(0.7 0.18 30) 50%)';
+    assert.deepEqual(judgeProbe(on({ layers: [], gradient: half, box, text: title })), [], 'the calm half under the text');
+    assert.deepEqual(checks(judgeProbe(on({ layers: [], gradient: half, box, text: right }))), ['Text on loud color'], 'the loud half under the text');
+  });
+});
+
+describe('parseGradient', () => {
+  it('reads angles, sides and stop positions as browsers compute them', () => {
+    const box = { w: 400, h: 100 };
+    const g = parseGradient('linear-gradient(100deg in oklch, oklch(0.68 0.2 355), oklch(0.74 0.15 35), oklch(0.82 0.14 80))', box);
+    assert.equal(g.angle, 100);
+    assert.deepEqual(g.stops.map((s) => s.at), [0, 0.5, 1]);
+    assert.equal(parseGradient('linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))', box).angle, 180, 'to bottom by default');
+    assert.equal(parseGradient('linear-gradient(to right, red, blue)', box).angle, 90);
+    assert.equal(parseGradient('linear-gradient(0.25turn, red, blue)', box).angle, 90);
+    assert.equal(Math.round(parseGradient('linear-gradient(to top right, red, blue)', { w: 100, h: 100 }).angle), 45);
+    const stops = parseGradient('linear-gradient(90deg, red 20%, 50%, blue 100px, green)', box).stops;
+    assert.deepEqual(stops.map((s) => s.at), [0.2, 0.25, 1], 'a hint is skipped and px count along the line');
+    assert.deepEqual(parseGradient('linear-gradient(90deg, red 0% 40%, blue 40%)', box).stops.map((s) => s.at), [0, 0.4, 0.4]);
+    assert.equal(parseGradient('radial-gradient(red, blue)', box), null);
+    assert.equal(parseGradient('linear-gradient(90deg, var(--a), blue)', box), null);
+  });
+
+  it('samples the color under a text box and paints layers over it', () => {
+    const white = { r: 1, g: 1, b: 1, alpha: 1 };
+    const paint = { layers: [], gradient: 'linear-gradient(to right, rgb(255, 0, 0), rgb(0, 0, 255))', box: { x: 0, y: 0, w: 1000, h: 100 }, text: { x: 0, y: 40, w: 1000, h: 20 } };
+    const [start, middle, end] = surfaceColors(paint, white);
+    assert.ok(start.r > 0.99 && start.b < 0.05, 'red at the start');
+    assert.ok(end.b > 0.99 && end.r < 0.05, 'blue at the end');
+    assert.ok(middle.r > 0.3 && middle.b > 0.3, 'a mix in the middle');
+    assert.deepEqual(surfaceColors({ layers: ['rgba(0, 0, 0, 0.5)'], text: paint.text }, white).map((c) => c.r), [0.5]);
+    assert.deepEqual(surfaceColors({ layers: ['var(--x)'], text: paint.text }, white), [], 'unreadable');
   });
 });
 
@@ -326,6 +378,29 @@ th:first-child, td:first-child { position: sticky; left: 0; }
 .buy { position: sticky; bottom: 16px; }`, `<p>Etiopía · Tueste claro</p><h1>Yirgacheffe Konga</h1><div class="bag">Tueste medio · Etiopía</div>${table(7)}`));
     await page.load(good, { viewport: 'mobile' });
     assert.deepEqual(judgeProbe(await page.probe(), { viewport: 'mobile' }).filter((f) => MOBILE_CHECKS.includes(f.check)), []);
+  });
+
+  it('blocks an ink title on a loud gradient band and passes it on a pastel tint', async () => {
+    const file = path.join(sandbox, 'band.html');
+    const header = (stops) => `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+:root { --ink: oklch(0.2 0.03 20); --accent: oklch(0.52 0.2 355); }
+body { margin: 0; font: 16px/1.5 sans-serif; color: var(--ink); background: oklch(0.985 0.002 250); }
+.band { height: 120px; padding: 32px 160px; background: linear-gradient(100deg in oklch, ${stops}); }
+.band h1 { margin: 0; font-size: 32px; font-weight: 600; }
+.tag { display: inline-block; padding: 2px 8px; background: var(--accent); color: #fff; font-size: 12px; }
+.new { min-height: 40px; padding: 0 16px; border: 0; background: var(--accent); color: #fff; font: inherit; }
+</style></head><body><header class="band"><h1>Vacantes abiertas</h1><span class="tag">18 activas</span></header>
+<main style="padding: 32px 160px"><button class="new" type="button">Nueva vacante</button><p>Backend sénior · Monterrey · 42 postulaciones</p></main></body></html>`;
+    const loud = async () => {
+      await page.load(file, { viewport: 'desktop' });
+      return judgeProbe(await page.probe(), { viewport: 'desktop' }).filter((f) => f.check === 'Text on loud color');
+    };
+    writeFileSync(file, header('oklch(0.68 0.2 355), oklch(0.74 0.15 35), oklch(0.82 0.14 80)'));
+    const found = await loud();
+    assert.equal(found.length, 1);
+    assert.match(found[0].detail, /^1 text element sits on .*"Vacantes abiertas" on oklch\(0\.6/);
+    writeFileSync(file, header('oklch(0.955 0.03 355), oklch(0.96 0.03 35), oklch(0.965 0.04 80)'));
+    assert.deepEqual(await loud(), []);
   });
 
   it('measures where the job starts and how much of the first screen the hero takes', async () => {

@@ -23,7 +23,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { contrastRatio, parseColor } from './contrast.mjs';
+import { composite, contrastRatio, oklabToSrgb, oklchOf, parseColor } from './contrast.mjs';
 
 export const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
 
@@ -427,6 +427,34 @@ const PROBE = `(() => {
     }
     return chain;
   };
+  const CONTROL = 'a,button,input,select,textarea,summary,label,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch],[role=checkbox],[role=radio]';
+  const rect = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+  // The surface a text sits on: its painted layers from the top down to the first opaque color or
+  // linear gradient. Null for an image, and for a control or a small mark (a tag, a sticker), whose
+  // label the contrast pairs already hold.
+  const paintUnder = (el, text) => {
+    const layers = [];
+    let owner = null;
+    for (let n = el; n; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      const clipText = s.backgroundClip === 'text' || s.webkitBackgroundClip === 'text';
+      const image = clipText ? 'none' : s.backgroundImage;
+      const color = clipText || s.backgroundColor === 'rgba(0, 0, 0, 0)' || s.backgroundColor === 'transparent' ? null : s.backgroundColor;
+      if (image === 'none' && !color) continue;
+      if (!owner) {
+        owner = n;
+        const r = n.getBoundingClientRect();
+        if (n.closest(CONTROL) || r.width < 48 || r.height < 32 || r.width * r.height < 4000) return null;
+      }
+      if (image !== 'none') {
+        if (!/^linear-gradient\\(/.test(image) || /url\\(|\\),\\s*[a-z-]*gradient\\(/.test(image)) return null;
+        return { layers, gradient: image, box: rect(n.getBoundingClientRect()), text };
+      }
+      layers.push(color);
+      if (!color.startsWith('rgba(') && !color.includes('/')) break;
+    }
+    return { layers, text };
+  };
   const blocks = new Map();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const seen = new Set();
@@ -454,6 +482,7 @@ const PROBE = `(() => {
       align: getComputedStyle(block).textAlign, block: blocks.get(block), lines,
       control: Boolean(el.closest('button,summary,select,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch]')),
       color: s.color, backgrounds: backgrounds(el), disabled: Boolean(el.closest(':disabled,[aria-disabled="true"]')),
+      paint: paintUnder(el, rect(range.getBoundingClientRect())),
     });
   }
   const interactive = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=option],[tabindex]:not([tabindex="-1"])';
@@ -532,7 +561,6 @@ const PROBE = `(() => {
   out.hero = !hero ? null : visible(hero) ? box(hero.getBoundingClientRect()) : { hidden: true };
   const job = document.querySelector('[data-primary]');
   out.job = !job ? null : visible(job) ? box(job.getBoundingClientRect()) : { hidden: true };
-  const CONTROL = 'a,button,input,select,textarea,summary,label,[role=button],[role=tab],[role=option],[role=menuitem],[role=switch],[role=checkbox],[role=radio]';
   const painted = (s) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent';
   const behind = (el) => {
     for (let n = el.parentElement; n; n = n.parentElement) {
@@ -570,6 +598,122 @@ const PROBE = `(() => {
 })()`;
 
 const near = (a, b) => a && b && Math.abs(a.r - b.r) < 0.01 && Math.abs(a.g - b.g) < 0.01 && Math.abs(a.b - b.b) < 0.01;
+
+/** The surfaces too loud to carry text, whatever the contrast: saturated mid-tones (color.md). */
+export const LOUD = { minL: 0.5, maxL: 0.9, minC: 0.1 };
+const isLoud = (c) => c.l >= LOUD.minL && c.l < LOUD.maxL && c.c > LOUD.minC;
+
+const splitTop = (s) => {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')') depth--;
+    else if (s[i] === ',' && depth === 0) {
+      parts.push(s.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  return [...parts, s.slice(start).trim()];
+};
+const SIDES = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
+const ANGLE_UNITS = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+
+/**
+ * Reads a computed `linear-gradient()` painted on a box of { w, h }: its angle in degrees, the
+ * length of its gradient line in px and its stops as { color, at } with `at` from 0 to 1.
+ * Null for anything else.
+ */
+export function parseGradient(image, box) {
+  const m = /^linear-gradient\((.*)\)$/s.exec(String(image).trim());
+  if (!m) return null;
+  const parts = splitTop(m[1]);
+  let angle = 180;
+  if (/^(-?[\d.]+(deg|grad|rad|turn)\b|to\s|in\s)/.test(parts[0])) {
+    const head = parts.shift();
+    const a = /^(-?[\d.]+)(deg|grad|rad|turn)\b/.exec(head);
+    const to = /^to\s+(.+?)(?:\s+in\s.*)?$/.exec(head);
+    if (a) angle = Number(a[1]) * ANGLE_UNITS[a[2]];
+    else if (to) {
+      const [x, y] = to[1].split(/\s+/).reduce(([x, y], side) => [x + (SIDES[side]?.[0] ?? 0), y + (SIDES[side]?.[1] ?? 0)], [0, 0]);
+      angle = (Math.atan2(x * box.h, -y * box.w) * 180) / Math.PI;
+    }
+  }
+  const rad = (angle * Math.PI) / 180;
+  const length = Math.abs(box.w * Math.sin(rad)) + Math.abs(box.h * Math.cos(rad)) || 1;
+  const stops = [];
+  for (const part of parts) {
+    let end = part.indexOf(' ');
+    if (/^[a-z-]+\(/i.test(part)) {
+      let depth = 0;
+      for (end = 0; end < part.length; end++) {
+        if (part[end] === '(') depth++;
+        else if (part[end] === ')' && --depth === 0) break;
+      }
+      end++;
+    }
+    if (end <= 0) end = part.length;
+    const color = parseColor(part.slice(0, end));
+    if (!color) {
+      if (/^-?[\d.]+(%|px)?$/.test(part)) continue; // a color hint
+      return null;
+    }
+    const at = part.slice(end).trim().split(/\s+/).filter(Boolean).map((p) => (p.endsWith('%') ? parseFloat(p) / 100 : p.endsWith('px') ? parseFloat(p) / length : NaN));
+    if (at.some((v) => !Number.isFinite(v))) return null;
+    if (!at.length) stops.push({ color, at: null });
+    for (const v of at) stops.push({ color, at: v });
+  }
+  if (!stops.length) return null;
+  if (stops[0].at === null) stops[0].at = 0;
+  if (stops.at(-1).at === null) stops.at(-1).at = 1;
+  for (let i = 1; i < stops.length; i++) {
+    if (stops[i].at === null) {
+      const j = stops.findIndex((s, k) => k > i && s.at !== null);
+      stops[i].at = stops[i - 1].at + (stops[j].at - stops[i - 1].at) / (j - i + 1);
+    }
+    stops[i].at = Math.max(stops[i].at, stops[i - 1].at);
+  }
+  return { angle, length, stops };
+}
+
+const lab = (c) => {
+  const { l, c: ch, h, alpha } = oklchOf(c);
+  return [l, ch * Math.cos((h * Math.PI) / 180), ch * Math.sin((h * Math.PI) / 180), alpha];
+};
+
+/** The gradient's color at `t` (0–1 along its line), mixed in OKLab. */
+function gradientAt({ stops }, t) {
+  const x = Math.min(1, Math.max(0, t));
+  const i = stops.findIndex((s) => s.at >= x);
+  if (i <= 0) return stops[i === 0 ? 0 : stops.length - 1].color;
+  const [a, b] = [stops[i - 1], stops[i]];
+  const f = b.at === a.at ? 1 : (x - a.at) / (b.at - a.at);
+  const [la, lb] = [lab(a.color), lab(b.color)];
+  const [L, A, B, alpha] = la.map((v, k) => v + (lb[k] - v) * f);
+  const [r, g, bl] = oklabToSrgb(L, A, B);
+  return { r, g, b: bl, alpha };
+}
+
+/**
+ * The colors under a text, from its probed `paint`: its layers painted over the page, or over a
+ * linear gradient sampled at the start, middle and end of the text box. Empty when unreadable.
+ */
+export function surfaceColors(paint, base) {
+  let below = [base];
+  if (paint.gradient) {
+    const g = parseGradient(paint.gradient, paint.box);
+    if (!g) return [];
+    const rad = (g.angle * Math.PI) / 180;
+    const center = { x: paint.box.x + paint.box.w / 2, y: paint.box.y + paint.box.h / 2 };
+    const y = paint.text.y + paint.text.h / 2;
+    const xs = [paint.text.x + 2, paint.text.x + paint.text.w / 2, paint.text.x + paint.text.w - 2];
+    below = xs.map((x) => composite(gradientAt(g, ((x - center.x) * Math.sin(rad) - (y - center.y) * Math.cos(rad)) / g.length + 0.5), base));
+  }
+  const layers = paint.layers.map(parseColor);
+  if (layers.some((c) => !c)) return [];
+  return below.map((c) => layers.reduceRight((back, top) => (top.alpha < 1 ? composite(top, back) : top), c));
+}
 
 /** Turns probe measurements into anti-slop findings. `where`: { file, viewport, theme }. */
 export function judgeProbe(probe, where = {}) {
@@ -627,6 +771,14 @@ export function judgeProbe(probe, where = {}) {
     if (ratio + 0.005 < min) low.push(`"${t.text}" ${ratio.toFixed(2)}:1 < ${min}:1`);
   }
   if (low.length) add('Text contrast', 'block', `${low.length} text element${low.length === 1 ? '' : 's'} below the minimum, e.g. ${low.slice(0, 3).join('; ')}`);
+  const page = { r: where.theme === 'dark' ? 0 : 1, g: where.theme === 'dark' ? 0 : 1, b: where.theme === 'dark' ? 0 : 1, alpha: 1 };
+  const loud = [];
+  for (const t of texts) {
+    if (!t.paint) continue;
+    const hit = surfaceColors(t.paint, page).map(oklchOf).find(isLoud);
+    if (hit) loud.push(`"${t.text}" on oklch(${hit.l.toFixed(2)} ${hit.c.toFixed(2)} ${Math.round(hit.h)})`);
+  }
+  if (loud.length) add('Text on loud color', 'block', `${loud.length} text element${loud.length === 1 ? ' sits' : 's sit'} on a saturated mid-tone (L ${LOUD.minL}–${LOUD.maxL}, C over ${LOUD.minC}), e.g. ${loud.slice(0, 3).join('; ')}; set text on a tint (C 0.06 or less) or a deep surface (L 0.40 or less), and keep full chroma for thin marks (color.md)`);
   return findings;
 }
 

@@ -13,16 +13,17 @@ For consumer products that must be recognized at a glance: shops, marketplaces, 
 - **Best fit:** `consumer`, `ecommerce`, `marketing`. Storefronts, delivery and booking apps, personal finance, fitness.
 - **Avoid for:** `data-dense`, `public-service`, `health`.
 - **Families:** Plus Jakarta Sans only.
-- **Accent:** acid lime, hue 118, a light accent with near-black text on it; olive `accent-text` for links and state controls.
+- **Accent:** acid lime, hue 118, a light accent with near-black text on controls and lime figures on a near-black block; olive `accent-text` for links and state controls.
 
 ## Signature
 
-Acid lime fills the primary call to action, the active tab and one hero block per screen, always with near-black `on-accent` text, covering 15–25% of the screen. Everything else is flat: 1 px borders, no shadows, so the lime carries the emphasis.
+Acid lime fills the primary call to action and the active tab, with near-black `on-accent` text, and lights the figures of one near-black hero block per screen; together they cover 15–25% of the screen. Everything else is flat: 1 px borders, no shadows, so the lime carries the emphasis.
 
 ## Build notes
 
 - Buttons are pills (`radius-full`), 40 px tall; secondary buttons are outlined with `border-strong`.
-- Lime is never text on a light surface. Links, checkbox fills, progress bars and the focus ring use `accent-text`.
+- Declare the hero block in `:root` of `styles.css`: `--signal-block` oklch(0.22 0.02 118) and `--signal-on-block` oklch(0.96 0.01 118); in `[data-theme="dark"]` the block lifts to oklch(0.27 0.045 118) so it stands off `bg`. Its figures are lime `accent`, its labels `--signal-on-block`.
+- Lime is never text on a light surface, and no text sits on a lime surface wider than a pill. Links, checkbox fills, progress bars and the focus ring use `accent-text`.
 - Prices at `xl` weight 700 with `tabular-nums`; original prices at `sm` `text-muted` with a strikethrough.
 - Product images: `radius-lg` 20 px, 1:1 or 4:5, on `surface-2`.
 - Mobile: a bottom tab bar of up to 5 items with the active item in a lime pill.
@@ -36,13 +37,13 @@ Acid lime fills the primary call to action, the active tab and one hero block pe
 | board | Category rails: a pill filter row on top, then horizontal rows of cards 220 px wide |
 | detail | A 1:1 image on `surface-2` at the left, the buy column at the right with the price at `2xl` and a full-width lime pill |
 | comparison | Cards side by side with key numbers at `xl` weight 700; the best one tagged in near-black with lime text |
-| dashboard | A lime block on top with the main figure, then category cards with progress bars in a 3-column grid |
+| dashboard | The hero block on top with the main figure in lime, then category cards with progress bars in a 3-column grid |
 | form | Checkout: steps as pills, 48 px fields with `radius-lg`, a sticky summary with the total and the pay pill |
-| landing | The headline at `display` weight 800, a lime block holding the product image, and a pill call to action |
+| landing | The headline at `display` weight 800, a lime block holding the product image with no text on it, and a pill call to action |
 
 ## Craft
 
-- **Lime block:** 1 per screen, `radius-lg` 20 px, near-black `on-accent` text, 15–25% of the screen.
+- **Hero block:** 1 per screen, `radius-lg` 20 px on `--signal-block`, the figure in lime at weight 800 and the labels in `--signal-on-block`.
 - **Big numbers:** weight 800, tracking −0.03 em, `tabular-nums`.
 - **Pills:** `radius-full`, 40 px tall; the active tab's pill slides to the new tab over 200 ms with `ease-out`.
 - **Flat:** 1 px `border` everywhere and no shadows; hover turns the border to `border-strong`.
@@ -54,11 +55,11 @@ Acid lime fills the primary call to action, the active tab and one hero block pe
 
 | Archetype | Hero moment |
 | --- | --- |
-| table | The period total in a lime block above the list, the figure at `display` with its change |
-| board | Each rail led by a lime tile 220 px wide with the category's count at `2xl` |
+| table | The period total in the hero block above the list, the figure at `display` in lime with its change |
+| board | Each rail led by a `--signal-block` tile 220 px wide with the category's count at `2xl` in lime |
 | detail | The price at `2xl` weight 800 over a 56 px lime pill |
 | comparison | The best card with its tag and its key number at `2xl` |
-| dashboard | The lime block: the figure at `display` and a 2 px sparkline in `on-accent` |
+| dashboard | The hero block: the figure at `display` in lime and a 2 px lime sparkline |
 | form | The sticky summary: total at `2xl` and the lime pay pill |
 | landing | The lime block with the product image overlapping its top edge by 48 px |
 
@@ -75,7 +76,7 @@ Acid lime fills the primary call to action, the active tab and one hero block pe
     "depth": "borders",
     "expressiveness": "bold"
   },
-  "signature": "Acid lime blocks with near-black text on a flat, border-only page",
+  "signature": "Acid lime pills and lime figures on a near-black block, on a flat, border-only page",
   "font": {
     "sans": "\"Plus Jakarta Sans\", system-ui, sans-serif",
     "display": null,

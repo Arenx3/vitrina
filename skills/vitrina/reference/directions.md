@@ -19,17 +19,17 @@ Sixteen recipes. Each one is a complete `tokens.json` (see [tokens.md](tokens.md
 | [Ledger](directions/ledger.md) | light-neutral | compact | sans-accent | one-shadow | restrained | mono tabular figures |
 | [Atelier](directions/atelier.md) | light-tinted | spacious | serif-display | layered | signature | Fraunces titles on warm paper |
 | [Nocturne](directions/nocturne.md) | dark | compact | single-sans | layered | restrained | depth from lightness alone |
-| [Signal](directions/signal.md) | light-neutral | regular | single-sans | borders | bold | acid lime blocks |
+| [Signal](directions/signal.md) | light-neutral | regular | single-sans | borders | bold | acid lime pills, lime figures on a near-black block |
 | [Console](directions/console.md) | dark | compact | sans-accent | borders | bold | mono headers, amber for live state |
 | [Clinic](directions/clinic.md) | light-tinted | spacious | single-sans | one-shadow | restrained | short steps, 48 px controls |
 | [Gallery](directions/gallery.md) | light-neutral | spacious | serif-display | one-shadow | bold | condensed headlines, ultramarine sections |
 | [Studio](directions/studio.md) | dark | spacious | serif-display | borders | restrained | serif titles on warm near-black |
 | [Harbor](directions/harbor.md) | dark | regular | single-sans | one-shadow | signature | hashed avatar colors |
 | [Pop](directions/pop.md) | light-tinted | regular | sans-accent | one-shadow | bold | hard offset shadows |
-| [Marquee](directions/marquee.md) | dark | regular | serif-display | layered | bold | gold ticket cards |
+| [Marquee](directions/marquee.md) | dark | regular | serif-display | layered | bold | ticket cards with tinted stubs, gold buy buttons |
 | [Manual](directions/manual.md) | light-neutral | spacious | sans-accent | borders | signature | mono section numbers, title rule |
 | [Halo](directions/halo.md) | dark | regular | sans-accent | layered | signature | luminous edges, cyan focus halos |
-| [Prism](directions/prism.md) | light-neutral | regular | sans-accent | layered | bold | rose to saffron gradient in the chrome |
+| [Prism](directions/prism.md) | light-neutral | regular | sans-accent | layered | bold | pale rose band, rose to saffron ramp in thin marks |
 | [Poster](directions/poster.md) | light-tinted | regular | serif-display | borders | bold | expanded headings on a ruled grid |
 | [Clay](directions/clay.md) | light-tinted | regular | single-sans | layered | signature | molded cards, a pastel tint per space |
 
