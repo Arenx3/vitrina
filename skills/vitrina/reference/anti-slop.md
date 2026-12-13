@@ -4,7 +4,7 @@ Patterns that make an interface look generated: chosen because they were the eas
 
 A recipe may keep one **warn** pattern on purpose when it is the direction's signature element and the recipe says so; it is recorded in `run.json` like any accepted warning. Block patterns have no exemption.
 
-The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets, and the mobile signals below).
+The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets, Text on loud color, and the mobile signals below).
 
 ## Color and surface
 
@@ -12,6 +12,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | --- | --- | --- | --- |
 | Violet-blue gradient | a gradient whose stops include hues in 250–330 and span more than 40° of hue | block | solid surfaces; gradients follow [color.md](color.md) |
 | Gradient text | `background-clip: text` with a gradient | block | solid color; emphasis through size or weight |
+| Text on loud color | text on a saturated mid-tone surface, L 0.50–0.90 with C over 0.10, wider than a control: a band, a card, a tile, a block behind a word | block | the hue's tint (`accent-soft`) with `text`, or a deep shade at L 0.36–0.40 with white text; full chroma on rules, segments, progress and controls ([color.md](color.md), Text on color) |
 | Glow | a colored `box-shadow` or `drop-shadow` (chroma > 0.05) with blur ≥ 16 px | block | neutral two-layer shadows from [depth.md](depth.md) |
 | Decorative blobs | blurred shapes (`filter: blur` ≥ 40 px or large radial gradients) placed behind content | block | nothing, or the recipe's signature |
 | Glass by default | `backdrop-filter: blur()` on cards or in-page panels | warn | opaque surfaces; blur only for overlays and sticky headers |

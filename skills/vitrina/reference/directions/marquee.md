@@ -13,18 +13,18 @@ For products that sell an experience: events, ticketing, hospitality, entertainm
 - **Best fit:** `consumer`, `marketing`, `ecommerce`. Ticketing, venues, restaurants and hotels, festivals, cinemas.
 - **Avoid for:** `public-service`, `data-dense`, `devtools`, `health`.
 - **Families:** Young Serif for titles from `xl` up, Onest for everything else.
-- **Accent:** gold, hue 88, a light accent with dark text, on ticket cards and primary actions.
+- **Accent:** gold, hue 88, a light accent with dark text on primary actions and chosen seats; ticket stubs take its tint, `accent-soft`.
 
 ## Signature
 
-Gold fills ticket-style cards (a 12 px circular notch cut from both sides at the stub, `radius-lg` 16 px) and the primary action, always with dark text, under Young Serif headlines on plum-black (`bg` hue 290). Posters and photos at 2:3.
+Ticket-style cards (a 12 px circular notch cut from both sides at the stub, `radius-lg` 16 px) carry the date on a stub in `accent-soft` behind a 1 px dashed gold perforation; gold fills the primary action, with dark text, under Young Serif headlines on plum-black (`bg` hue 290). Posters and photos at 2:3.
 
 ## Build notes
 
 - Layered: cards on `surface` with the top highlight; hovered and selected cards rise to `overlay` lightness.
 - Dates read as a block: day number at `2xl` in Young Serif, month and weekday at `xs` uppercase.
 - Prices and seat counts in `tabular-nums`; sold-out items keep their layout with `text-subtle` and a label.
-- Gold covers 15–30% of the screen; outside gold surfaces, emphasis comes from the serif.
+- Gold covers 5–15% of the screen: buy buttons, chosen seats, capacity bars, perforations and the recommended tier's frame; no text sits on a gold surface wider than a button. Elsewhere emphasis comes from the serif and the tinted stubs.
 - Motion: staggered card entrances on first load (30 ms per card, at most 8), `ease-spring` on the buy button.
 
 ## Composition
@@ -35,14 +35,14 @@ Gold fills ticket-style cards (a 12 px circular notch cut from both sides at the
 | table | A programme: days as groups led by a date block, events as 72 px rows with time, title in Young Serif `lg`, venue, price and a gold "Tickets" button |
 | board | A poster wall: 2:3 posters in 4 columns on aligned rows, the title and date under each |
 | detail | The poster as a full-bleed backdrop behind a scrim, the title at `display`, and a 360 px ticket card sticky at the right |
-| comparison | Ticket tiers as ticket cards 280 px wide side by side, the recommended tier in gold |
+| comparison | Ticket tiers as ticket cards 280 px wide side by side, the recommended tier framed by a 2 px gold border |
 | dashboard | For organizers: the next show on top, then each show as a 64 px ticket-stub row with a capacity bar and sales in mono |
 | form | Seat selection: the seat map at the left, the 360 px ticket summary card at the right with the gold buy button |
 | landing | The headline event as a full-bleed poster: title at `display`, the date block and a gold call to action |
 
 ## Craft
 
-- **Ticket cut:** 12 px circular notches on both sides at the stub (`mask` with radial gradients) and a 1 px dashed perforation between stub and body.
+- **Ticket cut:** 12 px circular notches on both sides at the stub (`mask` with radial gradients) and a 1 px dashed perforation in `accent` between the stub, on `accent-soft`, and the body, on `surface`.
 - **Date block:** day number at `2xl` in Young Serif, month and weekday at `xs` uppercase with tracking 0.08 em.
 - **Scrims:** a gradient from transparent to `bg` over the bottom 40% of every poster that carries text.
 - **Poster hover:** the card rises 4 px and its image scales to 1.03 over `duration-base`.
@@ -58,7 +58,7 @@ Gold fills ticket-style cards (a 12 px circular notch cut from both sides at the
 | table | Tonight's first event as a wide row with its 2:3 poster at 160 px |
 | board | The headliner's poster spanning 2 columns and 2 rows |
 | detail | The ticket card: notches, the price at `2xl`, seats left and the gold buy button |
-| comparison | The recommended tier as a gold ticket raised 8 px above the others |
+| comparison | The recommended tier raised 8 px above the others in its 2 px gold frame |
 | dashboard | The next show: its poster, a 12 px gold capacity bar and sold over total in mono |
 | form | The seat map with chosen seats in gold and the total at `2xl` updating in the ticket card |
 | landing | The full-bleed poster with the title at `display` and the date block |
@@ -76,7 +76,7 @@ Gold fills ticket-style cards (a 12 px circular notch cut from both sides at the
     "depth": "layered",
     "expressiveness": "bold"
   },
-  "signature": "Gold ticket cards under Young Serif headlines on plum-black",
+  "signature": "Ticket cards with gold-tinted stubs and gold buy buttons under Young Serif headlines on plum-black",
   "font": {
     "sans": "\"Onest\", system-ui, sans-serif",
     "display": "\"Young Serif\", ui-serif, Georgia, serif",

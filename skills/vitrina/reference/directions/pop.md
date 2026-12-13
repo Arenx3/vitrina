@@ -13,7 +13,7 @@ For playful consumer products: learning apps, communities, creator tools, food a
 - **Best fit:** `consumer`, `education`, `ecommerce`, `marketing`. Language and kids learning, community apps, creator tools, food ordering.
 - **Avoid for:** `data-dense`, `health`, `public-service`, `devtools`.
 - **Families:** Syne for headings from `xl` up, Outfit for everything else.
-- **Accent:** magenta, hue 332, in solid fills with white text.
+- **Accent:** magenta, hue 332, in solid fills with white text on controls and stickers; wide magenta surfaces take its deep shade.
 
 ## Signature
 
@@ -21,7 +21,7 @@ Cards and buttons carry 2 px borders in `text` and hard offset shadows (3 px 3 p
 
 ## Build notes
 
-- Magenta fills 15–30% of the screen: primary buttons, the highlighted card, progress and streak counters.
+- Magenta covers 15–30% of the screen: primary buttons, progress, stickers and streak counters in `accent`; the highlighted card and the highlighted word in the deep shade `--pop-deep`, oklch(0.4 0.17 332) in both modes, declared in `:root` of `styles.css`, with white text.
 - Cream paper `bg` (hue 90, chroma 0.025); cards on `surface` with `radius-lg` 16 px.
 - Illustrations allowed when flat, 2 px stroke in `text`, at most one per screen.
 - Headings in Syne 700–800; never Syne below `xl`.
@@ -35,10 +35,10 @@ Cards and buttons carry 2 px borders in `text` and hard offset shadows (3 px 3 p
 | table | Stacked cards 72 px tall with 2 px borders, a 40 px colored icon tile at the left and the key action at the right |
 | board | Columns headed by pill labels with counts, cards stacked with hard shadows and 12 px between them |
 | detail | A profile header card with a 96 px avatar, the name in Syne `2xl` and stat chips, then the content as cards |
-| comparison | Plans side by side as tall cards; the recommended one filled magenta and turned −2° with a round sticker |
+| comparison | Plans side by side as tall cards; the recommended one filled `--pop-deep` with white text and turned −2° with a round magenta sticker |
 | dashboard | Progress first: a streak or goal card with a 12 px progress bar, today's tasks as cards, achievements as a badge grid |
 | form | One question per card, answers as choice tiles 96 px tall with 2 px borders that fill magenta when picked |
-| landing | The headline in Syne `display` with 1 word on a magenta block, 1 flat illustration and a large pressable button |
+| landing | The headline in Syne `display` with 1 word on a `--pop-deep` block, 1 flat illustration and a large pressable button |
 
 ## Craft
 
@@ -47,7 +47,7 @@ Cards and buttons carry 2 px borders in `text` and hard offset shadows (3 px 3 p
 - **Tilt:** at most 1 element per screen turned −2° or 2°.
 - **Stickers:** 56 px round badges in Syne `xs` uppercase, turned 8°.
 - **Spring:** presses and toggles take 240 ms with `ease-spring`.
-- **Highlighted word:** a magenta block behind 1 word of a title, turned −2°, white text.
+- **Highlighted word:** a `--pop-deep` block behind 1 word of a title, turned −2°, white text.
 - **Progress:** 12 px bars with a 2 px border, `radius-full`, magenta fill.
 - **Celebration:** a finished goal pops its badge from scale 1 to 1.15 and back over 600 ms; none under reduced motion.
 
@@ -55,13 +55,13 @@ Cards and buttons carry 2 px borders in `text` and hard offset shadows (3 px 3 p
 
 | Archetype | Hero moment |
 | --- | --- |
-| table | The first card as a "today" card 144 px tall, filled magenta |
+| table | The first card as a "today" card 144 px tall, filled `--pop-deep` with white text |
 | board | The done column's count in a 56 px sticker that pops when a card lands |
 | detail | The header card with 3 stat chips at `xl` in Syne |
-| comparison | The magenta plan turned −2° with its 56 px sticker |
+| comparison | The deep magenta plan turned −2° with its 56 px sticker |
 | dashboard | The streak count at `display` in Syne over the 12 px progress bar |
 | form | Choice tiles filling magenta with `ease-spring` as they are picked |
-| landing | The headline's magenta word and a 56 px pressable button |
+| landing | The headline's deep magenta word and a 56 px pressable button |
 
 ## Tokens
 

@@ -13,11 +13,11 @@ For products with a point of view: publishing and website tools, culture and eve
 - **Best fit:** `marketing`, `editorial`, `creative`, `education`. Website and publishing tools, magazines with an app, museums and festivals, design schools, launch pages.
 - **Avoid for:** `health`, `public-service`, `data-dense`.
 - **Families:** Archivo at 125% width for headings from `xl` up, Work Sans for everything else.
-- **Accent:** vermilion, hue 32, in flat blocks with white text; danger moves to crimson, hue 0, so the two never meet.
+- **Accent:** vermilion, hue 32, in flat blocks: `accent` with `on-accent` on controls, a deep brick shade with white text on wider blocks; danger moves to crimson, hue 0, so the two never meet.
 
 ## Signature
 
-Headings in Archivo at `font-stretch: 125%`, weight 800–900, on a ruled 12-column grid: sections and rows split by 1 px rules in `text`, not grey, and the grid's column lines visible in every page header. Vermilion appears only as flat rectangles with white text, never tinted, faded or rounded.
+Headings in Archivo at `font-stretch: 125%`, weight 800–900, on a ruled 12-column grid: sections and rows split by 1 px rules in `text`, not grey, and the grid's column lines visible in every page header. Vermilion appears only as flat rectangles, never tinted, faded or rounded: `accent` on controls, and its deep shade behind white text on anything wider.
 
 ## Build notes
 
@@ -25,6 +25,7 @@ Headings in Archivo at `font-stretch: 125%`, weight 800–900, on a ruled 12-col
 - Grid: 12 columns with 24 px gutters; content starts and ends on column edges.
 - Labels at `xs` uppercase with tracking 0.08 em and weight 600.
 - Vermilion covers 10–20% of the screen: the primary action, the current area's cell and 1 index number per section.
+- Declare the deep shade `--poster-block`, oklch(0.4 0.14 32) in both modes, in `:root` of `styles.css`, for every vermilion block wider than a control.
 - Danger is crimson (hue 0) with an icon and a word; vermilion never means an error.
 
 ## Composition
@@ -46,7 +47,7 @@ Headings in Archivo at `font-stretch: 125%`, weight 800–900, on a ruled 12-col
 - **Width:** `font-stretch: 125%` on every Archivo heading, uppercase from `2xl` up, tracking −0.015 em at `display`.
 - **Index numbers:** 2-digit indexes (`01`) in Archivo weight 800 at `lg` on every ranked row, card and section.
 - **Inversion:** hovered rows invert to a `text` fill with `bg` text over `duration-fast` (120 ms); focused rows do too, outline included.
-- **Blocks:** vermilion blocks are plain rectangles padded 8 px by 16 px, with white text at weight 600.
+- **Blocks:** vermilion blocks are plain `--poster-block` rectangles padded 8 px by 16 px, with white text at weight 600.
 - **Reveal:** headlines reveal line by line, clipped from the bottom, 60 ms apart over `duration-slow`; none under reduced motion.
 - **Figures:** `tabular-nums` everywhere; figures at `3xl` and up in Archivo at 125% width.
 

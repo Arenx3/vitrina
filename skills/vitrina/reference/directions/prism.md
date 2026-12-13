@@ -13,18 +13,18 @@ For products that make complex work clear and want to look it: payments and bill
 - **Best fit:** `b2b-saas`, `analytics`, `marketing`, `data-dense`. Payments and billing, revenue and product analytics, developer platforms with a public face, product sites.
 - **Avoid for:** `public-service`, `health`.
 - **Families:** Manrope for the interface, Red Hat Mono for amounts, IDs and code.
-- **Accent:** rose, hue 355, in solid fills with white text; the gradient runs from rose through coral to saffron.
+- **Accent:** rose, hue 355, in solid fills with white text on controls; the ramp runs from rose through coral to saffron in thin marks, over a pale tint of the same hues.
 
 ## Signature
 
-A three-stop gradient, rose (`--prism-1`, oklch(0.68 0.2 355)) to coral (`--prism-2`, oklch(0.74 0.15 35)) to saffron (`--prism-3`, oklch(0.82 0.14 80)), interpolated in oklch, lives in the chrome only: the header band, 1 hero panel and progress. Data below it stays neutral. Text on the gradient is ink (`--prism-ink`, oklch(0.2 0.03 20)), never white.
+One ramp in two strengths, interpolated in oklch. The band behind the top bar and the page header is its tint: pale rose (`--prism-tint-1`, oklch(0.93 0.032 355)) to peach (`--prism-tint-2`, oklch(0.94 0.025 35)) to cream (`--prism-tint-3`, oklch(0.95 0.04 80)), with text in `text`. The full ramp, rose (`--prism-1`, oklch(0.66 0.17 355)) to coral (`--prism-2`, oklch(0.72 0.13 35)) to saffron (`--prism-3`, oklch(0.8 0.12 80)), appears only in thin marks: a 4 px rule along the top of the band, 3 px segments, the 2 px border of the recommended column and progress bars. No text sits on the full ramp. Data below the band stays neutral.
 
 ## Build notes
 
-- Declare `--prism-1`, `--prism-2`, `--prism-3` and `--prism-ink` in `:root` of `styles.css`; in `[data-theme="dark"]` the stops drop 0.04 in lightness and the ink stays.
-- When the accent is recolored (brand or rotation), the stops follow it: `--prism-1` takes the accent's hue and the other two step 40° and 85° from it, on the side away from hues 250–330; when the accent itself lies in 250–330, they step 15° and 30° instead, so the gradient spans 30°, inside the 40° limit ([anti-slop.md](../anti-slop.md), violet-blue gradient).
-- Write every gradient as `linear-gradient(100deg in oklch, var(--prism-1), var(--prism-2), var(--prism-3))`, at most 3 gradient areas per screen.
-- Loud chrome, quiet data: rows, cells, figures and chart axes use neutrals and status colors only; the gradient never sits behind a table or a form field.
+- Declare `--prism-1`, `--prism-2`, `--prism-3` and `--prism-tint-1`, `--prism-tint-2`, `--prism-tint-3` in `:root` of `styles.css`. In `[data-theme="dark"]` the ramp stays and the tints turn deep: oklch(0.25 0.05 355), oklch(0.26 0.045 35) and oklch(0.27 0.035 80).
+- When the accent is recolored (brand or rotation), the ramp follows it: `--prism-1` takes the accent's hue and the other two step 40° and 85° from it, on the side away from hues 250–330; when the accent itself lies in 250–330, they step 15° and 30° instead, so the gradient spans 30°, inside the 40° limit ([anti-slop.md](../anti-slop.md), violet-blue gradient). The tints take the same hues at the same lightness, with the largest chroma up to 0.04 that stays 0.005 inside sRGB ([color.md](../color.md), Maximum chroma).
+- Write the band as `linear-gradient(100deg in oklch, var(--prism-tint-1), var(--prism-tint-2), var(--prism-tint-3))` and every mark as the same over `--prism-1` to `--prism-3`. The band is the only gradient area on a screen; a mark is 4 px thick or less, or a progress bar.
+- Tinted chrome, quiet data: rows, cells, figures and chart axes use neutrals and status colors only; neither gradient sits behind a table or a form field.
 - Cards take `radius-lg` 12 px with `shadow-1`; the panel that rises over the band takes `shadow-2`.
 - Amounts and IDs in Red Hat Mono with `tabular-nums`; currency symbols in `text-muted`.
 
@@ -32,22 +32,22 @@ A three-stop gradient, rose (`--prism-1`, oklch(0.68 0.2 355)) to coral (`--pris
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 56 px top bar on the gradient with area tabs in ink, and the page header on the same gradient 120 px tall; the content panel (`surface`, `radius-lg`, `shadow-2`) rises over the band by 56 px |
+| navigation | A `topbar` 56 px top bar on the band with area tabs in `text` at weight 500, the current one at weight 600 over a 3 px ramp underline, and the page header on the same band 120 px tall, the whole band topped by a 4 px ramp rule; the content panel (`surface`, `radius-lg`, `shadow-2`) rises over the band by 56 px |
 | table | The table inside the rising panel: header on `surface-2`, rows at `row-h` 48 px in neutrals only, and above it a row of pill filters with their counts in mono |
-| board | Columns 280 px inside the panel; each column header carries a 3 px segment of the gradient at its stage's place along it, first stage rose, last saffron |
-| detail | The band holds the record's name at `3xl` in ink and its key figure; below, a timeline (1fr) beside a 320 px summary card that rises over the band by 56 px |
-| comparison | Columns 300 px; the recommended one framed by a 2 px gradient border with a gradient tag on top, the rest with a 1 px `border` |
+| board | Columns 280 px inside the panel; each column header carries a 3 px segment of the ramp at its stage's place along it, first stage rose, last saffron |
+| detail | The band holds the record's name at `3xl` in `text` and its key figure; below, a timeline (1fr) beside a 320 px summary card that rises over the band by 56 px |
+| comparison | Columns 300 px; the recommended one framed by a 2 px ramp border with a tag on top in `accent-soft` and `accent-text`, the rest with a 1 px `border` |
 | dashboard | A hero chart card rising over the band across 8 of 12 columns, with 4 KPI cards stacked 2 × 2 in the other 4 |
-| form | A 560 px card rising over the band, step progress as a 6 px bar filled with the gradient up to the current step |
-| landing | The headline at `display` weight 800 on `bg`, with the gradient as a band slanted −6° across the full width behind the product capture |
+| form | A 560 px card rising over the band, step progress as a 6 px bar filled with the ramp up to the current step |
+| landing | The headline at `display` weight 800 on `bg`, with the band slanted −6° across the full width behind the product capture and a 4 px ramp rule along its top edge |
 
 ## Craft
 
-- **Interpolation:** every gradient is `linear-gradient(100deg in oklch, ...)`, so the blend stays saturated through coral instead of greying out.
-- **Ink on color:** text on the gradient is `--prism-ink` at weight 600; it holds 4.5:1 against every stop in both modes.
-- **Gradient border:** a 2 px frame drawn as 2 px of padding around a `surface` child, radius 14 px outside and 12 px inside.
+- **Interpolation:** every gradient is `linear-gradient(100deg in oklch, ...)`, so the ramp stays clean through coral instead of greying out.
+- **Text on the band:** `text` and `text-muted` on the tint and no text on the full ramp; every tint stop stays at C 0.04 or less, so the band reads as warm paper rather than color ([color.md](../color.md), Text on color).
+- **Ramp border:** a 2 px frame of the full ramp drawn as 2 px of padding around a `surface` child, radius 14 px outside and 12 px inside.
 - **Chart series:** series take `--prism-1`, `--prism-2` and `--prism-3` in order, areas at 16% opacity; comparison periods in `text-subtle`, dashed 4 4.
-- **Living band:** the header band's angle drifts from 100° to 112° and back over 16 s through a registered `@property --prism-angle`; static under reduced motion.
+- **Living band:** the band's angle drifts from 100° to 112° and back over 16 s through a registered `@property --prism-angle`; static under reduced motion.
 - **Press:** primary buttons scale to 0.98 with `ease-spring` over `duration-fast`.
 - **Figures:** amounts in Red Hat Mono weight 500 with `tabular-nums`; negatives with a minus sign in `danger`.
 - **Neutral tables:** header `xs` weight 600 in `text-muted` with tracking 0.04 em, row hover on `surface-2`, no colored fills inside the grid.
@@ -56,13 +56,13 @@ A three-stop gradient, rose (`--prism-1`, oklch(0.68 0.2 355)) to coral (`--pris
 
 | Archetype | Hero moment |
 | --- | --- |
-| table | Three figures at `2xl` in mono and ink on the band above the panel: total, open and overdue |
-| board | The gradient segments across the column headers, so the board reads as one sweep from rose to saffron, with counts at `lg` |
-| detail | The record's key figure at `3xl` in mono and ink on the band, with its change in a `surface` chip |
-| comparison | The recommended column's 2 px gradient border and its tag |
+| table | Three figures at `2xl` in mono on the band above the panel: total, open and overdue, each over a 3 px ramp segment |
+| board | The ramp segments across the column headers, so the board reads as one sweep from rose to saffron, with counts at `lg` |
+| detail | The record's key figure at `3xl` in mono on the band, with its change in a `surface` chip |
+| comparison | The recommended column's 2 px ramp border and its tag |
 | dashboard | The hero chart: the period's figure at `display` in mono and the 3-stop area beneath it |
-| form | The 6 px gradient progress bar with the step name at `lg` |
-| landing | The −6° gradient band behind the product capture |
+| form | The 6 px ramp progress bar with the step name at `lg` |
+| landing | The −6° band and its ramp rule behind the product capture |
 
 ## Tokens
 
@@ -77,7 +77,7 @@ A three-stop gradient, rose (`--prism-1`, oklch(0.68 0.2 355)) to coral (`--pris
     "depth": "layered",
     "expressiveness": "bold"
   },
-  "signature": "a rose to saffron gradient in the chrome only, plain neutral data below it",
+  "signature": "a pale rose to cream band in the chrome, the full rose to saffron ramp only in thin marks, plain neutral data below",
   "font": {
     "sans": "\"Manrope\", system-ui, sans-serif",
     "display": null,
