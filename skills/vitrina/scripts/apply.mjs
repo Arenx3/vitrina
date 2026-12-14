@@ -25,7 +25,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { checkComponent, componentRecipes, findComponents, recipeText, vocabulary } from './components.mjs';
-import { parseColor } from './contrast.mjs';
+import { contrastRatio, oklchOf, parseColor } from './contrast.mjs';
 import { scan, walk } from './discover.mjs';
 import { AXES, patternLibrary, patternsFor, recipeDesign, screenArchetype } from './explore.mjs';
 import { findSource } from './refine.mjs';
@@ -312,6 +312,79 @@ function sameColor(a, b) {
   return Boolean(x && y) && ['r', 'g', 'b', 'alpha'].every((k) => Math.abs((x[k] ?? 1) - (y[k] ?? 1)) < 0.002);
 }
 
+/** Surfaces text sits on in a shadcn-style stylesheet, besides the names a direction's surface tokens were mapped onto. */
+const SURFACE_NAMES = ['--background', '--card', '--popover', '--muted', '--secondary', '--sidebar'];
+/** Foregrounds that run on every surface, not only on the one they are named after. */
+const RUNNING_TEXT = new Set(['--foreground', '--muted-foreground']);
+const TEXT_MIN = 4.5;
+
+/**
+ * Project text colors under 4.5:1 on the surfaces they sit on, per mode, once apply has written the stylesheet:
+ * [{ mode, text, surfaces: [{ name, ratio }], fix }]. `--x-foreground` sits on `--x` when the stylesheet has that color;
+ * `--foreground`, `--muted-foreground`, other foregrounds and the project names a direction text token was mapped onto
+ * sit on every surface. A pair is judged only when apply wrote one of its two colors. `fix` is the same hue and chroma
+ * at the nearest lightness that reaches 4.5:1 on every surface the text sits on, or null.
+ */
+export function textContrast(css, { mapping = [], written = [] } = {}) {
+  const declared = cssDeclarations(css ?? '');
+  const raw = (name, mode) => {
+    const list = declared.get(name) ?? [];
+    return (list.find((d) => d.mode === mode) ?? list.find((d) => d.mode === 'light'))?.value;
+  };
+  const color = (name, mode, depth = 0) => {
+    const value = raw(name, mode);
+    const ref = /^var\(\s*(--[\w-]+)\s*\)$/.exec(String(value ?? '').trim())?.[1];
+    return ref ? (depth < 4 ? color(ref, mode, depth + 1) : null) : colorOf(value);
+  };
+  const alias = (name) => /^var\(/.test(String(raw(name, 'light') ?? '').trim());
+  const mappedFrom = (token) => mapping.filter(([t]) => token.test(t)).map(([, holder]) => holder);
+  const surfaces = [...new Set([...SURFACE_NAMES, ...mappedFrom(/^--color-(bg|surface[\w-]*|overlay)$/)])].filter((n) => declared.has(n) && !alias(n));
+  const texts = [...new Set([
+    ...[...declared.keys()].filter((n) => /-foreground$/.test(n)),
+    ...mappedFrom(/^--color-text(-[\w]+)?$/).filter((n) => /(foreground|fg|ink|text)\b/.test(n)),
+  ])].filter((n) => !alias(n));
+  const wrote = new Set(written);
+  const modes = [...new Set([...declared.values()].flat().map((d) => d.mode))];
+  const found = [];
+  for (const mode of modes) {
+    const page = color('--background', mode) ?? { r: 1, g: 1, b: 1, alpha: 1 };
+    for (const text of texts) {
+      const fg = color(text, mode);
+      if (!fg) continue;
+      const own = text.replace(/-foreground$/, '');
+      const on = !RUNNING_TEXT.has(text) && own !== text && color(own, mode) ? [own] : surfaces.filter((s) => s !== text);
+      // A pair the dark block does not touch is the light pair again: judged once, in light.
+      const ownIn = (name) => (declared.get(name) ?? []).some((d) => d.mode === mode);
+      const judged = on.filter((s) => (wrote.has(text) || wrote.has(s)) && (mode === 'light' || ownIn(text) || ownIn(s)));
+      const pairs = judged.map((s) => ({ name: s, bg: color(s, mode) })).filter((p) => p.bg);
+      const ratio = (f, bg) => contrastRatio(f, bg, page);
+      const low = pairs.filter((p) => ratio(fg, p.bg) < TEXT_MIN);
+      if (!low.length) continue;
+      found.push({ mode, text, surfaces: low.map((p) => ({ name: p.name, ratio: Number(ratio(fg, p.bg).toFixed(2)) })), fix: nearestReadable(fg, pairs.map((p) => p.bg), page) });
+    }
+  }
+  return found;
+}
+
+/** One contrast finding in words: "--faint-foreground (light) is 3.56:1 on --muted: oklch(0.54 0.01 250) reaches 4.5:1 on every surface it sits on." */
+export function contrastLine({ mode, text, surfaces, fix }) {
+  const where = surfaces.map((s) => `${s.ratio}:1 on ${s.name}`).join(', ');
+  return `${text} (${mode}) is ${where}${fix ? `: ${fix} reaches ${TEXT_MIN}:1 on every surface it sits on` : ''}.`;
+}
+
+/** The same hue and chroma at the nearest lightness that reaches 4.5:1 on every one of `backs`, as oklch(), or null. */
+function nearestReadable(fg, backs, page) {
+  const { l, c, h } = oklchOf(fg);
+  const at = (L) => parseColor(`oklch(${L.toFixed(2)} ${c.toFixed(3)} ${(h ?? 0).toFixed(1)})`);
+  const ok = (L) => backs.every((bg) => contrastRatio({ ...at(L), alpha: fg.alpha ?? 1 }, bg, page) >= TEXT_MIN);
+  for (let step = 1; step <= 100; step++) {
+    for (const L of [l - step / 100, l + step / 100]) {
+      if (L >= 0 && L <= 1 && ok(L)) return `oklch(${Number(L.toFixed(2))} ${Number(c.toFixed(3))} ${Number((h ?? 0).toFixed(1))})`;
+    }
+  }
+  return null;
+}
+
 const round = (n, d = 1) => Number(n.toFixed(d));
 
 function toHsl({ r, g, b }) {
@@ -512,7 +585,7 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   if (old) text = text.replace(HOLE, region);
   else if (region) text = putRegion(css === null ? null : text, region, CSS_MARKS);
   if (darkAt?.missing) todo.push(`The brief lists dark mode but the project has no switch for it: toggle the class "dark" on <html> to show the dark values.`);
-  return { text, mapping, todo, skipped, added: add.light.length + add.dark.length, replaced: edits.length };
+  return { text, mapping, todo, skipped, written: [...written], added: add.light.length + add.dark.length, replaced: edits.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -980,6 +1053,7 @@ export function planApply(root, { from = null, direction = null, format = null, 
   // The files apply writes itself; the port may not replace them.
   const own = new Set([target.file, 'DESIGN.md']);
   let skipped = new Set();
+  let contrast = [];
 
   if (target.format === 'json') {
     const existing = current(target.file);
@@ -991,6 +1065,7 @@ export function planApply(root, { from = null, direction = null, format = null, 
     const sheet = stylesheetFor(css, source.tokens, target, { info, brief, map, label });
     mapping = sheet.mapping;
     skipped = sheet.skipped;
+    contrast = textContrast(sheet.text, { mapping: sheet.mapping, written: sheet.written });
     stage(target.file, sheet.text);
     todo.push(...sheet.todo);
     if (css === null) todo.push(`Import ${target.file} once, before the app's other styles.`);
@@ -1065,6 +1140,7 @@ export function planApply(root, { from = null, direction = null, format = null, 
     label,
     files: files.map((f) => ({ ...f, diff: unifiedDiff(normalize(f.before), normalize(f.after), f.path) })),
     mapping,
+    contrast,
     todo,
     notes,
     hardcoded,
@@ -1191,6 +1267,7 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
       target: plan.target,
       files: plan.files.map((f) => ({ path: f.path, kind: f.kind, added: f.diff.added, removed: f.diff.removed, diff: f.diff.text })),
       mapping: plan.mapping,
+      contrast: plan.contrast,
       todo: plan.todo,
       notes: plan.notes,
       hardcoded: plan.hardcoded,
@@ -1205,6 +1282,10 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
   log(`Format: ${plan.target.format}, in ${plan.target.file}.`);
   if (plan.mapping.length) log(`Onto the project's names: ${plan.mapping.map(([t, p]) => `${t} → ${p}`).join(', ')}.`);
   for (const n of plan.notes) log(`Note: ${n}`);
+  if (plan.contrast.length) {
+    log('\nText under 4.5:1 on the surfaces it sits on: fix each before the user confirms (another --map target, or the value):');
+    for (const c of plan.contrast) log(`  - ${contrastLine(c)}`);
+  }
   if (!plan.files.length) {
     log('\nNothing to change: the project already matches this direction.');
   } else {
