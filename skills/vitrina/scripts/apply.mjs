@@ -391,7 +391,7 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   const todo = [];
   const skipped = new Set();
   const darkAt = darkSelectorOf(base, info, brief);
-  const fonts = new Set((info.fonts ?? []).map((f) => f.family.toLowerCase()));
+  const fonts = new Set((info.fonts ?? []).flatMap((f) => [f.family, faceOf(f)]).map((f) => f.toLowerCase()));
 
   // A value that points at another token, written under a project name, takes that token's value:
   // the project may not declare the name it points at.
@@ -405,8 +405,9 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   const candidates = [];
   for (const [mode, list] of [['light', light], ['dark', dark]]) {
     if (mode === 'dark' && !darkAt) continue;
-    for (const [name, value] of list) {
+    for (const [name, given] of list) {
       if (skip(name)) continue;
+      const value = /^--font-/.test(name) ? withLoadedFace(given, info.fonts) : given;
       for (const project of namesFor(name, names, map)) {
         const { name: holder, external } = follow(project, declared);
         if (external) {
@@ -414,7 +415,8 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
           if (mode === 'light' && !loadedFont) todo.push(`\`${holder}\` takes its value from \`${external}\`, which is set outside ${target.file}: make it ${value}.`);
           continue;
         }
-        candidates.push({ mode, name, holder, value: holder === name ? value : literal(value), rank: rankOf(name, project, map) });
+        const resolved = holder === name ? value : literal(value);
+        candidates.push({ mode, name, holder, value: /^--font-/.test(name) ? withLoadedFace(resolved, info.fonts) : resolved, rank: rankOf(name, project, map) });
       }
     }
   }
@@ -617,6 +619,17 @@ const DENSITY_USE = {
 };
 
 const first = (stack) => String(stack ?? '').split(',')[0].trim().replace(/^["']|["']$/g, '');
+
+/** The font-family name a loaded font registers: Fontsource's variable packages add " Variable" ("Geist Variable"). */
+export const faceOf = (font) => (/^@fontsource-variable\//.test(font?.source ?? '') ? `${font.family} Variable` : font.family);
+
+/** A font stack led by the name the project's loaded font registers, the direction's name kept after it as a fallback. */
+export function withLoadedFace(stack, fonts = []) {
+  const family = first(stack).toLowerCase();
+  const same = (fonts ?? []).filter((f) => f.family.toLowerCase() === family);
+  if (!same.length || same.some((f) => faceOf(f).toLowerCase() === family)) return stack;
+  return `"${faceOf(same[0])}", ${stack}`;
+}
 const importedFamilies = (tokens) => (String(tokens.font?.import ?? '').split('?')[1] ?? '').split('&').filter((p) => p.startsWith('family=')).map((p) => decodeURIComponent(p.slice(7).split(':')[0].replace(/\+/g, ' ')));
 const loadedMono = (tokens) => importedFamilies(tokens).includes(first(tokens.font?.mono)) || Object.values(tokens.text ?? {}).some((s) => s.family === 'mono');
 
@@ -915,7 +928,7 @@ export function importedWeights(tokens) {
 /** What to do about the direction's fonts, told in the way the project already loads fonts. `css` is the stylesheet after apply. */
 export function fontTodo(tokens, info, css = '') {
   const fonts = info.fonts ?? [];
-  const loaded = new Set(fonts.map((f) => f.family.toLowerCase()));
+  const loaded = new Set(fonts.flatMap((f) => [f.family, faceOf(f)]).map((f) => f.toLowerCase()));
   const imported = importedFamilies(tokens);
   const missing = ['sans', 'display', 'mono'].map((k) => [k, first(tokens.font?.[k])]).filter(([, f]) => f && imported.includes(f) && !loaded.has(f.toLowerCase()));
   const families = [...new Set(missing.map(([, f]) => f))];
@@ -933,7 +946,7 @@ export function fontTodo(tokens, info, css = '') {
   }
   // Fontsource packages no --font-* variable names any more.
   const stacks = [...String(css).matchAll(/--font-[\w-]+\s*:\s*([^;{}]+)/g)].map((m) => m[1].toLowerCase()).join(' ');
-  const unused = [...new Set(fontsource.filter((f) => !stacks.includes(f.family.toLowerCase())).map((f) => f.source))];
+  const unused = [...new Set(fontsource.filter((f) => !stacks.includes(faceOf(f).toLowerCase())).map((f) => f.source))];
   if (unused.length && css) todo.push(`No --font-* variable names ${unused.join(', ')} any more: drop ${unused.length === 1 ? 'its import and package' : 'their imports and packages'} once nothing else uses ${unused.length === 1 ? 'it' : 'them'}.`);
   return todo;
 }

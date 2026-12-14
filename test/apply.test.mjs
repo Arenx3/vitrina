@@ -12,6 +12,7 @@ import {
   cssDeclarations,
   designDoc,
   detectTarget,
+  faceOf,
   findHardcoded,
   fontTodo,
   formatLike,
@@ -27,6 +28,7 @@ import {
   tailwindPreset,
   tokensJson,
   unifiedDiff,
+  withLoadedFace,
   writeStaged,
 } from '../skills/vitrina/scripts/apply.mjs';
 import { parseColor } from '../skills/vitrina/scripts/contrast.mjs';
@@ -533,6 +535,40 @@ describe('planApply, stage and write', () => {
     const sans = { font: { sans: '"Fraunces", serif', import: tokens.font.import } };
     assert.match(fontTodo(sans, info, '--font-sans: "Fraunces", serif;')[0], /@import "@fontsource\/fraunces";$/);
     assert.deepEqual(fontTodo({ font: { sans: '"Geist", sans-serif' } }, info, '--font-sans: "Geist Variable", sans-serif;'), []);
+  });
+
+  it('names a Fontsource variable family the way the package registers it', () => {
+    assert.equal(faceOf({ family: 'Geist', source: '@fontsource-variable/geist' }), 'Geist Variable');
+    assert.equal(faceOf({ family: 'Geist', source: '@fontsource/geist' }), 'Geist');
+    assert.equal(faceOf({ family: 'Inter', source: 'next/font/google' }), 'Inter');
+    const variable = [{ family: 'Geist', source: '@fontsource-variable/geist' }];
+    assert.equal(withLoadedFace('"Geist", system-ui, sans-serif', variable), '"Geist Variable", "Geist", system-ui, sans-serif');
+    assert.equal(withLoadedFace('"Geist Variable", sans-serif', variable), '"Geist Variable", sans-serif', 'already the registered name');
+    assert.equal(withLoadedFace('"Inter", sans-serif', variable), '"Inter", sans-serif', 'a family the project does not load');
+    assert.equal(withLoadedFace('"Geist", sans-serif', [...variable, { family: 'Geist', source: '@fontsource/geist' }]), '"Geist", sans-serif', 'the static package registers the plain name');
+    assert.deepEqual(fontTodo({ font: { sans: '"Geist", sans-serif' } }, { stack: {}, fonts: variable }, '--font-sans: "Geist", sans-serif;'), ['No --font-* variable names @fontsource-variable/geist any more: drop its import and package once nothing else uses it.'], 'a stack naming only "Geist" does not use the variable package');
+  });
+
+  it('writes the family a Fontsource variable package registers, keeping the plain name after it', () => {
+    const brief = exampleBrief();
+    brief.stack.fonts = [{ family: 'Geist', source: '@fontsource-variable/geist', file: 'src/index.css' }];
+    const geist = (options) => {
+      const { root, runId } = project('shadcn-vite', options);
+      pick(root, runId, 'nocturne', 1);
+      return planApply(root);
+    };
+    const variable = geist({ brief });
+    const sans = (plan) => /--font-sans:\s*([^;]+);/.exec(plan.files.find((f) => f.path === 'src/index.css').after)[1];
+    assert.match(sans(variable), /^"Geist Variable", "Geist", /);
+    const heading = /--font-heading:\s*([^;]+);/.exec(variable.files.find((f) => f.path === 'src/index.css').after)[1];
+    assert.match(heading, /"Geist Variable"/, 'a heading stack that follows the sans stack names the loaded family too');
+    assert.ok(!variable.todo.some((t) => t.startsWith('Load ')), 'Geist is loaded already');
+    assert.ok(!variable.todo.some((t) => t.includes('@fontsource-variable/geist,') || t.includes('@fontsource-variable/geist any')), 'the variable package is still used');
+
+    brief.stack.fonts = [{ family: 'Geist', source: '@fontsource/geist', file: 'src/index.css' }];
+    const extra = { 'src/index.css': VITE_V4.replace('@fontsource-variable/geist";', '@fontsource/geist";') };
+    const plain = geist({ brief, extra });
+    assert.match(sans(plain), /^"Geist", /);
   });
 
   it('refuses to write over a file that changed after the diff', () => {
