@@ -148,7 +148,7 @@ The to-do list names what the script does not change itself:
 - a project variable whose value is set outside the stylesheet
 - the Tailwind v3 preset line to add to the config
 - a new stylesheet to import, or a dark mode switch the project lacks
-- a dark-first direction: make dark the default mode
+- a dark-first direction on a project that does not open in dark already: make dark the default mode. Discover reads the default from a class or `data-theme` on `<html>`, a theme provider (`defaultTheme`, `defaultMode`, Nuxt `colorMode.preference`) or a constant such as `DEFAULT_THEME`; when none of them says, the line is worded as a condition
 - each key screen the port does not lay out: the recipe's layout for its archetype and the hero moment it leads with
 
 Each of these changes a project file: show its diff and wait for confirmation, as for the files the script wrote.

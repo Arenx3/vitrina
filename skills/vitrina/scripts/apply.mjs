@@ -1020,7 +1020,11 @@ export function planApply(root, { from = null, direction = null, format = null, 
   const design = designDoc({ tokens: source.tokens, source, steps, brief, recipe, target, mapping, nameOf, components, screens });
   stage('DESIGN.md', putRegion(normalize(current('DESIGN.md')), design, MD_MARKS));
   todo.push(...fontTodo(source.tokens, info, files.find((f) => f.path === target.file)?.after ?? null));
-  if (source.tokens.axes.theme === 'dark') todo.push('The direction is designed dark first: make dark the default mode, light the alternative.');
+  // Only when the project does not open in dark already; worded as a condition when nothing in it says.
+  const opensIn = info.stack.defaultMode ?? null;
+  if (source.tokens.axes.theme === 'dark' && opensIn !== 'dark') {
+    todo.push(opensIn ? 'The direction is designed dark first: make dark the default mode, light the alternative.' : 'The direction is designed dark first: if dark is not the default yet, make it the default; light is the alternative.');
+  }
 
   // The port: the direction in the project's stack, written by the agent at each file's path in the project.
   const portDir = path.join(source.dir, 'port');

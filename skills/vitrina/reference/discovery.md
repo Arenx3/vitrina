@@ -8,7 +8,7 @@ Discovery turns the project into `.vitrina/brief.json`, the file every later ste
 node scripts/discover.mjs <project-root>
 ```
 
-Paths to scripts are relative to the folder that holds `SKILL.md`. The script prints JSON: the sector, stack, Tailwind version, shadcn and component libraries, icon set, dark mode strategy, tokens, fonts, ranked routes, models, content sources, locale, brand signals, accessibility signals. It skips dependencies, build output, `.env` files, keys and credentials. Test code (`tests/`, `__tests__/`, `e2e/`, `*.test.*`, `*.spec.*`) does not count toward stack, tokens, fonts, routes, models or locale, but fixtures inside it still appear as content sources.
+Paths to scripts are relative to the folder that holds `SKILL.md`. The script prints JSON: the sector, stack, Tailwind version, shadcn and component libraries, icon set, dark mode strategy and the mode the app opens in (`stack.defaultMode`: `dark`, `light`, `system`, or `null` when the code does not say), tokens, fonts, ranked routes, models, content sources, locale, brand signals, accessibility signals. It skips dependencies, build output, `.env` files, keys and credentials. Test code (`tests/`, `__tests__/`, `e2e/`, `*.test.*`, `*.spec.*`) does not count toward stack, tokens, fonts, routes, models or locale, but fixtures inside it still appear as content sources.
 
 Read its output before opening any file, and do not re-derive what it reports.
 

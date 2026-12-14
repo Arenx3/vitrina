@@ -379,3 +379,26 @@ describe('command line', () => {
     assert.match(failed.stdout, /error: "product" must list 1–3 tags/);
   });
 });
+
+describe('scan: the mode the app opens in', () => {
+  const base = { 'package.json': { name: 'ats', dependencies: { vite: '6.0.0' } }, 'src/index.css': '@import "tailwindcss";\n@custom-variant dark (&:is(.dark *));\n' };
+  const opensIn = (files) => scan(project({ ...base, ...files })).stack.defaultMode;
+
+  it('reads the root element, a theme provider and the app\'s own constant', () => {
+    assert.equal(opensIn({ 'index.html': '<!doctype html>\n<html lang="es" class="dark">\n<body></body>\n</html>\n' }), 'dark');
+    assert.equal(opensIn({ 'app/layout.tsx': 'export default function Root({ children }) {\n  return <html lang="en" className={cn(inter.variable, "dark")}>{children}</html>\n}\n' }), 'dark');
+    assert.equal(opensIn({ 'index.html': '<html data-theme="dark"></html>\n' }), 'dark');
+    assert.equal(opensIn({ 'src/components/theme-provider.tsx': 'const DEFAULT_THEME: Theme = "dark"\n' }), 'dark');
+    assert.equal(opensIn({ 'src/main.tsx': '<ThemeProvider attribute="class" defaultTheme="system" enableSystem>\n' }), 'system');
+    assert.equal(opensIn({ 'src/App.svelte': '<ModeWatcher defaultMode="light" />\n' }), 'light');
+    assert.equal(opensIn({ 'nuxt.config.ts': "export default defineNuxtConfig({ colorMode: { classSuffix: '', preference: 'dark' } })\n" }), 'dark');
+  });
+
+  it('lets a provider\'s default win over the root class, and says nothing when the code disagrees or is silent', () => {
+    assert.equal(opensIn({ 'index.html': '<html class="dark"></html>\n', 'src/main.tsx': '<ThemeProvider defaultTheme="light">\n' }), 'light');
+    assert.equal(opensIn({ 'src/a.tsx': 'const DEFAULT_THEME = "dark"\n', 'src/b.tsx': 'const DEFAULT_THEME = "light"\n' }), null);
+    assert.equal(opensIn({ 'index.html': '<html lang="es"><body class="dark"></body></html>\n' }), null, 'only the root element counts');
+    assert.equal(opensIn({ 'e2e/theme.spec.ts': 'const DEFAULT_THEME = "dark"\n' }), null, 'test code does not count');
+    assert.equal(scan(project({ 'package.json': base['package.json'], 'index.html': '<html class="dark"></html>\n' })).stack.defaultMode, null, 'no dark mode at all');
+  });
+});
