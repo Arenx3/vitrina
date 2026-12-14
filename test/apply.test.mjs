@@ -571,6 +571,17 @@ describe('planApply, stage and write', () => {
     assert.match(sans(plain), /^"Geist", /);
   });
 
+  it('asks to make dark the default only when the project does not open in dark already', () => {
+    const darkTodo = (extra) => {
+      const { root, runId } = project('shadcn-vite', { extra });
+      pick(root, runId, 'nocturne', 1);
+      return planApply(root).todo.filter((t) => t.startsWith('The direction is designed dark first'));
+    };
+    assert.deepEqual(darkTodo({ 'index.html': '<!doctype html>\n<html lang="es" class="dark">\n</html>\n' }), [], 'dark already');
+    assert.deepEqual(darkTodo({ 'src/theme.tsx': 'export const DEFAULT_THEME = "light"\n' }), ['The direction is designed dark first: make dark the default mode, light the alternative.']);
+    assert.deepEqual(darkTodo({}), ['The direction is designed dark first: if dark is not the default yet, make it the default; light is the alternative.'], 'nothing says');
+  });
+
   it('refuses to write over a file that changed after the diff', () => {
     const { root } = project('shadcn-v4');
     stagePlan(root, planApply(root));

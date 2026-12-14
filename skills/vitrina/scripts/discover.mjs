@@ -235,6 +235,31 @@ function tailwindConfigColors(text, file) {
 
 const titleCase = (s) => s.split(/[-_ ]+/).filter(Boolean).map((w) => (/^(ibm|dm|pt|jetbrains)$/i.test(w) ? w.toUpperCase().replace('JETBRAINS', 'JetBrains') : w[0].toUpperCase() + w.slice(1))).join(' ');
 
+/**
+ * The mode the app opens in before the user picks one: 'dark', 'light', 'system', or null when nothing says.
+ * A theme provider's default or the app's own constant wins over a class on the root element; when they disagree, null.
+ */
+export function detectDefaultMode(root, files) {
+  const found = [];
+  for (const f of files) {
+    if (!CODE_EXT.has(ext(f.rel))) continue;
+    const text = readText(root, f.rel);
+    if (!text) continue;
+    // next-themes defaultTheme, mode-watcher defaultMode, and constants like DEFAULT_THEME = "dark".
+    for (const m of text.matchAll(/\b(?:defaultTheme|defaultMode|defaultColorScheme)\s*[=:]\s*\{?\s*['"`](dark|light|system)['"`]/g)) found.push({ rank: 0, mode: m[1] });
+    for (const m of text.matchAll(/\bDEFAULT_(?:THEME|MODE|COLOR_SCHEME)\b[^=\n;]*=\s*['"`](dark|light|system)['"`]/g)) found.push({ rank: 0, mode: m[1] });
+    // Nuxt color-mode: colorMode: { preference: 'dark' }.
+    for (const m of text.matchAll(/\bcolorMode\s*:\s*\{[^}]*\bpreference\s*:\s*['"`](dark|light|system)['"`]/g)) found.push({ rank: 0, mode: m[1] });
+    // The root element rendered dark: <html class="dark">, <html className={cn(font, "dark")}>, <html data-theme="dark">.
+    const html = /<html\b[^>]*>/i.exec(text)?.[0];
+    if (html && (/\bclass(?:Name)?\s*=\s*(?:\{[^}]*['"`][^'"`]*\bdark\b|['"`][^'"`]*\bdark\b)/.test(html) || /\bdata-(?:theme|mode|color-scheme)\s*=\s*['"]dark['"]/.test(html))) found.push({ rank: 1, mode: 'dark' });
+  }
+  if (!found.length) return null;
+  const best = Math.min(...found.map((s) => s.rank));
+  const modes = new Set(found.filter((s) => s.rank === best).map((s) => s.mode));
+  return modes.size === 1 ? [...modes][0] : null;
+}
+
 function detectFonts(root, files, deps) {
   const fonts = [];
   for (const dep of Object.keys(deps)) {
@@ -718,7 +743,7 @@ export function scan(projectDir) {
     project,
     sector,
     workspaces: detectWorkspaces(root, pkg),
-    stack: { framework, frameworkVersion: version, styling, tailwind, shadcn, componentLibraries: unique(componentLibraries), icons, darkMode },
+    stack: { framework, frameworkVersion: version, styling, tailwind, shadcn, componentLibraries: unique(componentLibraries), icons, darkMode, defaultMode: darkMode === 'none' ? null : detectDefaultMode(root, files) },
     tokens: { format, files: unique([...tokens.map((t) => t.file), ...tokenFiles]), items: tokens.slice(0, 150) },
     fonts: detectFonts(root, files, deps),
     routes,
