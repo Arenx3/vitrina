@@ -158,6 +158,22 @@ describe('direction recipes', () => {
         for (const [a, text] of rows) assert.match(text, MEASURABLE, `${a}: ${text}`);
       });
 
+      it('folds a fixed list pane on board and comparison screens, so 1440 px holds 4 columns', () => {
+        const rows = new Map(archetypeRows(section(recipe.markdown, 'Composition')));
+        const nav = rows.get('navigation');
+        if (!/\ba list \d+ px\b/.test(nav)) return;
+        assert.match(nav, /on board and comparison screens the list pane folds away/);
+        const sidebar = Number(/`sidebar` (\d+) px/.exec(nav)[1]);
+        for (const a of ['board', 'comparison']) {
+          const text = rows.get(a);
+          assert.match(text, /^The list pane folds away/, a);
+          const [, column, gap] = /(\d+) px(?: wide)?, (\d+) px apart/.exec(text).map(Number);
+          // The content beside the navigation, less a 24 px page gutter on each side.
+          const room = 1440 - sidebar - 2 * 24;
+          assert.ok(Math.floor((room + gap) / (column + gap)) >= 4, `${a}: ${room} px holds fewer than 4 columns of ${column} px`);
+        }
+      });
+
       it('names a hero moment for every archetype but navigation', () => {
         const rows = archetypeRows(section(recipe.markdown, 'Hero moments'));
         assert.deepEqual(rows.map(([a]) => a), ARCHETYPES.slice(1));

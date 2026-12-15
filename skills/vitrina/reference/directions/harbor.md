@@ -21,7 +21,7 @@ People and records are recognizable by color: initials avatars and owner chips t
 
 ## Build notes
 
-- Three panes: navigation 232 px, list 360 px, detail fluid. On mobile, one pane at a time with a back button.
+- Three panes: navigation 232 px, list 360 px, detail fluid. On board and comparison screens the list pane folds away and the content takes its width. On mobile, one pane at a time with a back button.
 - Unread items: weight 600 plus a 6 px `accent` dot at the leading edge.
 - Dark mode first: elevation by surface lightness, `shadow-2` only on menus and popovers.
 - Conversation timelines: messages on `surface`, internal notes on `warning-soft` with a label, never color alone.
@@ -31,11 +31,11 @@ People and records are recognizable by color: initials avatars and owner chips t
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | Three panes: navigation at `sidebar` 232 px, a list 360 px and the detail filling the rest; on mobile one pane at a time with a back button |
+| navigation | Three panes: navigation at `sidebar` 232 px, a list 360 px and the detail filling the rest; on board and comparison screens the list pane folds away and the content takes its width; on mobile one pane at a time with a back button |
 | table | The list pane: 72 px rows with avatar, name at weight 600 when unread, one preview line and the time at the right; filters as segmented tabs above it |
-| board | Columns 280 px with avatar-led cards: the colored initials avatar 32 px, name, one status line, and the owner's avatar stacked at the bottom right |
+| board | The list pane folds away: columns 280 px, 12 px apart, fill the width beside the 232 px navigation, so 1440 px shows 4 of them; avatar-led cards: the colored initials avatar 32 px, name, one status line, and the owner's avatar stacked at the bottom right |
 | detail | A conversation-style record: header with avatar 48 px and owner chips, then a timeline of events and messages (1fr), with a 300 px properties rail at the right |
-| comparison | People side by side as tall cards 280 px wide, each headed by its colored avatar 64 px; criteria aligned across cards with hairlines |
+| comparison | The list pane folds away: people side by side as tall cards 280 px wide, 12 px apart, beside the 232 px navigation, so 1440 px holds 4; each card headed by its colored avatar 64 px; criteria aligned across cards with hairlines |
 | dashboard | A team view: one 56 px row per person with avatar, workload bar and response time, under a strip of 3 queue figures |
 | form | Inline editing in the detail rail: each property edits in place, with the saved state confirmed by a check that fades after 1.2 s |
 | landing | A product capture of the three panes with real-looking avatars in the six hues, under a headline at `3xl` |

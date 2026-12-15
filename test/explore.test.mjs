@@ -363,6 +363,9 @@ describe('startRun', () => {
     assert.ok(!tasks[1].text.includes(ledger.composition.board), 'each direction gets its own recipe\'s layout');
     assert.match(tasks[2].text, /^- Loud chrome, quiet data \(.*directions\.md\): this product is dense, so the signature expression goes in navigation/m, 'Harbor is signature and the brief is data-dense');
     assert.doesNotMatch(tasks[0].text, /Loud chrome/, 'Ledger is restrained');
+    assert.equal(tasks[2].name, 'Harbor');
+    assert.match(tasks[2].text, /^ {2}- pipeline\.html, "Candidate pipeline" \(board\): The list pane folds away: columns 280 px, 12 px apart/m, 'Harbor\'s board gives up the list pane');
+    assert.doesNotMatch(tasks[2].text, /^ {2}- (jobs|candidate)\.html.*The list pane folds away/m, 'table and detail screens keep it');
     assert.doesNotMatch(tasks[0].text, /^- Sector:/m, 'a brief with no sector names no note');
   });
 });
