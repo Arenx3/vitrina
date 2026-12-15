@@ -13,6 +13,8 @@ Paths to scripts are relative to the folder that holds `SKILL.md`. The script pr
 Read its output before opening any file, and do not re-derive what it reports.
 
 - **Monorepo**: if `workspaces` lists several apps, use the one the user named; otherwise the one with the most routes. Run the script again on that app's folder. An app folder with no README of its own reports the repository's README (`project.readme.file` starts with `../`), so the summary and the sector still come from it.
+- **App beside a backend**: a repository root with no `package.json` lists each top folder that holds one as a workspace with `app: true` (`frontend/`, `web/`, `app/`, `client/` first). Run the script on that folder. From there, `models` also holds the repository's models outside it, such as Django models in `backend/`, each with `outside: true` and a `file` that starts with `../`.
+- **Locale**: `locale.primary` weighs every signal: an explicit default locale (6), the i18n `lng` (5), the language of the screens' copy (3), the first language a `supportedLngs` or `LANGUAGES` list names and a regional tag in code such as `"es-MX"` (2 each), the `<html lang>` of the template (1) and the fallback language (0.5). The language that weighs most wins, with the region of its strongest regional tag.
 - **`stats.truncated` is true**: the project has more than 20,000 files. Run the script on the app's own folder.
 
 ## 2. Decide the product tags and the sector
