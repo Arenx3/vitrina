@@ -9,44 +9,44 @@
   <script type="module" src="/gallery/gallery.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to previews</a>
+  <a class="skip" href="#main" data-i18n="skip">Skip to previews</a>
 
   <header class="bar">
     <div class="bar-start">
       <span class="brand">Vitrina</span>
       <label class="field">
-        <span class="visually-hidden">Run</span>
+        <span class="visually-hidden" data-i18n="run">Run</span>
         <select id="run" disabled></select>
       </label>
     </div>
-    <div class="seg" role="group" aria-label="View" id="view">
-      <button type="button" data-value="grid">Grid</button>
-      <button type="button" data-value="focus">Focus</button>
-      <button type="button" data-value="compare">Compare</button>
+    <div class="seg" role="group" aria-label="View" data-i18n-aria-label="view" id="view">
+      <button type="button" data-value="grid" data-i18n="grid">Grid</button>
+      <button type="button" data-value="focus" data-i18n="focus">Focus</button>
+      <button type="button" data-value="compare" data-i18n="compare">Compare</button>
     </div>
     <div class="bar-end">
       <span class="live" id="live" data-state="connecting">Connecting</span>
-      <button type="button" class="btn ghost" id="keys-open" aria-haspopup="dialog">Shortcuts <kbd>?</kbd></button>
+      <button type="button" class="btn ghost" id="keys-open" aria-haspopup="dialog"><span data-i18n="shortcuts">Shortcuts</span> <kbd>?</kbd></button>
     </div>
   </header>
 
   <div class="toolbar" id="toolbar">
-    <div class="seg" role="group" aria-label="Screen" id="screen"></div>
+    <div class="seg" role="group" aria-label="Screen" data-i18n-aria-label="screen" id="screen"></div>
     <div class="toolbar-end">
-      <div class="seg" role="group" aria-label="State" id="state">
-        <button type="button" data-value="default">Default</button>
-        <button type="button" data-value="loading">Loading</button>
-        <button type="button" data-value="empty">Empty</button>
-        <button type="button" data-value="error">Error</button>
+      <div class="seg" role="group" aria-label="State" data-i18n-aria-label="state" id="state">
+        <button type="button" data-value="default" data-i18n="state.default">Default</button>
+        <button type="button" data-value="loading" data-i18n="state.loading">Loading</button>
+        <button type="button" data-value="empty" data-i18n="state.empty">Empty</button>
+        <button type="button" data-value="error" data-i18n="state.error">Error</button>
       </div>
-      <div class="seg" role="group" aria-label="Theme" id="theme">
-        <button type="button" data-value="auto" title="Each direction in the mode it was designed for">Auto</button>
-        <button type="button" data-value="light">Light</button>
-        <button type="button" data-value="dark">Dark</button>
+      <div class="seg" role="group" aria-label="Theme" data-i18n-aria-label="theme" id="theme">
+        <button type="button" data-value="auto" title="Each direction in the mode it was designed for" data-i18n="theme.auto" data-i18n-title="theme.autoTitle">Auto</button>
+        <button type="button" data-value="light" data-i18n="theme.light">Light</button>
+        <button type="button" data-value="dark" data-i18n="theme.dark">Dark</button>
       </div>
-      <div class="seg" role="group" aria-label="Viewport" id="viewport">
-        <button type="button" data-value="desktop" title="1440 × 900">Desktop</button>
-        <button type="button" data-value="mobile" title="390 × 844">Mobile</button>
+      <div class="seg" role="group" aria-label="Viewport" data-i18n-aria-label="viewport" id="viewport">
+        <button type="button" data-value="desktop" title="1440 × 900" data-i18n="viewport.desktop">Desktop</button>
+        <button type="button" data-value="mobile" title="390 × 844" data-i18n="viewport.mobile">Mobile</button>
       </div>
     </div>
   </div>
@@ -59,30 +59,30 @@
     <form method="dialog" id="pick-form">
       <h2 id="pick-title"></h2>
       <p class="muted" id="pick-help"></p>
-      <label for="pick-notes">Notes for your agent <span class="muted">(optional)</span></label>
+      <label for="pick-notes"><span data-i18n="notesLabel">Notes for your agent</span> <span class="muted" data-i18n="optional">(optional)</span></label>
       <textarea id="pick-notes" rows="4" maxlength="2000"></textarea>
       <p class="error" id="pick-error" role="alert" hidden></p>
       <div class="dialog-actions">
-        <button type="button" class="btn" id="pick-cancel">Cancel</button>
+        <button type="button" class="btn" id="pick-cancel" data-i18n="cancel">Cancel</button>
         <button type="submit" class="btn primary" id="pick-submit"></button>
       </div>
     </form>
   </dialog>
 
   <dialog id="keys" aria-labelledby="keys-title">
-    <h2 id="keys-title">Keyboard shortcuts</h2>
+    <h2 id="keys-title" data-i18n="keysTitle">Keyboard shortcuts</h2>
     <dl class="keys">
-      <dt><kbd>G</kbd> <kbd>F</kbd> <kbd>C</kbd></dt><dd>Grid, focus, compare</dd>
-      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Focus direction A, B, C…</dd>
-      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next direction; in compare, move the split</dd>
-      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous or next screen</dd>
-      <dt><kbd>S</kbd></dt><dd>Next state: default, loading, empty, error</dd>
-      <dt><kbd>T</kbd></dt><dd>Next theme: auto, light, dark</dd>
-      <dt><kbd>V</kbd></dt><dd>Desktop or mobile</dd>
-      <dt><kbd>?</kbd></dt><dd>This list</dd>
+      <dt><kbd>G</kbd> <kbd>F</kbd> <kbd>C</kbd></dt><dd data-i18n="keys.views">Grid, focus, compare</dd>
+      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd data-i18n="keys.focus">Focus direction A, B, C…</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd data-i18n="keys.arrows">Previous or next direction; in compare, move the split</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd data-i18n="keys.screens">Previous or next screen</dd>
+      <dt><kbd>S</kbd></dt><dd data-i18n="keys.state">Next state: default, loading, empty, error</dd>
+      <dt><kbd>T</kbd></dt><dd data-i18n="keys.theme">Next theme: auto, light, dark</dd>
+      <dt><kbd>V</kbd></dt><dd data-i18n="keys.viewport">Desktop or mobile</dd>
+      <dt><kbd>?</kbd></dt><dd data-i18n="keys.help">This list</dd>
     </dl>
     <form method="dialog" class="dialog-actions">
-      <button class="btn">Close</button>
+      <button class="btn" data-i18n="close">Close</button>
     </form>
   </dialog>
 

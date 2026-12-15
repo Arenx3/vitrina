@@ -1,6 +1,8 @@
 // Vitrina gallery: grid, focus and compare views over one run's previews.
 // Talks to scripts/serve.mjs: /api/runs, /api/runs/<id>, /api/events, /api/choice.
 
+import { pickLanguage, translator } from './i18n.js';
+
 const VIEWPORTS = { desktop: { w: 1440, h: 900 }, mobile: { w: 390, h: 844 } };
 const VIEWS = ['grid', 'focus', 'compare'];
 const VARIANTS = ['default', 'loading', 'empty', 'error'];
@@ -24,6 +26,21 @@ const S = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+// The gallery's language: ?lang= on its URL, then the brief's locale (from /api/runs), then the browser's.
+const asked = new URLSearchParams(location.search).get('lang');
+let t = translator('en');
+
+function setLanguage(briefLocale) {
+  const lang = pickLanguage([asked, briefLocale, ...(navigator.languages ?? [navigator.language])].filter(Boolean));
+  t = translator(lang);
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const attr of ['title', 'aria-label', 'placeholder']) {
+    for (const node of document.querySelectorAll(`[data-i18n-${attr}]`)) node.setAttribute(attr, t(node.getAttribute(`data-i18n-${attr}`)));
+  }
+  setLive($('live').dataset.state);
+}
 
 function h(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -111,7 +128,9 @@ function go(patch) {
 }
 
 async function loadRuns() {
-  S.runs = (await getJson('/api/runs')).runs;
+  const { runs, lang } = await getJson('/api/runs');
+  S.runs = runs;
+  setLanguage(lang);
 }
 
 async function openRun(id) {
@@ -139,7 +158,7 @@ function frame(d, { fit, interactive }) {
   const box = h('div', { class: 'frame-box', 'data-viewport': S.viewport });
   const file = fileFor(d);
   if (!file) {
-    box.append(h('div', { class: 'missing' }, h('strong', { text: 'Not built yet' }), h('code', { text: `${d.id}/${expectedFile()}` })));
+    box.append(h('div', { class: 'missing' }, h('strong', { text: t('notBuilt') }), h('code', { text: `${d.id}/${expectedFile()}` })));
     return box;
   }
   const vp = VIEWPORTS[S.viewport];
@@ -240,13 +259,13 @@ function syncScroll(source) {
 function axesList(d) {
   const present = AXES.filter((axis) => d.axes?.[axis]);
   if (!present.length) return null;
-  return h('ul', { class: 'axes', 'aria-label': 'Axis positions' }, present.map((axis) => h('li', { title: axis }, h('span', { class: 'visually-hidden', text: `${axis}: ` }), d.axes[axis])));
+  return h('ul', { class: 'axes', 'aria-label': t('axisPositions') }, present.map((axis) => h('li', { title: axis }, h('span', { class: 'visually-hidden', text: `${axis}: ` }), d.axes[axis])));
 }
 
 function badgeText(d) {
   const choice = S.data?.choice;
   if (choice?.direction !== d.id) return null;
-  return choice.action === 'refine' ? 'Picked to refine' : 'Chosen';
+  return choice.action === 'refine' ? t('pickedToRefine') : t('chosen');
 }
 
 function head(d, { focusButton = false } = {}) {
@@ -257,14 +276,14 @@ function head(d, { focusButton = false } = {}) {
       h('h2', {},
         h('span', { class: 'visually-hidden', text: `${d.letter}: ` }),
         d.name,
-        d.variation && h('span', { class: 'variation', text: d.variation }),
+        d.variation && h('span', { class: 'variation', text: t(`variation.${d.variation}`) }),
         h('span', { class: 'badge', hidden: !badge, text: badge ?? '' })),
       d.signature && h('p', { class: 'sig', text: d.signature }),
       axesList(d)),
     h('div', { class: 'dir-actions' },
-      focusButton && h('button', { type: 'button', class: 'btn', 'aria-label': `Focus ${label(d)}`, onclick: () => go({ view: 'focus', dir: d.id }), text: 'Focus' }),
-      h('button', { type: 'button', class: 'btn', 'aria-label': `Refine ${label(d)}`, onclick: (e) => openPick(d, 'refine', e.currentTarget), text: 'Refine' }),
-      h('button', { type: 'button', class: 'btn primary', 'aria-label': `Choose ${label(d)}`, onclick: (e) => openPick(d, 'choose', e.currentTarget), text: 'Choose' })));
+      focusButton && h('button', { type: 'button', class: 'btn', 'aria-label': t('focusDirection', { label: label(d) }), onclick: () => go({ view: 'focus', dir: d.id }), text: t('focusAction') }),
+      h('button', { type: 'button', class: 'btn', 'aria-label': t('refineDirection', { label: label(d) }), onclick: (e) => openPick(d, 'refine', e.currentTarget), text: t('refine') }),
+      h('button', { type: 'button', class: 'btn primary', 'aria-label': t('chooseDirection', { label: label(d) }), onclick: (e) => openPick(d, 'choose', e.currentTarget), text: t('choose') })));
 }
 
 function renderGrid() {
@@ -278,13 +297,13 @@ function renderGrid() {
 
 function renderFocus() {
   const d = dirById(S.dir);
-  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': 'Direction' }, directions().map((x) => h('button', {
+  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': t('direction') }, directions().map((x) => h('button', {
     type: 'button',
     'aria-pressed': String(x.id === d.id),
     onclick: () => go({ dir: x.id }),
     text: label(x),
   })));
-  return h('section', { class: 'focus', 'aria-label': `Focus: ${label(d)}` },
+  return h('section', { class: 'focus', 'aria-label': t('focusSection', { label: label(d) }) },
     h('div', { class: 'focus-bar' }, tabs, head(d)),
     frame(d, { fit: 'fill', interactive: true }));
 }
@@ -323,18 +342,18 @@ function dragHandle(handle, stage) {
 }
 
 function renderCompare() {
-  if (directions().length < 2) return empty('Compare needs two directions', 'This run has one. Use the grid or focus view.');
+  if (directions().length < 2) return empty(t('compareNeedsTwo'), t('compareNeedsTwoBody'));
   const A = dirById(S.a);
   const B = dirById(S.b);
   const picker = (which) => h('label', { class: 'field' }, h('span', { text: which }), h('select', {
-    'aria-label': `Direction ${which}`,
+    'aria-label': t('directionWhich', { which }),
     onchange: (e) => {
       const value = e.target.value;
       if (which === 'A') go(value === S.b ? { a: value, b: S.a } : { a: value });
       else go(value === S.a ? { b: value, a: S.b } : { b: value });
     },
   }, directions().map((d) => h('option', { value: d.id, selected: d.id === (which === 'A' ? S.a : S.b), text: label(d) }))));
-  const range = h('input', { id: 'split', type: 'range', min: 0, max: 100, step: 1, value: Math.round(S.split), 'aria-label': 'Split between A and B', oninput: (e) => setSplit(Number(e.target.value)) });
+  const range = h('input', { id: 'split', type: 'range', min: 0, max: 100, step: 1, value: Math.round(S.split), 'aria-label': t('split'), oninput: (e) => setSplit(Number(e.target.value)) });
   const stage = h('div', { class: 'stage' });
   stage.style.setProperty('--split', `${S.split}%`);
   const layerA = frame(A, { fit: 'fill', interactive: false });
@@ -344,7 +363,7 @@ function renderCompare() {
   const handle = h('div', { class: 'handle', 'aria-hidden': 'true' });
   dragHandle(handle, stage);
   stage.append(layerA, layerB, h('span', { class: 'tag a', text: `A · ${A.name}` }), h('span', { class: 'tag b', text: `B · ${B.name}` }), handle);
-  return h('section', { class: 'compare', 'aria-label': `Compare ${label(A)} with ${label(B)}` },
+  return h('section', { class: 'compare', 'aria-label': t('compareSection', { a: label(A), b: label(B) }) },
     h('div', { class: 'compare-bar' }, picker('A'), range, picker('B')),
     stage);
 }
@@ -362,7 +381,7 @@ function renderControls() {
   select.replaceChildren(...S.runs.map((r) => h('option', {
     value: r.id,
     selected: r.id === S.run,
-    text: `${r.id}${r.parent ? ` (from ${r.parent})` : ''} · ${r.directions} direction${r.directions === 1 ? '' : 's'}${r.choice ? ' · picked' : ''}`,
+    text: t('runOption', { id: r.id, parent: r.parent, count: r.directions, picked: Boolean(r.choice) }),
   })));
   select.disabled = !S.runs.length;
 
@@ -395,9 +414,9 @@ function renderNotice() {
     return;
   }
   notice.replaceChildren(
-    h('strong', { text: choice.action === 'refine' ? `Picked ${label(d)} to refine.` : `Chose ${label(d)}.` }),
+    h('strong', { text: t(choice.action === 'refine' ? 'pickedNotice' : 'choseNotice', { label: label(d) }) }),
     choice.notes ? h('q', { text: choice.notes }) : null,
-    h('span', { text: delivered() ? 'Your agent has it and is carrying on; pick again to change it.' : 'Tell your agent to continue; pick again to change it.' }),
+    h('span', { text: t(delivered() ? 'deliveredNotice' : 'waitingNotice') }),
   );
   notice.hidden = false;
 }
@@ -409,9 +428,9 @@ function render() {
   renderNotice();
   const main = $('main');
   let content;
-  if (!S.runs.length) content = empty('No runs yet', 'When your agent explores directions, they appear here on their own.');
-  else if (!S.data) content = empty('Run not found', 'Pick another run above.');
-  else if (!directions().length) content = empty('Building directions', 'Previews appear here as your agent writes them.');
+  if (!S.runs.length) content = empty(t('noRuns'), t('noRunsBody'));
+  else if (!S.data) content = empty(t('runNotFound'), t('runNotFoundBody'));
+  else if (!directions().length) content = empty(t('building'), t('buildingBody'));
   else if (S.view === 'focus') content = renderFocus();
   else if (S.view === 'compare') content = renderCompare();
   else content = renderGrid();
@@ -442,14 +461,11 @@ let picking = null;
 function openPick(d, action, trigger) {
   picking = { d, action, trigger };
   const choose = action === 'choose';
-  $('pick-title').textContent = `${choose ? 'Choose' : 'Refine'} ${label(d)}`;
-  $('pick-help').textContent = (choose
-    ? 'Your agent writes this direction into the project as design tokens and a DESIGN.md, showing every change before it lands.'
-    : 'Your agent builds three variations of this direction: subtle, medium and bold.')
-    + (S.data?.listening ? ' It is waiting for your pick and starts as soon as you send it.' : '');
-  $('pick-notes').placeholder = choose ? 'Anything to adjust while applying it' : 'What to keep and what to change';
+  $('pick-title').textContent = t(choose ? 'chooseDirection' : 'refineDirection', { label: label(d) });
+  $('pick-help').textContent = t(choose ? 'pickHelpChoose' : 'pickHelpRefine') + (S.data?.listening ? t('pickHelpListening') : '');
+  $('pick-notes').placeholder = t(choose ? 'notesChoose' : 'notesRefine');
   $('pick-notes').value = S.data?.choice?.direction === d.id ? S.data.choice.notes ?? '' : '';
-  $('pick-submit').textContent = choose ? `Choose ${d.letter}` : `Refine ${d.letter}`;
+  $('pick-submit').textContent = t(choose ? 'submitChoose' : 'submitRefine', { letter: d.letter });
   $('pick-error').hidden = true;
   $('pick').showModal();
   $('pick-notes').focus();
@@ -479,10 +495,9 @@ async function submitPick(e) {
     if (listening) S.sentTo = `${S.run} ${choice.at}`;
     $('pick').close();
     updateChoice();
-    const saved = action === 'refine' ? `Saved: refine ${label(d)}.` : `Saved: ${label(d)}.`;
-    toast(`${saved} ${listening ? 'Sent to your agent, which carries on now.' : 'Tell your agent to continue.'}`);
+    toast(`${t(action === 'refine' ? 'savedRefine' : 'savedChoose', { label: label(d) })} ${t(listening ? 'sentToAgent' : 'tellAgent')}`);
   } catch (err) {
-    $('pick-error').textContent = `Could not save: ${err.message}`;
+    $('pick-error').textContent = t('couldNotSave', { message: err.message });
     $('pick-error').hidden = false;
   } finally {
     submit.disabled = false;
@@ -568,7 +583,7 @@ async function flush() {
       await loadRuns();
       const latest = S.runs.at(-1)?.id ?? null;
       if (latest && latest !== latestBefore && (S.follow || !S.run)) {
-        if (S.run) toast(`New run: ${latest}`);
+        if (S.run) toast(t('newRun', { id: latest }));
         await openRun(latest);
         return;
       }
@@ -606,8 +621,8 @@ async function flush() {
 function setLive(state) {
   const node = $('live');
   node.dataset.state = state;
-  node.textContent = state === 'live' ? 'Live' : state === 'offline' ? 'Offline' : 'Connecting';
-  node.title = state === 'offline' ? 'The gallery server is not answering. Ask your agent to open the gallery again.' : '';
+  node.textContent = t(state === 'live' ? 'live' : state === 'offline' ? 'offline' : 'connecting');
+  node.title = state === 'offline' ? t('offlineTitle') : '';
 }
 
 function connect() {
@@ -679,6 +694,7 @@ function wire() {
 
 async function boot() {
   for (const [key, value] of Object.entries(readHash())) if (value != null) S[key] = value;
+  setLanguage(null);
   wire();
   try {
     await loadRuns();
