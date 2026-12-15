@@ -476,6 +476,7 @@ const PROBE = `(() => {
     out.texts.push({
       y: Math.round(el.getBoundingClientRect().top + scrollY),
       chrome: Boolean(el.closest('nav,header,[role=navigation],[role=tablist],[role=banner]')),
+      primary: Boolean(el.closest('[data-primary]')),
       text: text.slice(0, 60), length: text.length, tag: el.tagName.toLowerCase(),
       size: parseFloat(s.fontSize), weight: Number(s.fontWeight) || 400,
       family: s.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase(),
@@ -742,9 +743,15 @@ export function judgeProbe(probe, where = {}) {
     const long = texts.find((t) => isCenter(t.align) && t.lines > 2);
     if (long) add('Everything centered', 'block', `centered text of ${long.lines} lines: "${long.text}"`);
   }
-  if (texts.length >= 10) {
-    const bold = texts.filter((t) => t.weight >= 600).length / texts.length;
-    if (bold > 0.3) add('Everything bold', 'warn', `${Math.round(bold * 100)}% of text at weight 600 or more`);
+  // By characters, so a short bold label weighs what it reads. A loading, empty or error variant keeps the default
+  // screen's chrome, judged there: only its data region ([data-primary]) counts.
+  const state = where.state && where.state !== 'default';
+  const weighed = state && texts.some((t) => t.primary) ? texts.filter((t) => t.primary) : texts;
+  if (weighed.length >= 10) {
+    const chars = (list) => list.reduce((n, t) => n + (t.length ?? t.text?.length ?? 0), 0);
+    const all = chars(weighed);
+    const bold = all ? chars(weighed.filter((t) => t.weight >= 600)) / all : 0;
+    if (bold > 0.3) add('Everything bold', 'warn', `${Math.round(bold * 100)}% of the ${state ? "data region's " : ''}text, by characters, at weight 600 or more`);
   }
   if (texts.length >= 5) {
     const sizes = texts.map((t) => t.size).filter((s) => s > 0);
@@ -1046,7 +1053,7 @@ export async function captureDirection(page, dir, outDir, { screens = null, arch
       await page.screenshot(out);
       captures.push(out);
       cells[cell] = { label, file: out };
-      const where = { file: path.basename(file), viewport, theme };
+      const where = { file: path.basename(file), viewport, theme, state: variant };
       const probe = await page.probe();
       findings.push(...judgeProbe(probe, where));
       if (variant === 'default' && theme === mode) findings.push(...judgeJob(probe, { ...where, archetype: archetypes[screen] }));
@@ -1099,7 +1106,8 @@ export async function main(args, { log = console.log, error = console.error } = 
     const page = await browser.open();
     await page.load(path.resolve(file), { theme, viewport });
     await page.screenshot(out);
-    const findings = judgeProbe(await page.probe(), { file: path.basename(file), theme, viewport });
+    const state = /\.(loading|empty|error)\.html$/.exec(file)?.[1] ?? 'default';
+    const findings = judgeProbe(await page.probe(), { file: path.basename(file), theme, viewport, state });
     log(`${browser.browser}: ${out}`);
     for (const f of findings) log(`  ${f.level.padEnd(5)} ${f.check} · ${f.detail}`);
     for (const message of page.errors()) log(`  warn  Script error · ${message}`);

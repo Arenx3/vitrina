@@ -25,7 +25,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | --- | --- | --- | --- |
 | Default font only | the only family is one of Inter, Roboto, Arial, Helvetica, Open Sans, Poppins, Montserrat or `system-ui`, and the project does not already use it | warn | a pairing from [typography.md](typography.md) |
 | Flat hierarchy | the largest and smallest text sizes on a screen differ by a factor under 1.5 | warn | a scale with real steps |
-| Everything bold | more than 30% of text nodes at weight ≥ 600 | warn | weight for headings and key values only |
+| Everything bold | more than 30% of visible text, by characters, at weight ≥ 600; on a loading, empty or error variant only its `[data-primary]` region counts | warn | weight for headings and key values only |
 | Weak type contrast | the largest text on the default screen under 2× the body size | block | a hero figure or display title at 2× the body or more ([build.md](build.md)) |
 
 ## Layout and shape
