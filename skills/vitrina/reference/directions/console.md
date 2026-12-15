@@ -31,7 +31,7 @@ Section and column headers in JetBrains Mono uppercase (`xs`, tracking 0.06 em).
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | No sidebar: a `topbar` 44 px command bar with the environment switcher at the left, a 480 px ⌘K field in the middle and status at the right, then a row of area tabs in mono uppercase |
+| navigation | No sidebar: a `topbar` 44 px command bar with the environment switcher at the left, a 480 px ⌘K field in the middle and status at the right, then a row of area tabs in mono uppercase. Sidebar form, past 5 areas: a `sidebar` 200 px on `surface` with the environment switcher on top and areas as 32 px rows in mono uppercase `xs`, the current one on `accent-soft` behind the 4 px amber rule; the 44 px command bar with the ⌘K field and status spans the content beside it |
 | table | Log-style rows at `row-h` 32 px, the timestamp column first in mono, monospaced columns aligned by character; a filter bar written as a query (`status:open owner:me`) above |
 | board | Swimlanes instead of columns: one horizontal lane per stage, 112 px tall, cards 220 px wide scrolling inside the lane, the lane title and count in a 160 px mono gutter |
 | detail | A header with the record's live state as an `accent-soft` block with a 4 px amber left rule at the left, then a 2-column body: event stream (1fr) and a 360 px panel of key and value pairs in mono |

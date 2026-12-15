@@ -78,6 +78,8 @@ Pick each variation so it answers the notes, then vary how far it goes. Notes ar
 
 When the notes ask for something no move covers ("different icons", "rounder avatars"), keep it out of the tokens: it reaches the builders as the notes, which every task quotes.
 
+When the notes ask for side navigation ("sidebar instead of the top bar", "barra lateral"), the script reads it, or pass `--navigation sidebar`: every variation's task names the recipe's sidebar form ([layout.md](layout.md), Navigation). It is a composition change, kept apart from the three token variations, so choose those as for any other note. A recipe that already lays out a sidebar has nothing to change.
+
 When the notes are empty, ask nothing: use `space:+1` or `chroma:-0.02` for subtle, the first one-step move the script prints for medium, and for bold two axes moved to positions no other direction of the parent run had, so the user sees something new.
 
 ## Starting the run
@@ -87,7 +89,7 @@ Add `--start` to the command that printed the variations you want. The script:
 1. creates `.vitrina/runs/NNN-refine/`
 2. copies the picked direction's folder into `<recipe>-subtle/`, `<recipe>-medium/` and `<recipe>-bold/`, previews, `styles.css` and fonts included
 3. writes each variation's new `tokens.json` and regenerates its `tokens.css`
-4. writes `run.json` with `parent`, `from`, `notes` and each direction's `variation` and `adaptations`
+4. writes `run.json` with `parent`, `from`, `notes`, `navigation` when it changes, and each direction's `variation` and `adaptations`
 5. prints one build task per variation
 
 Build as in `explore`: one subagent per task, in parallel, following the Variations section of `build.md`. Then gate (`gate.md`) and show with `node scripts/serve.mjs --open`: the gallery labels each direction with its variation. In the reply, give one line per variation: letter, variation, what changed on screen.
@@ -103,6 +105,7 @@ Every refine run records where it came from, so any direction can be traced back
 | `parent` | the run whose pick was refined |
 | `from` | the id of the picked direction inside `parent` |
 | `notes` | the user's notes from that pick, verbatim |
+| `navigation` | `sidebar` when the variations lay out the recipe's sidebar form; absent otherwise |
 | `directions[].variation` | `subtle`, `medium` or `bold` |
 | `directions[].adaptations` | every token change, with before and after values |
 

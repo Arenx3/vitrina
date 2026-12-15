@@ -24,6 +24,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { composite, contrastRatio, oklabToSrgb, oklchOf, parseColor } from './contrast.mjs';
+import { MAX_TOP_BAR_AREAS } from './discover.mjs';
 
 export const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
 
@@ -557,7 +558,27 @@ const PROBE = `(() => {
   }
   // Design measures: text blocks, the hero moment, surfaces and the radii of controls, in page coordinates.
   const box = (r) => ({ x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), w: Math.round(r.width), h: Math.round(r.height) });
-  out.blocks = [...blocks.keys()].map((b) => box(b.getBoundingClientRect()));
+  // The navigation the brief requires: each nav landmark, or the aside that holds one (a sidebar). Every direction
+  // carries the same areas, so its boxes are marked and left out of the layout similarity.
+  const navRegions = [...document.querySelectorAll('nav,[role=navigation]')].map((n) => n.closest('aside,[role=complementary]') ?? n);
+  const navBox = (el, r) => (navRegions.some((n) => n.contains(el)) ? { ...box(r), nav: true } : box(r));
+  out.blocks = [...blocks.keys()].map((b) => navBox(b, b.getBoundingClientRect()));
+  // A top bar's areas: in a horizontal navigation near the top, the longest run of visible links or tabs under one
+  // parent, so a wordmark or an account link beside the list does not count.
+  out.topNav = null;
+  for (const n of document.querySelectorAll('nav,[role=navigation]')) {
+    if (hidden(n) || !visible(n)) continue;
+    const r = n.getBoundingClientRect();
+    if (r.top + scrollY > 160 || r.width < r.height * 3) continue;
+    const runs = new Map();
+    for (const a of n.querySelectorAll('a[href],[role=tab],[role=menuitem]')) {
+      if (hidden(a) || !visible(a)) continue;
+      const item = a.parentElement && a.parentElement.tagName === 'LI' ? a.parentElement : a;
+      runs.set(item.parentElement, (runs.get(item.parentElement) || 0) + 1);
+    }
+    const areas = Math.max(0, ...runs.values());
+    if (areas > (out.topNav ? out.topNav.areas : 0)) out.topNav = { areas, y: Math.round(r.top + scrollY), w: Math.round(r.width) };
+  }
   const hero = document.querySelector('[data-hero]');
   out.hero = !hero ? null : visible(hero) ? box(hero.getBoundingClientRect()) : { hidden: true };
   const job = document.querySelector('[data-primary]');
@@ -581,7 +602,7 @@ const PROBE = `(() => {
   for (const el of document.body.querySelectorAll('*')) {
     if (['IMG', 'CANVAS', 'VIDEO', 'svg'].includes(el.tagName) && !el.parentElement.closest('svg') && visible(el)) {
       const r = el.getBoundingClientRect();
-      if (r.width * r.height >= 1600) out.media.push(box(r));
+      if (r.width * r.height >= 1600) out.media.push(navBox(el, r));
       continue;
     }
     if (hidden(el) || !visible(el)) continue;
@@ -597,7 +618,7 @@ const PROBE = `(() => {
     }
     if (r.width < 48 || r.height < 32 || r.width * r.height < 4000) continue;
     if (!bg && sides.length < 4 && !shadow) continue;
-    out.surfaces.push({ ...box(r), bg: bg ?? behind(el), border: sides.length === 4 ? s.borderTopColor : null, shadow, radius });
+    out.surfaces.push({ ...navBox(el, r), bg: bg ?? behind(el), border: sides.length === 4 ? s.borderTopColor : null, shadow, radius });
     if (bg && (sides.length === 4 || shadow) && radius > 0 && r.width <= innerWidth * 0.6) {
       let outer = null;
       for (let n = el.parentElement; n && !outer; n = n.parentElement) if (cards.has(n)) outer = n;
@@ -739,6 +760,11 @@ export function judgeProbe(probe, where = {}) {
   const isCenter = (a) => a === 'center' || a === '-webkit-center';
   const centered = [...blocks.values()].filter(isCenter).length;
   if (blocks.size >= 5 && centered / blocks.size > 0.4) add('Everything centered', 'block', `${Math.round((centered / blocks.size) * 100)}% of text blocks are centered`);
+  // The chrome is judged once, on the default screen; a state variant carries the same top bar.
+  const areas = probe.topNav?.areas ?? 0;
+  if (where.viewport !== 'mobile' && (!where.state || where.state === 'default') && areas > MAX_TOP_BAR_AREAS) {
+    add('Crowded top bar', 'warn', `the top bar holds ${areas} area links; past ${MAX_TOP_BAR_AREAS}, lay out the recipe's sidebar form (layout.md, Navigation)`);
+  }
   if (where.viewport !== 'mobile') {
     const long = texts.find((t) => isCenter(t.align) && t.lines > 2);
     if (long) add('Everything centered', 'block', `centered text of ${long.lines} lines: "${long.text}"`);
@@ -919,7 +945,7 @@ export function judgeJob(probe, where = {}) {
  * and right edges of surfaces, images, charts and the hero moment and the left edges of text blocks,
  * each weighted by the height it spans on screen; `y` holds their top and bottom edges (text blocks:
  * top only), weighted by width. Wrappers wider than half the screen on both axes are left out; their
- * content draws the structure.
+ * content draws the structure. So is the navigation (boxes marked nav): every direction carries the brief's areas.
  */
 export function layoutLines(probe, { width = VIEWPORTS.desktop.width, height = VIEWPORTS.desktop.height } = {}) {
   const x = [];
@@ -927,7 +953,7 @@ export function layoutLines(probe, { width = VIEWPORTS.desktop.width, height = V
   const groups = [['box', probe.surfaces], ['box', probe.media], ['box', probe.hero && !probe.hero.hidden ? [probe.hero] : []], ['text', probe.blocks]];
   for (const [kind, boxes] of groups) {
     for (const b of boxes ?? []) {
-      if (!(b.w > 0 && b.h > 0) || b.y >= height || b.x >= width || b.y + b.h <= 0 || b.x + b.w <= 0) continue;
+      if (b.nav || !(b.w > 0 && b.h > 0) || b.y >= height || b.x >= width || b.y + b.h <= 0 || b.x + b.w <= 0) continue;
       if (b.w > width / 2 && b.h > height / 2) continue;
       const tall = Math.min(b.y + b.h, height) - Math.max(b.y, 0);
       const wide = Math.min(b.x + b.w, width) - Math.max(b.x, 0);

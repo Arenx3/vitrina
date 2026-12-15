@@ -19,6 +19,7 @@ import {
   hueDistance,
   loadLibrary,
   maxChroma,
+  navigationLine,
   nextRunId,
   pickRecipes,
   planExplore,
@@ -508,6 +509,29 @@ describe('from plan to gate', () => {
     for (const d of report.directions) {
       assert.deepEqual(d.findings, [], d.id);
       assert.equal(d.sheets.length, 2);
+    }
+  });
+});
+
+describe('navigation past 5 areas', () => {
+  const TOP_BAR = ['atelier', 'clinic', 'console', 'gallery', 'marquee', 'pop', 'poster', 'prism', 'signal'];
+  const areas = ['Inicio', 'Vacantes', 'Analytics', 'Calibración', 'Disponibilidad', 'Equipo', 'Empresa'];
+
+  it("gives every top-bar recipe its sidebar form when the brief has 7 areas, and its top bar at 5", () => {
+    for (const id of TOP_BAR) {
+      const design = recipeDesign(id);
+      assert.doesNotMatch(design.composition.navigation, /Sidebar form/, id);
+      assert.match(navigationLine(design, { areas }), /^- Navigation: the brief has 7 areas, past the 5 a top bar holds, so use the recipe's sidebar form: a `sidebar` \d+ px/, id);
+      assert.equal(navigationLine(design, { areas: areas.slice(0, 5) }), `- Navigation: ${design.composition.navigation}.`, id);
+      assert.equal(navigationLine(design, {}), `- Navigation: ${design.composition.navigation}.`, `${id}: a brief with no areas keeps the top bar`);
+    }
+  });
+
+  it('keeps the navigation of a recipe that already has a sidebar', () => {
+    for (const id of ['ledger', 'harbor', 'halo']) {
+      const design = recipeDesign(id);
+      assert.equal(design.sidebarForm, null, id);
+      assert.equal(navigationLine(design, { areas }), `- Navigation: ${design.composition.navigation}.`, id);
     }
   });
 });

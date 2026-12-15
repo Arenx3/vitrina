@@ -49,6 +49,11 @@ Checks:
 | tables and dashboards | fluid inside the shell, max 1440–1600 px |
 | dialogs | 400–480 px (confirm), 560–640 px (form), 800–960 px (complex) |
 
+## Navigation
+
+- A top bar holds up to 5 top-level areas, beside the wordmark, a search field and up to 3 icon buttons. Past 5, the navigation becomes a sidebar at the density's `sidebar` width with one row per area; an overflow menu holds only secondary items, never an area. Each top-bar recipe gives its sidebar form at the end of its Composition `navigation` row, and the build task names it when the brief's `areas` count passes 5.
+- The gate warns on a desktop top bar with more than 5 area links (Crowded top bar, [gate.md](gate.md)).
+
 ## Grid and alignment
 
 - Desktop: 12 columns, gutter equal to `gap-group`. Mobile: 4 columns, 16 px gutter.

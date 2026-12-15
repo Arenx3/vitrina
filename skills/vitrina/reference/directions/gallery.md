@@ -32,7 +32,7 @@ Headlines in Bricolage Grotesque condensed (`font-stretch: 75%`, weight 800) at 
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 72 px top bar, transparent over the first full-bleed section and solid `bg` after 72 px of scroll: wordmark at the left, 4 items, the primary action or cart at the right |
+| navigation | A `topbar` 72 px top bar, transparent over the first full-bleed section and solid `bg` after 72 px of scroll: wordmark at the left, 4 items, the primary action or cart at the right. Sidebar form, past 5 areas: a `sidebar` 288 px on `bg` with the wordmark on top, areas as 44 px rows at `base`, the current one at weight 700 over a 2 px `accent` underline, and the primary action or cart at its foot; the full-bleed sections fill the width to its right |
 | table | A grid of images instead of rows: 3–4 columns of 4:5 images with name and price under each, filters as a chip row that sticks under the top bar |
 | board | Collections as rails: each a condensed title at `2xl` with a count, over a horizontal row of 4:5 cards 280 px wide |
 | detail | Images 60% of the width, stacked edge to edge; a sticky 40% column beside them with the name at `2xl`, the price, options and the call to action |

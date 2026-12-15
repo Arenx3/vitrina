@@ -10,7 +10,7 @@
  * Usage:
  *   node scripts/refine.mjs [project-dir] [--from <run>] [--direction <id>]
  *        [--subtle op,op] [--medium axis=position] [--bold axis=position,axis=position]
- *        [--signature "new signature"] [--start] [--json]
+ *        [--signature "new signature"] [--navigation sidebar] [--start] [--json]
  *
  * Without --start it prints the pick, the round and every legal move.
  * Node 18+, no dependencies.
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 import { POSITIONS, applySubtle, checkAxes, checkVariation, moveAxis, parseSubtle, positionSteps } from './axes.mjs';
 import { checkTokens } from './contrast.mjs';
-import { AXES, nextRunId, previewFiles } from './explore.mjs';
+import { AXES, nextRunId, previewFiles, recipeDesign } from './explore.mjs';
 import { latestRunId } from './serve.mjs';
 import { tokensStylesheet } from './tokens-css.mjs';
 
@@ -199,11 +199,31 @@ export function startRefine(root, source, variations) {
     parent: source.runId,
     from: source.id,
     notes: source.notes,
+    ...(source.navigation ? { navigation: source.navigation.to } : {}),
     screens: Array.isArray(source.run.screens) ? source.run.screens : [],
     directions: variations.map((v) => ({ id: v.id, recipe: source.recipe, variation: v.variation, adaptations: v.adaptations })),
   };
   writeFileSync(path.join(runDir, 'run.json'), `${JSON.stringify(run, null, 2)}\n`);
   return { runId, runDir };
+}
+
+// A note that asks for side navigation ("sidebar instead of top bar", "barra lateral").
+const SIDEBAR_NOTE = /\b(side ?bar|barra lateral|men[uú] lateral|navegaci[oó]n lateral|panel lateral|navigation on the (?:left|side))\b/i;
+
+/**
+ * The navigation change the user asked for, from --navigation sidebar or the notes: the recipe's sidebar form
+ * (layout.md, Navigation), a composition change kept apart from the token variations. Null when none was asked
+ * for, or when the recipe already lays out a sidebar.
+ */
+export function navigationChange(source, asked = null) {
+  if (asked !== 'sidebar' && !(asked === null && SIDEBAR_NOTE.test(source.notes ?? ''))) return null;
+  let form = null;
+  try {
+    form = recipeDesign(source.recipe).sidebarForm;
+  } catch {
+    // a recipe the library does not hold has no sidebar form to give
+  }
+  return form ? { to: 'sidebar', form, from: asked ? '--navigation' : 'notes' } : null;
 }
 
 const RULES = {
@@ -227,6 +247,7 @@ export function refineTasks(root, runId, source, variations) {
       `- Already applied to tokens.json: ${v.adaptations.join('; ')}.`,
       `- Update styles.css and the previews for this: ${v.todo.join(' ')}`,
       source.notes ? `- The user's notes, for every variation: "${source.notes}".` : '- The user left no notes.',
+      ...(source.navigation ? [`- Navigation, as the user asked: lay out the recipe's sidebar form in every variation: ${source.navigation.form}. It is a composition change, apart from the ${v.variation} rule on the tokens; every area keeps its row.`] : []),
       `- Keep the screens, the content and the four states of every screen: ${files.join(', ')}. Add no people, dates, figures or labels the source screens do not hold.`,
       `- Follow ${abs(SKILL, 'reference', 'build.md')}, section Variations. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
       '- Do not edit run.json. Reply with one line: letter, variation, what changed on screen, each warning you kept with its reason, and each inference you kept, or "no inferences".',
@@ -240,8 +261,8 @@ export function refineTasks(root, runId, source, variations) {
 // ---------------------------------------------------------------------------
 
 function parseArgs(args) {
-  const opts = { root: null, from: null, direction: null, subtle: null, medium: null, bold: null, signature: null, start: false, json: false };
-  const takes = { '--from': 'from', '--direction': 'direction', '--subtle': 'subtle', '--medium': 'medium', '--bold': 'bold', '--signature': 'signature' };
+  const opts = { root: null, from: null, direction: null, subtle: null, medium: null, bold: null, signature: null, navigation: null, start: false, json: false };
+  const takes = { '--from': 'from', '--direction': 'direction', '--subtle': 'subtle', '--medium': 'medium', '--bold': 'bold', '--signature': 'signature', '--navigation': 'navigation' };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--start') opts.start = true;
@@ -253,10 +274,11 @@ function parseArgs(args) {
     else if (opts.root === null) opts.root = a;
     else return { error: `Unexpected argument ${a}` };
   }
+  if (opts.navigation !== null && opts.navigation !== 'sidebar') return { error: '--navigation takes sidebar' };
   return opts;
 }
 
-const USAGE = 'Usage: node scripts/refine.mjs [project-dir] [--from <run>] [--direction <id>] [--subtle op,op] [--medium axis=position] [--bold axis=position,axis=position] [--signature "…"] [--start] [--json]';
+const USAGE = 'Usage: node scripts/refine.mjs [project-dir] [--from <run>] [--direction <id>] [--subtle op,op] [--medium axis=position] [--bold axis=position,axis=position] [--signature "…"] [--navigation sidebar] [--start] [--json]';
 
 export function main(args, { log = console.log, error = console.error, cwd = process.cwd() } = {}) {
   const opts = parseArgs(args);
@@ -269,6 +291,7 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
   let variations = null;
   try {
     source = findSource(root, { from: opts.from, direction: opts.direction });
+    source.navigation = navigationChange(source, opts.navigation);
     const chosen = opts.subtle !== null || opts.medium !== null || opts.bold !== null || opts.signature !== null;
     if (chosen || opts.start) {
       variations = planVariations(source, {
@@ -289,7 +312,7 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
 
   if (opts.json) {
     log(JSON.stringify({
-      source: { run: source.runId, direction: source.id, letter: source.letter, name: source.tokens.name, axes: source.tokens.axes, signature: source.tokens.signature, notes: source.notes },
+      source: { run: source.runId, direction: source.id, letter: source.letter, name: source.tokens.name, axes: source.tokens.axes, signature: source.tokens.signature, notes: source.notes, navigation: source.navigation?.to ?? null },
       round,
       moves,
       variations: variations?.map(({ tokens, ...v }) => ({ ...v, axes: tokens.axes })) ?? null,
@@ -302,6 +325,8 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
   const pace = round < ROUNDS ? ` of at most ${ROUNDS}` : round === ROUNDS ? ', the last one: after it, suggest apply' : `, past the ${ROUNDS} that usually converge: suggest apply, or explore again if no direction fits`;
   log(`Refining ${source.letter} · ${source.tokens.name} from ${source.runId}: round ${round}${pace}.`);
   log(`Notes: ${source.notes ? `"${source.notes}"` : 'none'}`);
+  if (source.navigation) log(`Navigation: the recipe's sidebar form, from ${source.navigation.from === 'notes' ? 'the notes' : '--navigation'}, in every variation.`);
+  else if (opts.navigation) log('Navigation: the recipe already lays out a sidebar; nothing to change.');
   log(`Axes: ${AXES.map((a) => source.tokens.axes[a]).join(' · ')}`);
   log(`Signature: ${source.tokens.signature}`);
   if (!variations) {

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseSubtle } from '../skills/vitrina/scripts/axes.mjs';
 import { planExplore, startRun } from '../skills/vitrina/scripts/explore.mjs';
 import { runGate } from '../skills/vitrina/scripts/gate.mjs';
-import { findSource, main, movesFrom, planVariations, refineTasks, roundOf, startRefine } from '../skills/vitrina/scripts/refine.mjs';
+import { findSource, main, movesFrom, navigationChange, planVariations, refineTasks, roundOf, startRefine } from '../skills/vitrina/scripts/refine.mjs';
 import { readRun } from '../skills/vitrina/scripts/serve.mjs';
 import { PREVIEW_CSS, linkedPreview, recipe } from './helpers/preview.mjs';
 
@@ -200,6 +200,10 @@ describe('startRefine', () => {
     assert.match(tasks[0].text, /^Refine variation A \(subtle\) of A · Ledger for the Vitrina run 002-refine\./);
     assert.match(tasks[1].text, /The user's notes, for every variation: "Menos color en los botones"/);
     assert.match(tasks[2].text, /section Variations/);
+    assert.ok(!tasks.some((t) => /^- Navigation/m.test(t.text)), 'no navigation change was asked for');
+    const sidebar = navigationChange({ recipe: 'prism', notes: 'Me gusta todo, pero quiero barra lateral en vez de la barra de arriba' });
+    const moved = refineTasks(root, id, { ...source, navigation: sidebar }, variations);
+    for (const t of moved) assert.match(t.text, new RegExp(`^- Navigation, as the user asked: lay out the recipe's sidebar form in every variation: a \`sidebar\` 240 px .*apart from the ${t.variation} rule on the tokens`, 'm'));
     for (const task of tasks) {
       assert.match(task.text, /Add no people, dates, figures or labels the source screens do not hold\./);
       assert.match(task.text, /each inference you kept, or "no inferences"\.$/m);
@@ -300,5 +304,19 @@ describe('command line', () => {
     r = run(['--start'], root);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /--subtle needs at least one adjustment/);
+  });
+});
+
+describe('navigationChange', () => {
+  it('reads a sidebar request from the notes or --navigation, for a recipe with a top bar only', () => {
+    const prism = (notes) => navigationChange({ recipe: 'prism', notes });
+    assert.equal(prism('Sidebar instead of the top bar, please').to, 'sidebar');
+    assert.equal(prism('Quiero un menú lateral').from, 'notes');
+    assert.match(prism('barra lateral').form, /^a `sidebar` 240 px on `surface` topped by the 4 px ramp rule/);
+    assert.equal(prism('Menos color en los botones'), null);
+    assert.equal(prism(''), null);
+    assert.equal(navigationChange({ recipe: 'prism', notes: '' }, 'sidebar').from, '--navigation');
+    assert.equal(navigationChange({ recipe: 'ledger', notes: 'barra lateral' }), null, 'Ledger already has one');
+    assert.equal(navigationChange({ recipe: 'not-a-recipe', notes: 'sidebar' }), null);
   });
 });

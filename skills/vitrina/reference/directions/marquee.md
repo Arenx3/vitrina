@@ -31,7 +31,7 @@ Ticket-style cards (a 12 px circular notch cut from both sides at the stub, `rad
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 56 px top bar on `surface` with the city and date picker in the middle and tickets at the right; no sidebar |
+| navigation | A `topbar` 56 px top bar on `surface` with the city and date picker in the middle and tickets at the right; no sidebar. Sidebar form, past 5 areas: a `sidebar` 248 px on `surface` with the city and date picker on top, areas as 40 px rows, the current one on `accent-soft` with a 1 px dashed gold rule under it, and tickets at its foot |
 | table | A programme: days as groups led by a date block, events as 72 px rows with time, title in Young Serif `lg`, venue, price and a gold "Tickets" button |
 | board | A poster wall: 2:3 posters in 4 columns on aligned rows, the title and date under each |
 | detail | The poster as a full-bleed backdrop behind a scrim, the title at `display`, and a 360 px ticket card sticky at the right |
