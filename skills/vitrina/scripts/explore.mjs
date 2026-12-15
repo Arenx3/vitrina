@@ -484,6 +484,18 @@ export function rotationTarget(tokens, placed) {
   return null;
 }
 
+/** What the user rejects in the current look (brief.rejected): their words, the accent as OKLCH, the fonts lowercased. Null without it. */
+export function rejectedLook(brief) {
+  const r = brief?.rejected;
+  if (!r || typeof r.why !== 'string' || !r.why.trim()) return null;
+  const accent = r.accent ? lch(String(r.accent)) : null;
+  return {
+    why: r.why.trim(),
+    accent: accent && accent.c >= 0.04 ? { value: String(r.accent), ...accent } : null,
+    fonts: (Array.isArray(r.fonts) ? r.fonts : []).map((x) => firstFamily(x).toLowerCase()).filter(Boolean),
+  };
+}
+
 /** The brand color the brief names first, as OKLCH, or null. */
 export function brandColor(brief) {
   const first = (brief?.constraints?.brand?.colors ?? []).find((c) => c && lch(String(c.value ?? '')));
@@ -557,10 +569,12 @@ export function planExplore(brief, options = {}) {
     if (left.length) notes.push(`${d.letter} · ${d.name}: ${left.length} contrast failure${left.length === 1 ? '' : 's'} left after the new accent (${left.slice(0, 2).map((f) => `${f.mode} ${f.detail}`).join('; ')}); fix them in tokens.json.`);
   };
 
+  const rejected = rejectedLook(brief);
   const brand = brandColor(brief);
   let branded = null;
   if (brand && directions.length) {
     if (brand.c < 0.04) notes.push(`The brand color ${brand.value} is neutral; accents keep their recipe hues.`);
+    else if (rejected?.accent && hueDistance(brand.h, rejected.accent.h) < ACCENT_GAP) notes.push(`The brand color ${brand.value} is the accent the user rejects; no direction takes its hue.`);
     else {
       branded = directions.find((d) => holdsExpressiveness(recolorAccent(d.tokens, brand.h, { allowFormChange: true }).tokens)) ?? directions[0];
       if (branded !== directions[0]) notes.push(`${directions[0].letter} · ${directions[0].name} cannot hold its ${directions[0].axes.expressiveness} accent chroma at the brand hue, so ${branded.letter} · ${branded.name} takes it.`);
@@ -569,7 +583,8 @@ export function planExplore(brief, options = {}) {
   }
 
   const font = projectFont(brief);
-  if (font && directions.length) {
+  if (font && rejected?.fonts.includes(font.family.toLowerCase())) notes.push(`The project's font, ${font.family}, is part of the look the user rejects; directions keep their own.`);
+  else if (font && directions.length) {
     const uses = directions.find((d) => [d.tokens.font.sans, d.tokens.font.display].some((s) => firstFamily(s).toLowerCase() === font.family.toLowerCase()));
     if (uses) notes.push(`${uses.letter} · ${uses.name} already uses the project's font, ${font.family}.`);
     else {
@@ -580,16 +595,19 @@ export function planExplore(brief, options = {}) {
     }
   }
 
+  // Accents keep 40° from each other and from the accent the user rejects; the branded direction keeps its hue.
   const order = branded ? [branded, ...directions.filter((d) => d !== branded)] : directions;
-  for (let i = 1; i < order.length; i++) {
+  for (let i = branded ? 1 : 0; i < order.length; i++) {
     const d = order[i];
     const placed = order.slice(0, i);
     const hue = accentHue(d.tokens);
-    const close = placed.filter((p) => hueDistance(accentHue(p.tokens), hue) < ACCENT_GAP);
-    if (!close.length) continue;
-    const target = rotationTarget(d.tokens, placed.map((p) => accentHue(p.tokens)));
-    if (target === null) notes.push(`${d.letter} · ${d.name}: no hue keeps 40° from the others with its chroma; pick another recipe with --only.`);
-    else recolor(d, target, `to stay ${ACCENT_GAP}° from ${close.map((p) => p.letter).join(' and ')}`, false);
+    const close = placed.filter((p) => hueDistance(accentHue(p.tokens), hue) < ACCENT_GAP).map((p) => p.letter);
+    const nearRejected = rejected?.accent && hueDistance(rejected.accent.h, hue) < ACCENT_GAP;
+    if (!close.length && !nearRejected) continue;
+    const target = rotationTarget(d.tokens, [...placed.map((p) => accentHue(p.tokens)), ...(rejected?.accent ? [rejected.accent.h] : [])]);
+    const from = [...close, ...(nearRejected ? [`the rejected accent ${rejected.accent.value}`] : [])].join(' and ');
+    if (target === null) notes.push(`${d.letter} · ${d.name}: no hue keeps ${ACCENT_GAP}° from ${from} with its chroma; pick another recipe with --only.`);
+    else recolor(d, target, `to stay ${ACCENT_GAP}° from ${from}`, false);
   }
 
   return { density: pick.density, sector: pick.sector, scores: pick.scores, directions, notes };
@@ -695,6 +713,7 @@ export function buildTasks(root, runId, brief, plan) {
       `- Axes: ${AXES.map((a) => d.axes[a]).join(' · ')}.`,
       d.adaptations.length ? `- Already applied to tokens.json: ${d.adaptations.join('; ')}.` : '- No adaptations: tokens.json is the recipe as written.',
       `- Brief: ${abs(root, '.vitrina', 'brief.json')} (screens, regions, content, locale).`,
+      ...(rejectedLook(brief) ? [`- The user rejects the current look: "${rejectedLook(brief).why}". Nothing on screen should read as it: not its accent, its surfaces or its type.`] : []),
       `- Write: ${files.join(', ')}.`,
       navigationLine(design, brief),
       '- Screens. The regions in the brief are the content; the recipe composes the layout; mark each hero moment with data-hero and the region that does the screen\'s job with data-primary. On table, board and comparison screens the hero takes 40% of the first screen or less and the job starts in it (build.md, Hero and job):',
