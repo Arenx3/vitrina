@@ -227,9 +227,9 @@ export function refineTasks(root, runId, source, variations) {
       `- Already applied to tokens.json: ${v.adaptations.join('; ')}.`,
       `- Update styles.css and the previews for this: ${v.todo.join(' ')}`,
       source.notes ? `- The user's notes, for every variation: "${source.notes}".` : '- The user left no notes.',
-      `- Keep the screens, the content and the four states of every screen: ${files.join(', ')}.`,
+      `- Keep the screens, the content and the four states of every screen: ${files.join(', ')}. Add no people, dates, figures or labels the source screens do not hold.`,
       `- Follow ${abs(SKILL, 'reference', 'build.md')}, section Variations. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
-      '- Do not edit run.json. Reply with one line: letter, variation, what changed on screen, and each warning you kept with its reason.',
+      '- Do not edit run.json. Reply with one line: letter, variation, what changed on screen, each warning you kept with its reason, and each inference you kept, or "no inferences".',
     ].join('\n');
     return { id: v.id, letter, variation: v.variation, folder: dir, text };
   });

@@ -360,6 +360,10 @@ describe('startRun', () => {
     assert.match(tasks[0].text, /^ {2}- candidate\.html, "Candidate profile" \(detail\): /m);
     assert.match(tasks[0].text, /^- Craft: all 8 bullets of the recipe's Craft section, to the number\.$/m);
     assert.match(tasks[0].text, /critique scores/);
+    for (const t of tasks) {
+      assert.match(t.text, /^- Content: use only the brief's records and copy\..*Never add people, owners, avatars, dates, times, scores, rankings or labels the brief does not hold\.$/m, `${t.name} forbids invented records`);
+      assert.match(t.text, /each inference you kept .*, or "no inferences"\.'?$/m, `${t.name} asks to name its inferences`);
+    }
     assert.ok(!tasks[1].text.includes(ledger.composition.board), 'each direction gets its own recipe\'s layout');
     assert.match(tasks[2].text, /^- Loud chrome, quiet data \(.*directions\.md\): this product is dense, so the signature expression goes in navigation/m, 'Harbor is signature and the brief is data-dense');
     assert.doesNotMatch(tasks[0].text, /Loud chrome/, 'Ledger is restrained');

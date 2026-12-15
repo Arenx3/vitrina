@@ -62,7 +62,7 @@ Every preview starts the same way:
 
 A direction designs the screen; it is not a skin over the current layout. The brief says what each screen holds, the recipe says how it is arranged, and the task names the archetype of each screen (table, board, detail, comparison, dashboard, form, landing) with the recipe's layout and hero moment for it.
 
-- **Content is fixed.** Every region of `brief.screens[].regions` appears with its records and copy. Nothing is invented and nothing is dropped; a region may merge into another or move into a drawer, panel or tab when the composition says so.
+- **Content is fixed.** Every region of `brief.screens[].regions` appears with its records and copy. Nothing is invented and nothing is dropped; a region may merge into another or move into a drawer, panel or tab when the composition says so. Never add a person, owner, avatar, date, time, score, ranking or label the brief does not hold: a layout that wants more than the records give takes the closest form they support, and the reply names what was left out. A tag that ranks or recommends a record also needs the product's rules to allow it; a product where the person decides gets no "best match" badge from the screen.
 - **Arrangement is free.** Lay the screen out as the recipe's Composition row for its archetype, and the app's navigation as its `navigation` row. Keep the app's destinations: every navigation item, tab and primary action the regions list, with the current page marked `aria-current="page"`. Their shape and place come from the recipe, not from the current app.
 - **One hero moment.** Each default screen carries the recipe's hero moment for its archetype, built from the brief's own records, visible without scrolling at 1440 × 900 and marked with a `data-hero` attribute on its outer element (one per screen; the gate measures it). It is the one element that reads first: nothing else on the screen matches its size or its share of the accent. When the records cannot fill it as written, build the closest form they support and say so in the reply. Start from the patterns the task names after the hero moment ([patterns.md](patterns.md)): their HTML and CSS are measured and already pass the gate in both modes.
 - **Hero and job.** The hero leads; it never hides the job. Mark the region that does the screen's job with `data-primary` (one per default screen; the gate measures it):
@@ -95,8 +95,9 @@ After the default screens and before the states, look at what was built, not at 
 
 1. Capture each default screen at desktop size in its designed mode: `node scripts/capture.mjs <folder>/<screen>.html --theme <light|dark> --out <folder>/critique-<screen>.png`, with `dark` for a recipe whose theme is `dark`. Without a browser, use the agent's own screenshots; with neither, re-read the markup against the questions below.
 2. Score each screen 1–5 on the eight rubric criteria of [gate.md](gate.md). The gate needs 4 or more on every one, so this is the rehearsal: **Focal point** is the hero moment reading first, **Craft** is every Craft bullet that applies visible in the capture, and **Composition** is the recipe's layout, not the current app recolored.
-3. Fix the lowest score, capture again and score once more. A low **Composition** or **Distinctive** is fixed in the layout and the signature, never in the colors. With a sector note, read its Slop list against the capture: each item seen there is a finding.
-4. Delete the `critique-*.png` files and report the final scores in the reply, lowest first.
+3. Check the content: does every name, date, figure and label on the screen come from the brief? Each one that does not is removed, or kept as an inference and named in the reply.
+4. Fix the lowest score, capture again and score once more. A low **Composition** or **Distinctive** is fixed in the layout and the signature, never in the colors. With a sector note, read its Slop list against the capture: each item seen there is a finding.
+5. Delete the `critique-*.png` files and report the final scores in the reply, lowest first.
 
 ## States
 
@@ -139,4 +140,4 @@ In a `refine` run the folder starts as a copy of the picked direction, already b
 
 1. `node scripts/slop-check.mjs <folder>` reports no block. Fix every warn, or keep it and give the reason in the reply.
 2. Every file the task lists exists, and no `critique-*.png` is left in the folder.
-3. Reply in one line: letter, name, axis positions, signature, critique scores, and each kept warning with its reason. Do not edit `run.json`; the agent that started the run records warnings and token changes there.
+3. Reply in one line: letter, name, axis positions, signature, critique scores, each kept warning with its reason, and each inference kept (a record, label or figure the brief does not state), or "no inferences". Do not edit `run.json`; the agent that started the run records warnings and token changes there.

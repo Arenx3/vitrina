@@ -200,6 +200,10 @@ describe('startRefine', () => {
     assert.match(tasks[0].text, /^Refine variation A \(subtle\) of A · Ledger for the Vitrina run 002-refine\./);
     assert.match(tasks[1].text, /The user's notes, for every variation: "Menos color en los botones"/);
     assert.match(tasks[2].text, /section Variations/);
+    for (const task of tasks) {
+      assert.match(task.text, /Add no people, dates, figures or labels the source screens do not hold\./);
+      assert.match(task.text, /each inference you kept, or "no inferences"\.$/m);
+    }
 
     const shown = readRun(root, id);
     assert.equal(shown.parent, runId);
