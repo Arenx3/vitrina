@@ -26,6 +26,7 @@ import {
   projectFont,
   recolorAccent,
   recipeDesign,
+  rejectedLook,
   rotationTarget,
   screenArchetype,
   screenDensity,
@@ -308,6 +309,40 @@ describe('planExplore', () => {
     const a = planExplore(brief).directions[0];
     assert.match(a.tokens.font.sans, /^"Sora"/);
     assert.ok(a.adaptations.some((x) => x.startsWith('font.sans Manrope → Sora')));
+  });
+});
+
+describe('the look the user rejects', () => {
+  const rejecting = () => {
+    const brief = exampleBrief();
+    brief.rejected = { why: 'Se ve como cualquier SaaS azul; no quiero ese azul ni Inter', accent: brief.constraints.brand.colors[0].value, fonts: ['Inter'] };
+    return brief;
+  };
+
+  it('keeps every accent 40° from the rejected one, and skips the brand and the font it names', () => {
+    const brief = rejecting();
+    const plan = planExplore(brief);
+    const rejected = rejectedLook(brief).accent;
+    const hues = plan.directions.map((d) => accentHue(d.tokens));
+    for (const [i, h] of hues.entries()) assert.ok(hueDistance(h, rejected.h) >= 40, `${plan.directions[i].id} at ${Math.round(h)} is near the rejected ${Math.round(rejected.h)}`);
+    for (let i = 0; i < hues.length; i++) for (let j = i + 1; j < hues.length; j++) assert.ok(hueDistance(hues[i], hues[j]) >= 40);
+    assert.ok(plan.notes.some((n) => /is the accent the user rejects; no direction takes its hue/.test(n)));
+    assert.ok(plan.notes.some((n) => /The project's font, Inter, is part of the look the user rejects/.test(n)));
+    assert.ok(!plan.directions.some((d) => d.adaptations.some((a) => /brand color|the project's font/.test(a))));
+    assert.ok(plan.directions.some((d) => d.adaptations.some((a) => /to stay 40° from .*the rejected accent/.test(a))));
+    for (const d of plan.directions) assert.deepEqual(checkTokens(d.tokens).failures, [], d.id);
+  });
+
+  it("quotes the user's words in every build task", () => {
+    const brief = rejecting();
+    const tasks = buildTasks(os.tmpdir(), '003-explore', brief, planExplore(brief));
+    for (const t of tasks) assert.match(t.text, /^- The user rejects the current look: "Se ve como cualquier SaaS azul; no quiero ese azul ni Inter"\. Nothing on screen should read as it/m);
+    assert.doesNotMatch(buildTasks(os.tmpdir(), '003-explore', exampleBrief(), planExplore(exampleBrief()))[0].text, /rejects the current look/);
+  });
+
+  it('reads nothing without the words, and no hue from a grey accent', () => {
+    assert.equal(rejectedLook({ rejected: { accent: '#f59e0b' } }), null);
+    assert.equal(rejectedLook({ rejected: { why: 'muy gris', accent: 'oklch(0.5 0.01 260)' } }).accent, null);
   });
 });
 

@@ -69,6 +69,8 @@ Never use:
 | `brand.logo` | the first file in `brand.logos` that is an SVG |
 | `accessibility` | `WCAG 2.2 AA` always; add what `accessibility.signals` and the domain require (`health` and `public-service`: 48 px targets, no time limits) |
 
+When the user says what they dislike in the current design, record it at the top level of the brief as `rejected`, without asking for it: their words in `why`, and, when the dislike is about them, the current accent in `accent` (the exact value from `tokens`) and the current fonts in `fonts`. `explore.mjs` then keeps every accent 40° from the rejected one, does not hand its hue back through the brand recolor or its font through the project font, and quotes `why` in every build task. Leave the brand colors as found; `rejected` overrides them. For example: `"rejected": { "why": "El grafito con naranja se ve viejo", "accent": "oklch(0.75 0.16 70)" }`.
+
 ## 6. Ask at most two questions
 
 Ask only what the code cannot answer, in one message, each with the default you will use without an answer. In order of priority:

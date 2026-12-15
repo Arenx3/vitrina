@@ -418,6 +418,10 @@ describe('checkBrief', () => {
     assert.deepEqual(checkBrief(example), []);
   });
 
+  it('accepts a rejected look with the user\'s words', () => {
+    assert.deepEqual(variant((b) => { b.rejected = { why: 'El grafito con naranja se ve viejo', accent: 'oklch(0.75 0.16 70)', fonts: ['Bricolage Grotesque'] }; }), []);
+  });
+
   it('accepts a known archetype on a screen', () => {
     assert.deepEqual(variant((b) => { b.screens[0].archetype = 'board'; }), []);
   });
@@ -439,6 +443,8 @@ describe('checkBrief', () => {
     'an unknown framework': (b) => { b.stack.framework = 'jquery'; },
     'an unknown archetype': (b) => { b.screens[0].archetype = 'kanban'; },
     'empty areas': (b) => { b.areas = []; },
+    'a rejected look without the user\'s words': (b) => { b.rejected = { accent: '#f59e0b' }; },
+    'a rejected accent that is not a color': (b) => { b.rejected = { why: 'muy naranja', accent: 'marigold' }; },
     'areas that are not names': (b) => { b.areas = ['Jobs', 3]; },
   };
   for (const [label, change] of Object.entries(rejections)) {

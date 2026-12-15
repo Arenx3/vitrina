@@ -1026,6 +1026,12 @@ export function checkBrief(brief, tags = productTags()) {
   if (!FRAMEWORK_IDS.includes(brief.stack?.framework)) err(`"stack.framework" must be one of ${FRAMEWORK_IDS.join(', ')}`);
   if (!brief.stack?.tokens?.format) err('"stack.tokens.format" is required (use "none" when the project has no tokens)');
 
+  if (brief.rejected !== undefined) {
+    const r = brief.rejected;
+    if (typeof r?.why !== 'string' || !r.why.trim()) err('"rejected.why" must hold the user\'s words about the current look they reject');
+    if (r?.accent !== undefined && !isColor(r.accent)) err('"rejected.accent" must be a color such as "oklch(0.74 0.16 60)" or "#f59e0b"');
+    if (r?.fonts !== undefined && (!Array.isArray(r.fonts) || r.fonts.some((x) => typeof x !== 'string' || !x.trim()))) err('"rejected.fonts" must list font family names');
+  }
   if (brief.areas !== undefined && (!Array.isArray(brief.areas) || !brief.areas.length || brief.areas.some((a) => typeof a !== 'string' || !a.trim()))) {
     err('"areas" must list the product\'s top-level areas by the names its navigation shows, such as "Vacantes"');
   }
