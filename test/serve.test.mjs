@@ -8,7 +8,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
+  briefLocale,
   diffSnapshots,
+  galleryUrl,
   findRunningServer,
   describeChoice,
   injectTheme,
@@ -18,6 +20,7 @@ import {
   resolveInside,
   snapshot,
   startServer,
+  parseArgs,
   validateChoice,
   writeJsonAtomic,
 } from '../skills/vitrina/scripts/serve.mjs';
@@ -298,6 +301,10 @@ describe('server', () => {
   it('answers the run API', async () => {
     const runs = await call(gallery.port, { path: '/api/runs' });
     assert.equal(runs.json.latest, '002-refine');
+    assert.equal(runs.json.lang, null, 'no brief, no language');
+    writeFileSync(path.join(root, '.vitrina', 'brief.json'), JSON.stringify({ constraints: { locale: 'es-MX' } }));
+    assert.equal((await call(gallery.port, { path: '/api/runs' })).json.lang, 'es-MX', 'the brief\'s locale');
+    rmSync(path.join(root, '.vitrina', 'brief.json'));
     const run = await call(gallery.port, { path: '/api/runs/001-explore' });
     assert.equal(run.json.directions.length, 3);
     assert.equal((await call(gallery.port, { path: '/api/runs/009-missing' })).status, 404);
@@ -513,5 +520,22 @@ describe('idle stop', () => {
     } finally {
       await gallery.close();
     }
+  });
+});
+
+describe('gallery language', () => {
+  it('puts --lang on the gallery URL, before the run', () => {
+    assert.equal(galleryUrl(4173, '002-explore', 'es'), 'http://127.0.0.1:4173/?lang=es#run=002-explore');
+    assert.equal(galleryUrl(4173, null, 'en'), 'http://127.0.0.1:4173/?lang=en');
+    assert.equal(galleryUrl(4173, '002-explore'), 'http://127.0.0.1:4173/#run=002-explore');
+    assert.equal(parseArgs(['--lang', 'es-MX']).lang, 'es-MX');
+    assert.throws(() => parseArgs(['--lang', 'Spanish']), /--lang needs a language tag/);
+    assert.throws(() => parseArgs(['--lang']), /--lang needs a language tag/);
+  });
+
+  it("reads the brief's locale, and nothing from a malformed one", () => {
+    assert.equal(briefLocale(project({ '.vitrina/brief.json': { constraints: { locale: 'pt-BR' } } })), 'pt-BR');
+    assert.equal(briefLocale(project({ '.vitrina/brief.json': { constraints: { locale: 'Portuguese' } } })), null);
+    assert.equal(briefLocale(project({ 'README.md': '# x' })), null);
   });
 });

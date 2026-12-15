@@ -5,11 +5,13 @@
  * writes files, and the user's pick is saved as the run's choice.json.
  *
  * Usage:
- *   node scripts/serve.mjs [project-dir] [--open] [--run <id>] [--port <n>] [--idle <minutes>]
+ *   node scripts/serve.mjs [project-dir] [--open] [--run <id>] [--port <n>] [--idle <minutes>] [--lang <code>]
  *   node scripts/serve.mjs --wait [project-dir] [--run <id>] [--timeout <minutes>]
  *   node scripts/serve.mjs --stop [project-dir]
  *
- * A server already running for the project is reused. It stops after
+ * --lang sets the language of the gallery's chrome (English or Spanish) on
+ * the URL it prints; without it the gallery follows the brief's locale,
+ * then the browser. A server already running for the project is reused. It stops after
  * --idle minutes (default 60) with no gallery tab open and no agent
  * waiting for a pick: a --wait keeps it up, and idle time counts again
  * from the moment the wait ends.
@@ -44,6 +46,7 @@ const HEARTBEAT_MS = 15000;
 const SEGMENT = /^[A-Za-z0-9][\w.-]*$/;
 const PREVIEW_FILE = /^([a-z0-9][a-z0-9-]*?)(?:\.(loading|empty|error))?\.html$/;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LANG_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const GALLERY_CSP = "default-src 'self'; frame-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -154,6 +157,12 @@ function alive(pid) {
   } catch (err) {
     return err.code === 'EPERM';
   }
+}
+
+/** The brief's locale (constraints.locale), which the gallery speaks when the URL names no language; else null. */
+export function briefLocale(root) {
+  const locale = readJson(path.join(root, '.vitrina', 'brief.json'))?.constraints?.locale;
+  return typeof locale === 'string' && LANG_TAG.test(locale) ? locale : null;
 }
 
 /** The run an agent's --wait is waiting on in this project, while its process is alive; otherwise null. */
@@ -499,7 +508,7 @@ async function handleApi(ctx, req, res, pathname) {
     if (pathname === '/api/ping') return sendJson(res, 200, { app: 'vitrina', root: toPosix(ctx.root) });
     if (pathname === '/api/runs') {
       const runs = listRuns(ctx.root);
-      return sendJson(res, 200, { runs, latest: runs.at(-1)?.id ?? null });
+      return sendJson(res, 200, { runs, latest: runs.at(-1)?.id ?? null, lang: briefLocale(ctx.root) });
     }
     if (pathname.startsWith('/api/runs/')) {
       const run = readRun(ctx.root, pathname.slice('/api/runs/'.length));
@@ -677,8 +686,8 @@ export async function findRunningServer(root) {
   return reply?.json?.app === 'vitrina' && typeof reply.json.root === 'string' && same(reply.json.root, toPosix(path.resolve(root))) ? info : null;
 }
 
-export function galleryUrl(port, runId) {
-  return `http://127.0.0.1:${port}/${runId ? `#run=${encodeURIComponent(runId)}` : ''}`;
+export function galleryUrl(port, runId, lang = null) {
+  return `http://127.0.0.1:${port}/${lang ? `?lang=${encodeURIComponent(lang)}` : ''}${runId ? `#run=${encodeURIComponent(runId)}` : ''}`;
 }
 
 function openBrowser(url) {
@@ -759,12 +768,12 @@ export async function waitForChoice(root, runId, timeoutMinutes, log, { pollMs =
 }
 
 const USAGE = `Usage:
-  node scripts/serve.mjs [project-dir] [--open] [--run <id>] [--port <n>] [--idle <minutes>]
+  node scripts/serve.mjs [project-dir] [--open] [--run <id>] [--port <n>] [--idle <minutes>] [--lang <code>]
   node scripts/serve.mjs --wait [project-dir] [--run <id>] [--timeout <minutes>]
   node scripts/serve.mjs --stop [project-dir]`;
 
 export function parseArgs(args) {
-  const opts = { root: null, open: false, run: null, port: DEFAULT_PORT, portGiven: false, idle: 60, wait: false, stop: false, timeout: 60, help: false };
+  const opts = { root: null, open: false, run: null, port: DEFAULT_PORT, portGiven: false, idle: 60, wait: false, stop: false, timeout: 60, help: false, lang: null };
   const number = (flag, value, min) => {
     const n = Number(value);
     if (value === undefined || !Number.isFinite(n) || n < min) throw new Error(`${flag} needs a number of at least ${min}`);
@@ -783,6 +792,9 @@ export function parseArgs(args) {
       opts.port = number(a, args[++i], 0);
       if (!Number.isInteger(opts.port) || opts.port > 65535) throw new Error('--port needs a port number');
       opts.portGiven = true;
+    } else if (a === '--lang') {
+      opts.lang = args[++i];
+      if (!opts.lang || !LANG_TAG.test(opts.lang)) throw new Error('--lang needs a language tag such as es or en');
     } else if (a === '--idle') opts.idle = number(a, args[++i], 0);
     else if (a === '--timeout') opts.timeout = number(a, args[++i], 0);
     else if (a.startsWith('-')) throw new Error(`Unknown option ${a}`);
@@ -834,13 +846,13 @@ export async function main(args, { log = console.log, error = console.error, cwd
 
   const runId = opts.run ?? latestRunId(root);
   if (running) {
-    const url = galleryUrl(running.port, runId);
+    const url = galleryUrl(running.port, runId, opts.lang);
     log(`Vitrina gallery already running: ${url}`);
     if (opts.open) openBrowser(url);
     return 0;
   }
   const gallery = await startServer({ root, port: opts.port, strictPort: opts.portGiven, idleMinutes: opts.idle });
-  const url = galleryUrl(gallery.port, runId);
+  const url = galleryUrl(gallery.port, runId, opts.lang);
   log(`Vitrina gallery: ${url}`);
   if (!runId) log('No runs yet. The gallery shows the first one as soon as it is written.');
   if (opts.open) openBrowser(url);

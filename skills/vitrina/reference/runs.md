@@ -101,9 +101,10 @@ Written by the gallery. Read it; do not write it.
 Start the gallery from the project root after the gate passes:
 
 ```
-node scripts/serve.mjs --open
+node scripts/serve.mjs --open --lang <code>
 ```
 
+- `--lang` is the language you speak to the user in (`es`, `en`): the gallery's labels, buttons and notices follow it; previews keep the product's own language. Without it the gallery follows the brief's locale, then the browser. It speaks English and Spanish, and falls back to English.
 - It serves `http://127.0.0.1:4400/` (the next free port if 4400 is taken), shows the latest run and prints its URL. Give the user that URL too, in case no browser opened.
 - If a gallery is already running for the project, the command prints its URL and exits; the open gallery switches to a new run as soon as its folder appears. Write the new run and tell the user it is there.
 - Previews reload by themselves when their files change, so a rebuilt direction needs no restart.
