@@ -223,6 +223,58 @@ describe('scan: workspaces', () => {
   });
 });
 
+describe('scan: an app folder beside a backend', () => {
+  const files = {
+    '.git/HEAD': 'ref: refs/heads/main\n',
+    'README.md': '# Terna\n\nApplicant tracking for small hiring teams.\n',
+    'docs/index.html': '<html lang="en"><body>Docs</body></html>',
+    'backend/core/models.py': 'from django.db import models\n\nclass TenantModel(models.Model):\n    class Meta:\n        abstract = True\n',
+    'backend/jobs/models.py': 'from django.db import models\nfrom core.models import TenantModel\n\nclass StageKind(models.TextChoices):\n    APPLIED = "applied"\n\nclass JobManager(models.Manager):\n    pass\n\nclass Job(TenantModel):\n    title = models.CharField(max_length=200)\n',
+    'backend/accounts/models.py': 'from django.contrib.auth.models import AbstractBaseUser\n\nclass User(AbstractBaseUser):\n    pass\n',
+    'frontend/package.json': { name: 'terna-frontend', dependencies: { react: '19.0.0', i18next: '^24.0.0' } },
+    'frontend/index.html': '<!doctype html>\n<html lang="en" class="dark"><body><div id="root"></div></body></html>\n',
+    'frontend/src/i18n/index.ts': 'export const LANGUAGES = ["es", "en"] as const\ni18n.init({ supportedLngs: LANGUAGES, fallbackLng: "en" })\n',
+    'frontend/src/i18n/locales/es.ts': 'export const es = { jobs: "Vacantes" }\n',
+    'frontend/src/i18n/locales/en.ts': 'export const en = { jobs: "Jobs" }\n',
+    'frontend/src/lib/format.ts': 'export const regional = (language: string) => (language.startsWith("es") ? "es-MX" : language)\n',
+    'frontend/playwright.config.ts': "export default { use: { locale: 'en-US' } }\n",
+  };
+  let repo;
+  before(() => { repo = project(files); });
+
+  it('lists the app folder when the repository root has no package.json', () => {
+    const facts = scan(repo);
+    assert.deepEqual(facts.workspaces, [{ path: 'frontend', name: 'terna-frontend', framework: 'react', app: true }]);
+  });
+
+  it('reads the locale from the i18n setup and its regional format, not the template or the fallback', () => {
+    const facts = scan(path.join(repo, 'frontend'));
+    assert.equal(facts.locale.primary, 'es-MX');
+    assert.deepEqual(facts.locale.available, ['en', 'es']);
+    assert.ok(!facts.locale.candidates.some((c) => c.locale === 'en-US'), 'test config is not the app');
+  });
+
+  it("reports the repository's models outside the app, marked as such", () => {
+    const facts = scan(path.join(repo, 'frontend'));
+    const job = facts.models.find((m) => m.name === 'Job');
+    assert.deepEqual(job, { name: 'Job', source: 'django', file: '../backend/jobs/models.py', outside: true });
+    assert.ok(facts.models.some((m) => m.name === 'User' && m.outside));
+    assert.ok(!facts.models.some((m) => ['StageKind', 'JobManager'].includes(m.name)), 'choices and managers are not models');
+  });
+});
+
+describe('scan: locale from the copy', () => {
+  it('lets plain Spanish copy outweigh a template html lang', () => {
+    const line = '<p>Revisa las postulaciones del equipo que llegaron por correo, con sus notas y una fecha para la entrevista.</p>\n';
+    const facts = scan(project({
+      'index.html': `<html lang="en"><body>\n${line.repeat(4)}</body></html>`,
+      'about.html': `<html lang="en"><body>\n${line.repeat(2)}</body></html>`,
+    }));
+    assert.equal(facts.locale.primary, 'es');
+    assert.ok(facts.locale.candidates.some((c) => c.signal === 'copy' && c.locale === 'es'));
+  });
+});
+
 describe('scan: Fontsource imports', () => {
   it('finds Fontsource packages imported from a stylesheet or a module, without them in package.json', () => {
     const facts = scan(project({

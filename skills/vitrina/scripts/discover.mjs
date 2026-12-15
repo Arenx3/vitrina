@@ -24,7 +24,7 @@ const SKIP_DIRS = new Set([
 const SECRET_FILE = /(^\.env(\..*)?$)|\.(pem|key|p12|pfx|crt|cer|keystore|jks|dump)$|(^|[-_.])(secrets?|credentials?|private[-_]?key)([-_.]|$)/i;
 // Test code embeds fake config (fonts, locales, tokens) that must not read as project facts.
 // `test/` and `tests/` count only at a package root, so a route such as app/test/page.tsx survives.
-const TEST_FILE = /^((packages|apps)\/[^/]+\/)?tests?\/|(^|\/)(__tests__|e2e|cypress|playwright)\/|\.(test|spec|e2e|cy)\.[cm]?[jt]sx?$/;
+const TEST_FILE = /^((packages|apps)\/[^/]+\/)?tests?\/|(^|\/)(__tests__|e2e|cypress|playwright)\/|\.(test|spec|e2e|cy)\.[cm]?[jt]sx?$|(^|\/)(playwright|vitest|jest|cypress|karma)\.config\.[cm]?[jt]s$/;
 const MAX_FILES = 20000;
 const MAX_READ_BYTES = 1_000_000;
 
@@ -35,8 +35,9 @@ const MAX_READ_BYTES = 1_000_000;
 const toPosix = (p) => p.split(path.sep).join('/');
 
 /** Lists project files, skipping build output, dependencies, VCS folders, symlinks and secrets. */
-export function walk(root) {
+export function walk(root, { skip = [] } = {}) {
   const files = [];
+  const skipped = new Set(skip);
   const stack = [''];
   let truncated = false;
   while (stack.length) {
@@ -51,7 +52,7 @@ export function walk(root) {
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name)) stack.push(rel);
+        if (!SKIP_DIRS.has(entry.name) && !skipped.has(toPosix(rel))) stack.push(rel);
         continue;
       }
       if (!entry.isFile() || SECRET_FILE.test(entry.name)) continue;
@@ -153,7 +154,18 @@ function detectFramework(deps, files) {
   return { framework: 'other', version: null };
 }
 
+// Folders that hold the app when the repository root has no package.json (a Django or Rails backend beside it).
+const APP_DIRS = ['frontend', 'web', 'app', 'client', 'ui', 'site', 'webapp', 'www'];
+
 function detectWorkspaces(root, pkg) {
+  if (!pkg) {
+    const dirs = safeList(root).filter((d) => !SKIP_DIRS.has(d) && !d.startsWith('.'));
+    dirs.sort((a, b) => (APP_DIRS.indexOf(a) + 1 || 99) - (APP_DIRS.indexOf(b) + 1 || 99) || (a < b ? -1 : 1));
+    return dirs.flatMap((rel) => {
+      const child = readJson(root, `${rel}/package.json`);
+      return child ? [{ path: rel, name: child.name || rel, framework: detectFramework(dependencies(child), []).framework, app: true }] : [];
+    });
+  }
   const patterns = [];
   if (Array.isArray(pkg?.workspaces)) patterns.push(...pkg.workspaces);
   else if (Array.isArray(pkg?.workspaces?.packages)) patterns.push(...pkg.workspaces.packages);
@@ -448,7 +460,12 @@ function detectModels(root, files) {
     for (const m of text.matchAll(/@Entity\([^)]*\)\s*(?:export\s+)?class\s+(\w+)/g)) add(m[1], 'typeorm');
     for (const m of text.matchAll(/\bmodel\(\s*['"](\w+)['"]\s*,/g)) add(m[1], 'mongoose');
     for (const m of text.matchAll(/\.define\(\s*['"](\w+)['"]/g)) add(m[1], 'sequelize');
-    for (const m of text.matchAll(/^class\s+(\w+)\((?:models\.)?Model\)/gm)) add(m[1], 'django');
+    // Django: any top-level class whose bases end in Model (models.Model, a project's TenantModel) or a Django user base.
+    if (e === '.py' && /\bfrom\s+django\b|\bmodels\.Model\b/.test(text)) {
+      for (const m of text.matchAll(/^class\s+(\w+)\(([^)]*)\)\s*:/gm)) {
+        if (/(^|[\s.,])(\w*Model|AbstractBaseUser|AbstractUser)\s*(,|$)/.test(m[2])) add(m[1], 'django');
+      }
+    }
     for (const m of text.matchAll(/^class\s+(\w+)\s*<\s*ApplicationRecord/gm)) add(m[1], 'rails');
     for (const m of text.matchAll(/^class\s+(\w+)\s+extends\s+Model\b/gm)) add(m[1], 'eloquent');
     for (const m of text.matchAll(/export\s+const\s+(\w+?)Schema\s*=\s*z\.object/g)) add(m[1], 'zod');
@@ -470,7 +487,9 @@ function detectContent(root, files) {
     const name = base(f.rel);
     if (I18N_DIR.test(f.rel) && /\.(json|ya?ml|po|ts|js)$/.test(name)) {
       sources.push({ file: f.rel, kind: 'i18n', bytes: f.size });
-      const m = LOCALE_FILE.exec(name) || /(?:^|\/)([a-z]{2,3}(?:[-_][A-Za-z]{2,4})?)\/[^/]+$/.exec(f.rel.replace(I18N_DIR, '/'));
+      // A locale file (es.json) or a locale folder right under the i18n folder (locales/pt-BR/common.json).
+      const dir = I18N_DIR.exec(f.rel);
+      const m = LOCALE_FILE.exec(name) || /^([a-z]{2,3}(?:[-_][A-Za-z]{2,4})?)\/[^/]+$/.exec(f.rel.slice(dir.index + dir[0].length));
       if (m && !TEST_FILE.test(f.rel)) locales.add(m[1].replace('_', '-'));
     } else if (/\.stories\.(tsx|jsx|ts|js|mdx|svelte|vue)$/.test(name)) {
       sources.push({ file: f.rel, kind: 'story', bytes: f.size });
@@ -485,21 +504,74 @@ function detectContent(root, files) {
   return { sources: sources.slice(0, 60), locales: [...locales].sort() };
 }
 
+const LOCALE = '[a-z]{2,3}(?:[-_][A-Za-z]{2,4})?';
+// What each signal weighs toward a language. An explicit default wins; the languages a project lists first, the
+// regional formats its code uses and the copy its screens render come next; a template's <html lang> and the
+// fallback language weigh least, since starters ship "en" for both.
+export const LOCALE_WEIGHTS = { defaultLocale: 6, 'i18n-config': 5, copy: 3, 'listed-first': 2, 'regional-format': 2, 'html-lang': 1, fallback: 0.5 };
+const LOCALE_SIGNALS = [
+  ['defaultLocale', new RegExp(`\\b(?:defaultLocale|defaultLanguage|defaultLang|DEFAULT_LOCALE|DEFAULT_LANGUAGE)\\s*[:=]\\s*['"](${LOCALE})['"]`, 'g')],
+  ['i18n-config', new RegExp(`\\b(?:lng|locale)\\s*:\\s*['"](${LOCALE})['"]`, 'g')],
+  ['fallback', new RegExp(`\\b(?:fallbackLng|fallbackLocale)\\s*:\\s*['"](${LOCALE})['"]`, 'g')],
+  ['listed-first', new RegExp(`\\b(?:supportedLngs|locales|languages|LOCALES|LANGUAGES|SUPPORTED_\\w*)\\s*[:=]\\s*\\[\\s*['"](${LOCALE})['"]`, 'g')],
+  ['html-lang', new RegExp(`<html[^>]*\\slang=["'{]+(${LOCALE})["'}]`, 'g')],
+  // A regional tag in code (toLocaleString("es-MX"), Intl.NumberFormat('pt-BR')) names the market the copy speaks to.
+  ['regional-format', /['"`]([a-z]{2}-[A-Z]{2})['"`]/g],
+];
+// Words that mark a language in UI copy, chosen so no word belongs to two of them.
+const STOPWORDS = {
+  en: 'the and your with this you are from have will what which there their when been',
+  es: 'los las del que con una por sin más está aún tus sus pero como cuando también desde hasta',
+  pt: 'não você dos seu sua também são isso pelo pela ainda muito',
+  fr: 'les des vous avec dans pour pas est une sur aux votre vos cette',
+  de: 'der die und nicht mit für ist ein eine auf sie ihre wird oder',
+};
+const STOPWORD_LANG = new Map(Object.entries(STOPWORDS).flatMap(([lang, words]) => words.split(' ').map((w) => [w, lang])));
+
+/** The language of the copy a screen renders: text between tags and quoted strings, comments left out. */
+function copyVotes(text, votes) {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const pieces = [...code.matchAll(/>([^<>{}]*[A-Za-zÀ-ÿ][^<>{}]*)</g), ...code.matchAll(/(["'`])((?:(?!\1)[^\n\\]){6,200})\1/g)].map((m) => m[2] ?? m[1]);
+  for (const piece of pieces) {
+    for (const word of piece.toLowerCase().split(/[^a-zà-ÿ]+/)) {
+      const lang = STOPWORD_LANG.get(word);
+      if (lang) votes[lang] = (votes[lang] ?? 0) + 1;
+    }
+  }
+}
+
 function detectLocale(root, files, available) {
   const candidates = [];
+  const votes = {};
   for (const f of files) {
     if (!CODE_EXT.has(ext(f.rel)) && !/\.(json)$/.test(f.rel)) continue;
     if (f.size > 200_000) continue;
     const text = readText(root, f.rel);
     if (!text) continue;
-    for (const m of text.matchAll(/defaultLocale\s*[:=]\s*['"]([\w-]+)['"]/g)) candidates.push({ locale: m[1], source: f.rel, signal: 'defaultLocale' });
-    for (const m of text.matchAll(/\b(?:lng|fallbackLng|locale)\s*:\s*['"]([a-z]{2,3}(?:-[A-Za-z]{2,4})?)['"]/g)) candidates.push({ locale: m[1], source: f.rel, signal: 'i18n-config' });
-    for (const m of text.matchAll(/<html[^>]*\slang=["'{]+([a-zA-Z]{2,3}(?:-[A-Za-z]{2,4})?)["'}]/g)) candidates.push({ locale: m[1], source: f.rel, signal: 'html-lang' });
+    for (const [signal, re] of LOCALE_SIGNALS) {
+      if (signal === 'regional-format' && (I18N_DIR.test(f.rel) || ext(f.rel) === '.json')) continue;
+      for (const m of text.matchAll(re)) candidates.push({ locale: m[1].replace('_', '-'), source: f.rel, signal });
+    }
+    if (CODE_EXT.has(ext(f.rel)) && !I18N_DIR.test(f.rel)) copyVotes(text, votes);
   }
-  const unique_ = unique(candidates, (c) => `${c.locale}|${c.signal}`);
-  const rank = { defaultLocale: 0, 'html-lang': 1, 'i18n-config': 2 };
-  unique_.sort((a, b) => rank[a.signal] - rank[b.signal]);
-  return { primary: unique_[0]?.locale ?? (available.length === 1 ? available[0] : null), candidates: unique_.slice(0, 10), available };
+  // Copy counts once it is plain: 20 marker words or more, the leading language at least twice the next.
+  const [lead, second] = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+  if (lead && lead[1] >= 20 && lead[1] >= 2 * (second?.[1] ?? 0)) candidates.push({ locale: lead[0], source: `${lead[1]} marker words in the screens' copy`, signal: 'copy' });
+  const found = unique(candidates, (c) => `${c.locale}|${c.signal}`);
+  const lang = (l) => l.split('-')[0].toLowerCase();
+  const score = {};
+  for (const c of found) score[lang(c.locale)] = (score[lang(c.locale)] ?? 0) + LOCALE_WEIGHTS[c.signal];
+  const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);
+  let primary = ranked[0]?.[0] ?? (available.length === 1 ? available[0] : null);
+  if (ranked.length) {
+    // The language's most specific tag: a regional one from the strongest signal that gives one.
+    const tags = found.filter((c) => lang(c.locale) === primary).sort((a, b) => LOCALE_WEIGHTS[b.signal] - LOCALE_WEIGHTS[a.signal]);
+    const regional = tags.find((c) => c.locale.includes('-')) ?? available.map((l) => ({ locale: l })).find((c) => lang(c.locale) === primary && c.locale.includes('-'));
+    primary = regional?.locale ?? tags[0].locale;
+  }
+  const rank = (c) => LOCALE_WEIGHTS[c.signal];
+  found.sort((a, b) => rank(b) - rank(a));
+  return { primary, candidates: found.slice(0, 10), available };
 }
 
 // ---------------------------------------------------------------------------
@@ -602,6 +674,32 @@ export function readmeFacts(text) {
   return { title, summary: summary || null };
 }
 
+/** The git repository the folder sits in: its top folder (or null) and the folders from root up to it. */
+function repositoryOf(root) {
+  const chain = [];
+  for (let dir = root, i = 0; i <= REPO_DEPTH; i++) {
+    chain.push(dir);
+    if (existsSync(path.join(dir, '.git'))) return { top: dir, chain };
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return { top: null, chain };
+}
+
+/**
+ * Models of the repository outside the scanned app folder (a Django backend beside a React frontend), each
+ * marked outside: true with its path relative to the app. Empty when the folder is the repository's top.
+ */
+function modelsOutside(root) {
+  const { top } = repositoryOf(root);
+  if (!top || top === root) return [];
+  const own = toPosix(path.relative(top, root));
+  const { files } = walk(top, { skip: [own] });
+  const code = files.filter((f) => !TEST_FILE.test(f.rel) && /\.(prisma|ts|js|mjs|py|rb|php)$/.test(f.rel) && f.size <= 200_000);
+  return detectModels(top, code).map((m) => ({ ...m, file: toPosix(path.relative(root, path.join(top, m.file))), outside: true }));
+}
+
 /**
  * The README of the scanned folder, else of the nearest parent folder inside the same git repository.
  * A folder outside any repository never reads a parent's README. Returns { abs, rel } or null.
@@ -609,18 +707,7 @@ export function readmeFacts(text) {
 function findReadme(root, files) {
   const own = files.find((f) => README_FILE.test(f.rel));
   if (own) return { abs: path.join(root, own.rel), rel: own.rel };
-  const chain = [];
-  let top = null;
-  for (let dir = root, i = 0; i <= REPO_DEPTH; i++) {
-    chain.push(dir);
-    if (existsSync(path.join(dir, '.git'))) {
-      top = dir;
-      break;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
+  const { top, chain } = repositoryOf(root);
   if (!top || top === root) return null;
   for (const dir of chain.slice(1)) {
     let names = [];
@@ -726,7 +813,8 @@ export function scan(projectDir) {
   const gitignore = readText(root, '.gitignore');
   const project = { name: pkg?.name ?? path.basename(root), description: pkg?.description ?? null, readme: readmeInfo };
   const routes = detectRoutes(root, files, framework);
-  const models = detectModels(root, files);
+  const own = detectModels(root, files);
+  const models = unique([...own, ...modelsOutside(root)], (m) => `${m.name}|${m.source}`).slice(0, 60);
   // Logos and icons name the brand, not the world it sells in.
   const images = files.filter((f) => IMAGE_FILE.test(f.rel) && !/(^|\/)(logo|brand|wordmark|logomark|favicon|icons?|apple-touch)[\w-]*\./i.test(f.rel)).map((f) => base(f.rel).replace(IMAGE_FILE, '')).slice(0, 200);
   const sector = sectorOf({
