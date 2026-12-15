@@ -223,6 +223,35 @@ describe('scan: workspaces', () => {
   });
 });
 
+describe('scan: a nested object route config', () => {
+  it('joins child paths to their parents and ranks each route by its own page file', () => {
+    const facts = scan(project({
+      'package.json': { name: 'ats', dependencies: { react: '19.0.0', 'react-router': '7.0.0' } },
+      'src/router.tsx': "import { createBrowserRouter } from \"react-router\"\nimport { lazy } from \"react\"\nimport { AppShell } from \"@/components/app-shell\"\nimport { HomePage } from \"@/pages/home-page\"\nimport JobsPage from \"./pages/jobs-page\"\nimport { JobCandidatesPage, ProfileSheet as Sheet } from \"@/pages/job-candidates-page\"\nimport { CareersLayout } from \"@/components/careers-layout\"\nconst CareersPage = lazy(() => import(\"./pages/careers-page\"))\n\nexport const router = createBrowserRouter([\n  {\n    element: <AppShell />,\n    children: [\n      { index: true, element: <HomePage /> },\n      // \"jobs\" { braces } in a comment do not count\n      { path: \"jobs\", element: <JobsPage /> },\n      { path: \"jobs/:jobId/candidates\", element: <JobCandidatesPage />, children: [{ path: \":applicationId\", element: <Sheet /> }] },\n      { path: \"reports\", lazy: () => import(\"./pages/reports-page\") },\n    ],\n  },\n  {\n    path: \"careers/:slug\",\n    element: <CareersLayout />,\n    children: [\n      { index: true, element: <CareersPage /> },\n      { path: \"privacy\", element: <p style={{ margin: 0 }}>Aviso de privacidad</p> },\n      { path: \"/login\", element: <p>Entrar</p> },\n    ],\n  },\n  { path: \"*\", element: <p>No encontrado</p> },\n])",
+      'src/pages/home-page.tsx': 'export const HomePage = () => null\n',
+      'src/pages/jobs-page.tsx': `export default function JobsPage() {\n${'  // table\n'.repeat(300)}}\n`,
+      'src/pages/job-candidates-page.tsx': 'export const JobCandidatesPage = () => null\nexport const ProfileSheet = () => null\n',
+      'src/pages/careers-page.tsx': 'export default function CareersPage() { return null }\n',
+      'src/pages/reports-page/index.tsx': 'export const Component = () => null\n',
+      'src/components/app-shell.tsx': 'export const AppShell = () => null\n',
+      'src/components/careers-layout.tsx': 'export const CareersLayout = () => null\n',
+    }));
+    const byRoute = Object.fromEntries(facts.routes.map((r) => [r.route, r.file]));
+    assert.deepEqual(byRoute, {
+      '/': 'src/pages/home-page.tsx',
+      '/jobs': 'src/pages/jobs-page.tsx',
+      '/jobs/:jobId/candidates': 'src/pages/job-candidates-page.tsx',
+      '/jobs/:jobId/candidates/:applicationId': 'src/pages/job-candidates-page.tsx',
+      '/reports': 'src/pages/reports-page/index.tsx',
+      '/careers/:slug': 'src/pages/careers-page.tsx',
+      '/careers/:slug/privacy': 'src/router.tsx',
+      '/login': 'src/router.tsx',
+    });
+    assert.equal(facts.routes.find((r) => r.route === '/jobs').score, facts.routes.find((r) => r.route === '/reports').score + 1, 'the big page ranks higher');
+    assert.deepEqual(facts.areas, ['/jobs', '/reports', '/']);
+  });
+});
+
 describe('scan: an app folder beside a backend', () => {
   const files = {
     '.git/HEAD': 'ref: refs/heads/main\n',
