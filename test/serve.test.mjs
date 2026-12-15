@@ -496,3 +496,22 @@ describe('writeJsonAtomic', () => {
     assert.deepEqual(readdirSync(path.dirname(file)), ['waiting.json'], 'no temporary file left behind');
   });
 });
+
+describe('idle stop', () => {
+  it('stays up while an agent waits for a pick, and stops once the wait is over', async () => {
+    const root = project({ '.vitrina/runs/001-explore/run.json': { version: 1, command: 'explore', parent: null, directions: [] } });
+    const marker = path.join(root, '.vitrina', 'waiting.json');
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    writeFileSync(marker, JSON.stringify({ run: '001-explore', pid: process.pid }));
+    const gallery = await startServer({ root, port: 0, idleMinutes: 0.003, quiet: true, writeState: false });
+    try {
+      await sleep(900);
+      assert.equal((await call(gallery.port, { path: '/api/ping' })).status, 200, 'several idle periods pass while the agent waits');
+      writeFileSync(marker, JSON.stringify({ run: '001-explore', pid: 2147483646 }));
+      await sleep(1500);
+      await assert.rejects(call(gallery.port, { path: '/api/ping' }), 'the waiter is gone: one idle period later the gallery stops');
+    } finally {
+      await gallery.close();
+    }
+  });
+});

@@ -10,7 +10,9 @@
  *   node scripts/serve.mjs --stop [project-dir]
  *
  * A server already running for the project is reused. It stops after
- * --idle minutes (default 60) with no gallery tab open.
+ * --idle minutes (default 60) with no gallery tab open and no agent
+ * waiting for a pick: a --wait keeps it up, and idle time counts again
+ * from the moment the wait ends.
  *
  * --wait is how a pick reaches the agent without the user writing to it:
  * run in the background, it marks the run as listened to in
@@ -154,10 +156,15 @@ function alive(pid) {
   }
 }
 
+/** The run an agent's --wait is waiting on in this project, while its process is alive; otherwise null. */
+export function waitingFor(root) {
+  const waiting = readJson(waitingPath(root));
+  return waiting && typeof waiting.run === 'string' && alive(waiting.pid) ? waiting.run : null;
+}
+
 /** An agent's --wait is waiting for a pick on this run: waiting.json names the run and its process is alive. */
 export function listening(root, runId) {
-  const waiting = readJson(waitingPath(root));
-  return Boolean(waiting && waiting.run === runId && alive(waiting.pid));
+  return waitingFor(root) === runId;
 }
 
 /** An agent's --wait received this run's current pick. */
@@ -571,7 +578,7 @@ function listen(server, port, strict) {
 /**
  * Starts the gallery for a project. Resolves to { url, port, token, close }.
  * Options: root, port (default 4400, the next free one if taken), strictPort,
- * idleMinutes (default 60, 0 to never stop), quiet, writeState (default true).
+ * idleMinutes (default 60, 0 to never stop; not while an agent waits for a pick), quiet, writeState (default true).
  */
 export async function startServer(options = {}) {
   const root = path.resolve(options.root ?? process.cwd());
@@ -625,7 +632,10 @@ export async function startServer(options = {}) {
   if (idleMinutes > 0) {
     const idleMs = idleMinutes * 60_000;
     ctx.idleTimer = setInterval(() => {
-      if (!ctx.clients.size && Date.now() - ctx.lastActivity > idleMs) {
+      // An agent waiting for a pick keeps the gallery up: the user may come back to its link at any time.
+      // Idle time counts again from the moment the wait ends.
+      if (waitingFor(root)) ctx.lastActivity = Date.now();
+      else if (!ctx.clients.size && Date.now() - ctx.lastActivity > idleMs) {
         ctx.log(`Gallery stopped after ${idleMinutes} idle minutes.`);
         ctx.close();
       }
