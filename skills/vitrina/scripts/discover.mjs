@@ -412,12 +412,121 @@ export function routeFromFile(rel, framework) {
 
 const ROUTER_CODE = /createBrowserRouter|createHashRouter|createMemoryRouter|<Route\b|createRouter\s*\(|RouterModule|provideRouter|\bRoutes\s*=|routes\s*:\s*\[|path\s*:\s*['"`]\//;
 
+const ROUTE_KEY = /(?<![\w$.])(path|index|element|component|Component|lazy)\s*:\s*/y;
+
+/**
+ * The routes of an object route config (React Router, Vue Router) as a tree: a child's path joins its parents'
+ * (an absolute one starts over) and an index route takes its parent's path. Each route names its component, or
+ * the module a lazy route imports. Strings and comments are skipped, so their braces do not count.
+ */
+export function objectRoutes(text) {
+  const routes = [];
+  const stack = [];
+  const n = text.length;
+  for (let i = 0; i < n; ) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      i = end < 0 ? n : end;
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? n : end + 2;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1;
+      while (j < n && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+      i = j + 1;
+      continue;
+    }
+    if (c === '{' || c === '[') {
+      stack.push({ type: c });
+      i++;
+      continue;
+    }
+    if (c === '}' || c === ']') {
+      const frame = stack.pop();
+      if (frame?.type === '{' && (frame.path !== undefined || frame.index)) {
+        let segments = [];
+        for (const p of [...stack.filter((x) => x.type === '{' && x.path !== undefined).map((x) => x.path), frame.path ?? '']) {
+          if (p.startsWith('/')) segments = [p];
+          else segments.push(p);
+        }
+        const route = `/${segments.join('/')}`.replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
+        routes.push({ route, component: frame.component ?? null, module: frame.module ?? null });
+      }
+      i++;
+      continue;
+    }
+    const top = stack[stack.length - 1];
+    ROUTE_KEY.lastIndex = i;
+    const key = top?.type === '{' ? ROUTE_KEY.exec(text) : null;
+    if (!key) {
+      i++;
+      continue;
+    }
+    const rest = text.slice(ROUTE_KEY.lastIndex, ROUTE_KEY.lastIndex + 200);
+    if (key[1] === 'path') {
+      const m = /^['"`]([^'"`]*)['"`]/.exec(rest);
+      if (m) top.path = m[1];
+    } else if (key[1] === 'index') {
+      if (/^true\b/.test(rest)) top.index = true;
+    } else {
+      const lazy = /^(?:async\s*)?\(\s*\)\s*=>\s*import\(\s*['"`]([^'"`]+)['"`]/.exec(rest);
+      const name = /^<\s*([A-Z][\w.]*)|^([A-Z]\w*)\b/.exec(rest);
+      if (lazy) top.module = lazy[1];
+      else if (name && (key[1] !== 'element' || name[1])) top.component = name[1] ?? name[2];
+    }
+    i = ROUTE_KEY.lastIndex;
+  }
+  return routes;
+}
+
+/** The file a module specifier names, among the project's files: `@/` and `~/` read as `src/`. Null for a package. */
+function resolveModule(spec, from, known) {
+  let base;
+  if (/^[@~]\//.test(spec)) base = `src/${spec.slice(2)}`;
+  else if (spec.startsWith('.')) base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+  else return null;
+  for (const suffix of ['', '.tsx', '.ts', '.jsx', '.js', '.vue', '.svelte', '/index.tsx', '/index.ts', '/index.jsx', '/index.js']) {
+    if (known.has(base + suffix)) return base + suffix;
+  }
+  return null;
+}
+
+/** What each imported name points to: `import { A, B as C } from 'x'`, `import D from 'x'`, `const E = lazy(() => import('x'))`. */
+function importsOf(text) {
+  const names = new Map();
+  for (const m of text.matchAll(/import\s+(?:type\s+)?(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (m[1]) names.set(m[1], m[3]);
+    for (const part of (m[2] ?? '').split(',')) {
+      const name = part.trim().split(/\s+as\s+/).pop();
+      if (name) names.set(name, m[3]);
+    }
+  }
+  for (const m of text.matchAll(/(?:const|let)\s+([A-Z][\w$]*)\s*=\s*(?:React\.)?lazy\(\s*(?:async\s*)?\(\s*\)\s*=>\s*import\(\s*['"`]([^'"`]+)['"`]/g)) names.set(m[1], m[2]);
+  return names;
+}
+
 function codeRoutes(root, files) {
   const routes = [];
+  const known = new Set(files.map((f) => f.rel));
   for (const f of files) {
     if (!/\.(tsx|jsx|ts|js|vue)$/.test(f.rel) || !/^(src|app|client|frontend|web)\//.test(f.rel)) continue;
     const text = readText(root, f.rel);
     if (!ROUTER_CODE.test(text)) continue;
+    // A route config: each route ranks by its own component's file, else by the router file.
+    const tree = objectRoutes(text).filter((r) => !/(^|\/)\*\*?$/.test(r.route));
+    if (tree.length) {
+      const imports = importsOf(text);
+      for (const r of tree) {
+        const spec = r.module ?? (r.component ? imports.get(r.component.split('.')[0]) : null);
+        routes.push({ route: r.route, file: (spec && resolveModule(spec, f.rel, known)) || f.rel });
+      }
+      continue;
+    }
     for (const m of text.matchAll(/\bpath\s*[:=]\s*\{?\s*['"`]([^'"`\s]*)['"`]/g)) {
       if (m[1] === '*' || m[1] === '**') continue;
       const route = m[1].startsWith('/') ? m[1] : `/${m[1]}`;
