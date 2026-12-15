@@ -546,16 +546,22 @@ export function checkPreview(preview, context = {}) {
 
   // Structure
   if (!context.marketing) {
+    // An <ol> is a sequence of steps, its order the content; a run of 5 or more same-shaped siblings is a list of
+    // records (a column of candidate cards). A feature trio is a run of 3 or 4.
     walk(doc, (node) => {
-      if (node.type !== 'element') return;
+      if (node.type !== 'element' || node.tag === 'ol') return;
       const kids = node.children.filter((c) => c.type === 'element');
       for (let k = 0; k + 2 < kids.length; k++) {
         const trio = kids.slice(k, k + 3);
         const shape = structureOf(trio[0]);
-        if (trio.every((c) => structureOf(c) === shape && hasIcon(c) && hasTag(c, ['h2', 'h3', 'h4', 'h5', 'h6']) && hasTag(c, ['p']))) {
-          flag('Feature trio', 'warn', trio[0].line, 'three sibling cards with the same icon, heading and paragraph');
+        if (!trio.every((c) => structureOf(c) === shape && hasIcon(c) && hasTag(c, ['h2', 'h3', 'h4', 'h5', 'h6']) && hasTag(c, ['p']))) continue;
+        let end = k + 3;
+        while (end < kids.length && structureOf(kids[end]) === shape) end++;
+        if (end - k <= 4) {
+          flag('Feature trio', 'warn', trio[0].line, `${end - k} sibling cards with the same icon, heading and paragraph`);
           return;
         }
+        k = end - 1;
       }
     });
   }

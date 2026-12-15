@@ -159,6 +159,12 @@ describe('type and shape', () => {
     const trio = `<section>${feature('Vacantes')}${feature('Entrevistas')}${feature('Reportes')}</section>`;
     assert.ok(checks(check(clean({ body: trio }))).includes('Feature trio'));
     assert.ok(!checks(check(clean({ body: trio }), { marketing: true })).includes('Feature trio'));
+    const step = (title) => `<li><svg aria-hidden="true"></svg><h3>${title}</h3><p>Paso para ${title}.</p></li>`;
+    assert.ok(!checks(check(clean({ body: `<ol>${step('Publica la vacante')}${step('Revisa postulaciones')}${step('Agenda entrevistas')}</ol>` }))).includes('Feature trio'), 'ordered steps are a sequence');
+    const names = ['Fernanda Ruiz', 'Tomás Herrera', 'Paula Navarro', 'Diego Salas', 'Lucía Ortega', 'Mateo Rivas'];
+    const column = `<section>${names.map((n) => `<article><img src="a.png" alt=""><h3>${n}</h3><p>Entrevista técnica</p></article>`).join('')}</section>`;
+    assert.ok(!checks(check(clean({ body: column }))).includes('Feature trio'), 'six candidate cards are a list of records');
+    assert.ok(checks(check(clean({ body: `<section>${feature('Vacantes')}${feature('Entrevistas')}${feature('Reportes')}${feature('Equipo')}</section>` }))).includes('Feature trio'), 'four feature cards still warn');
     assert.ok(checks(check(clean({ body: '<div class="card"><div class="card">Notas</div></div>' }))).includes('Card soup'));
     assert.ok(checks(check(clean({ body: '<div class="job-card"><div class="card--compact">Notas</div></div>' }))).includes('Card soup'), 'a block and a modifier are cards');
     for (const part of ['card-top', 'card__body', 'card-meta']) {
