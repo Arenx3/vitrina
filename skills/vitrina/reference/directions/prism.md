@@ -32,7 +32,7 @@ One ramp in two strengths, interpolated in oklch. The band behind the top bar an
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 56 px top bar on the band with area tabs in `text` at weight 500, the current one at weight 600 over a 3 px ramp underline, and the page header on the same band 120 px tall, the whole band topped by a 4 px ramp rule; the content panel (`surface`, `radius-lg`, `shadow-2`) rises over the band by 56 px |
+| navigation | A `topbar` 56 px top bar on the band with area tabs in `text` at weight 500, the current one at weight 600 over a 3 px ramp underline, and the page header on the same band 120 px tall, the whole band topped by a 4 px ramp rule; the content panel (`surface`, `radius-lg`, `shadow-2`) rises over the band by 56 px. Sidebar form, past 5 areas: a `sidebar` 240 px on `surface` topped by the 4 px ramp rule, areas as 36 px rows in `text` at weight 500, the current one at weight 600 beside a 3 px ramp bar on its left edge; the band stays as the page header, 120 px tall, beside it, and the content panel still rises over it by 56 px |
 | table | The table inside the rising panel: header on `surface-2`, rows at `row-h` 48 px in neutrals only, and above it a row of pill filters with their counts in mono |
 | board | Columns 280 px inside the panel; each column header carries a 3 px segment of the ramp at its stage's place along it, first stage rose, last saffron |
 | detail | The band holds the record's name at `3xl` in `text` and its key figure; below, a timeline (1fr) beside a 320 px summary card that rises over the band by 56 px |

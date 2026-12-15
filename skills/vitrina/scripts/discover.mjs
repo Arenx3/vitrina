@@ -319,11 +319,23 @@ function detectFonts(root, files, deps) {
 
 const PAGE_EXT = /\.(tsx|jsx|ts|js|mdx|md|vue|svelte|astro|html)$/;
 
+/** The most top-level areas a top bar holds; past it, the navigation becomes a sidebar (layout.md, Navigation). */
+export const MAX_TOP_BAR_AREAS = 5;
+
+/**
+ * The product's top-level areas, from its routes: the first fixed segment of each in-app page, in rank order.
+ * Auth, legal, error and detail-only paths (a public link such as /portal/:token) are not areas.
+ */
+export function areasOf(routes) {
+  const inApp = new Set(['home', 'dashboard', 'list', 'page', 'settings', 'form']);
+  return unique(routes.filter((r) => inApp.has(r.kind)).map((r) => r.route.split('/').filter(Boolean)[0] ?? '').filter((first) => !/^(\[|:|\$|\{|\()/.test(first)).map((first) => `/${first}`));
+}
+
 export function classifyRoute(route) {
   const segments = route.split('/').filter(Boolean);
   const last = (segments[segments.length - 1] || '').toLowerCase();
   const all = segments.join('/').toLowerCase();
-  if (/(^|\/)(login|log-in|signin|sign-in|signup|sign-up|register|forgot[\w-]*|reset[\w-]*|verify[\w-]*|logout|auth|callback|oauth|sso)(\/|$)/.test(all)) return 'auth';
+  if (/(^|\/)(login|log-in|signin|sign-in|signup|sign-up|register|forgot[\w-]*|reset[\w-]*|verify[\w-]*|check-email|confirm-email|logout|auth|callback|oauth|sso)(\/|$)|(^|\/)invit(e|ations?)\/accept(\/|$)/.test(all)) return 'auth';
   if (/(^|\/)(terms|privacy|cookies?|legal|imprint|tos|gdpr)(\/|$)/.test(all)) return 'legal';
   if (/(^|\/)(404|500|not-found|error|offline|maintenance)(\/|$)/.test(all)) return 'error';
   if (/(^|\/)(settings|preferences|billing|account)(\/|$)/.test(all)) return 'settings';
@@ -835,6 +847,7 @@ export function scan(projectDir) {
     tokens: { format, files: unique([...tokens.map((t) => t.file), ...tokenFiles]), items: tokens.slice(0, 150) },
     fonts: detectFonts(root, files, deps),
     routes,
+    areas: areasOf(routes),
     models,
     content: { sources: content.sources },
     locale: detectLocale(root, files, content.locales),
@@ -904,6 +917,9 @@ export function checkBrief(brief, tags = productTags()) {
   if (!FRAMEWORK_IDS.includes(brief.stack?.framework)) err(`"stack.framework" must be one of ${FRAMEWORK_IDS.join(', ')}`);
   if (!brief.stack?.tokens?.format) err('"stack.tokens.format" is required (use "none" when the project has no tokens)');
 
+  if (brief.areas !== undefined && (!Array.isArray(brief.areas) || !brief.areas.length || brief.areas.some((a) => typeof a !== 'string' || !a.trim()))) {
+    err('"areas" must list the product\'s top-level areas by the names its navigation shows, such as "Vacantes"');
+  }
   const screens = brief.screens;
   if (!Array.isArray(screens) || screens.length < 2 || screens.length > 3) err('"screens" must list 2–3 key screens');
   else {

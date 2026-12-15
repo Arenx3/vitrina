@@ -152,6 +152,18 @@ describe('judgeProbe', () => {
     assert.deepEqual(judgeProbe(grey('rgb(230, 230, 230)', { backgrounds: [] }), { theme: 'dark' }), [], 'an unpainted page is black in dark mode');
   });
 
+  it('warns on a desktop top bar past 5 areas, judged on the default screen', () => {
+    const crowded = probe({ topNav: { areas: 7, y: 0, w: 1440 } });
+    const top = (p, where) => judgeProbe(p, where).filter((f) => f.check === 'Crowded top bar');
+    const found = top(crowded, { viewport: 'desktop', state: 'default' });
+    assert.equal(found.length, 1);
+    assert.equal(found[0].level, 'warn');
+    assert.match(found[0].detail, /^the top bar holds 7 area links; past 5, lay out the recipe's sidebar form/);
+    assert.deepEqual(top(crowded, { viewport: 'mobile' }), [], 'a phone folds its navigation');
+    assert.deepEqual(top(crowded, { viewport: 'desktop', state: 'empty' }), [], 'a state variant carries the default screen\'s top bar');
+    assert.deepEqual(top(probe({ topNav: { areas: 5, y: 0, w: 1440 } }), { viewport: 'desktop' }), []);
+  });
+
   it('warns on a card inside a card, from the rendered boxes', () => {
     const soup = judgeProbe(probe({ cardSoup: [{ tag: 'div', text: 'Nota de la entrevista', w: 236, h: 40, outer: { w: 260, h: 120 } }] }));
     assert.deepEqual(checks(soup), ['Card soup']);
@@ -283,6 +295,14 @@ describe('layout structure', () => {
     const lines = layoutLines({ surfaces: [box(0, 0, 224, 900), box(0, 0, 1440, 2000), box(240, 1200, 400, 200)], blocks: [box(260, 40, 300, 30)], media: [], hero: null });
     assert.deepEqual(lines.x, [[0, 900], [224, 900], [260, 30]]);
     assert.deepEqual(lines.y, [[0, 224], [40, 300]]);
+  });
+
+  it('leaves the navigation out of the lines: every direction carries the brief\'s areas', () => {
+    const nav = (b) => ({ ...b, nav: true });
+    const links = Array.from({ length: 13 }, (_, i) => nav(box(16, 80 + i * 40, 180, 20)));
+    const lines = layoutLines({ surfaces: [nav(box(0, 0, 232, 900)), box(256, 120, 600, 300)], blocks: links, media: [], hero: null });
+    assert.deepEqual(lines.x, [[256, 300], [856, 300]]);
+    assert.deepEqual(lines.y, [[120, 600], [420, 600]]);
   });
 
   it('calls a reskin with other spacing the same structure, and another composition a different one', () => {
@@ -445,6 +465,31 @@ body { margin: 0; font: 16px/1.5 sans-serif; color: #18181b; background: #f4f4f5
     const found = await soup(board('rise', 'lane-item', '<div class="note">Pide referencias</div>'));
     assert.equal(found.length, 1);
     assert.match(found[0].detail, /^3 cards inside a card, e\.g\. <div> \d+×\d+ "Pide referencias" in a \d+×\d+ card/);
+  });
+
+  it('counts the areas of a top bar, not of a sidebar, and marks the navigation boxes', async () => {
+    const file = path.join(sandbox, 'nav.html');
+    const links = ['Inicio', 'Vacantes', 'Analytics', 'Calibración', 'Disponibilidad', 'Equipo', 'Empresa'].map((a) => `<li><a href="#${a}">${a}</a></li>`).join('');
+    const shell = (body) => `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; font: 14px/1.5 sans-serif; color: #18181b; }
+header { display: flex; gap: 24px; align-items: center; height: 56px; padding: 0 24px; border-bottom: 1px solid #e4e4e7; }
+ul { list-style: none; margin: 0; padding: 0; }
+header ul { display: flex; gap: 16px; }
+aside { position: fixed; inset: 0 auto 0 0; width: 240px; background: #f4f4f5; }
+aside li { padding: 8px 16px; }
+</style></head><body>${body}</body></html>`;
+    const load = async (body) => {
+      writeFileSync(file, shell(body));
+      await page.load(file, { viewport: 'desktop' });
+      return page.probe();
+    };
+    const top = await load(`<header><a href="#inicio">Terna</a><nav aria-label="Principal"><ul>${links}</ul></nav><a href="#cuenta">Cuenta</a></header><main><h1>Vacantes</h1></main>`);
+    assert.equal(top.topNav.areas, 7, 'the wordmark and the account sit outside the list');
+    assert.equal(judgeProbe(top, { viewport: 'desktop' }).filter((f) => f.check === 'Crowded top bar').length, 1);
+    const side = await load(`<aside><nav aria-label="Principal"><ul>${links}</ul></nav></aside><main style="margin-left: 240px; padding: 24px"><h1>Vacantes</h1></main>`);
+    assert.equal(side.topNav, null);
+    assert.ok(side.surfaces.some((b) => b.nav && b.w === 240), 'the sidebar is marked as navigation');
+    assert.ok(side.blocks.some((b) => b.nav) && side.blocks.some((b) => !b.nav), 'its links are navigation, the title is not');
   });
 
   it('measures where the job starts and how much of the first screen the hero takes', async () => {

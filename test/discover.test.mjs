@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SUMMARY_MAX, checkBrief, classifyRoute, productTags, readmeFacts, routeFromFile, scan, walk } from '../skills/vitrina/scripts/discover.mjs';
+import { SUMMARY_MAX, areasOf, checkBrief, classifyRoute, productTags, readmeFacts, routeFromFile, scan, walk } from '../skills/vitrina/scripts/discover.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(repoRoot, 'skills', 'vitrina', 'scripts', 'discover.mjs');
@@ -362,8 +362,16 @@ describe('README', () => {
 });
 
 describe('classifyRoute', () => {
-  const cases = { '/': 'home', '/dashboard': 'dashboard', '/sign-in': 'auth', '/auth/callback': 'auth', '/terms': 'legal', '/404': 'error', '/settings/billing': 'settings', '/invoices': 'list', '/invoices/[id]': 'detail', '/jobs/:id': 'detail', '/jobs/$id': 'detail', '/invoices/new': 'form', '/about': 'page' };
+  const cases = { '/': 'home', '/dashboard': 'dashboard', '/sign-in': 'auth', '/auth/callback': 'auth', '/terms': 'legal', '/404': 'error', '/settings/billing': 'settings', '/invoices': 'list', '/invoices/[id]': 'detail', '/jobs/:id': 'detail', '/jobs/$id': 'detail', '/invoices/new': 'form', '/about': 'page', '/check-email': 'auth', '/invitations/accept': 'auth' };
   for (const [route, kind] of Object.entries(cases)) it(`${route} is ${kind}`, () => assert.equal(classifyRoute(route), kind));
+});
+
+describe('areasOf', () => {
+  it('lists the first fixed segment of each in-app page, leaving out auth, legal and public links', () => {
+    const routes = ['/jobs', '/jobs/:jobId', '/jobs/new', '/analytics', '/portal/:token', '/:applicationId', '/team', '/settings/emails', '/login', '/privacy', '/invitations/accept']
+      .map((route) => ({ route, kind: classifyRoute(route) }));
+    assert.deepEqual(areasOf(routes), ['/jobs', '/analytics', '/team', '/settings']);
+  });
 });
 
 describe('checkBrief', () => {
@@ -401,6 +409,8 @@ describe('checkBrief', () => {
     'an unreadable brand color': (b) => { b.constraints.brand.colors = [{ name: 'primary', value: 'blue-ish' }]; },
     'an unknown framework': (b) => { b.stack.framework = 'jquery'; },
     'an unknown archetype': (b) => { b.screens[0].archetype = 'kanban'; },
+    'empty areas': (b) => { b.areas = []; },
+    'areas that are not names': (b) => { b.areas = ['Jobs', 3]; },
   };
   for (const [label, change] of Object.entries(rejections)) {
     it(`rejects ${label}`, () => assert.notDeepEqual(variant(change), []));

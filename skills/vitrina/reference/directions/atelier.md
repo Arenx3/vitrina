@@ -31,7 +31,7 @@ Page and section titles in Fraunces at a high optical size (`font-variation-sett
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | No sidebar: a `topbar` 64 px top bar with the wordmark in Fraunces at the left, 4–6 items in the middle and the account at the right; past 64 px of scroll it shrinks to 52 px on `bg` with a 1 px `border` under it |
+| navigation | No sidebar: a `topbar` 64 px top bar with the wordmark in Fraunces at the left, 4–6 items in the middle and the account at the right; past 64 px of scroll it shrinks to 52 px on `bg` with a 1 px `border` under it. Sidebar form, past 5 areas: a `sidebar` 264 px on `bg` with a 1 px `border` edge: the Fraunces wordmark 24 px from its top, areas as 40 px rows in Instrument Sans, the current one at weight 600 beside a 2 px `accent` rule, the account at its foot; the page title in Fraunces opens the content |
 | table | A contents page, not a grid: 64 px entries with the title in Fraunces `lg`, a `sm` meta line in `text-muted` and a dotted leader running to the figure at the right; filters written as a sentence with underlined, editable words ("24 courses in Design, newest first") |
 | board | Reading lists: columns 300 px wide, each card with a 3:2 cover, its title in Fraunces `lg` and a 2-line excerpt |
 | detail | An article: a 720 px column with the title at `display`, a standfirst at `lg` in `text-muted`, and 200 px of marginalia at the right, each note level with the paragraph it belongs to |

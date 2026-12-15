@@ -33,6 +33,8 @@ Start from `routes`, which is ranked by kind and size. Auth, legal, error and se
 
 For sites without an app (landing pages, docs, stores), the home page is always first.
 
+Then list the product's top-level areas in `areas`, by the names its navigation shows in the primary locale (`Vacantes`, not `/jobs`): from the app's own navigation component when it has one, otherwise from the script's `areas`. Past 5, a top-bar recipe lays out its sidebar form instead ([layout.md](layout.md)).
+
 For each screen, read its source and record:
 
 - **regions**: the layout areas from top to bottom and left to right, each with what it holds ("table: title, team, location, applicants, days open, status");
@@ -101,6 +103,7 @@ Example, trimmed: a real brief holds enough records to fill each screen.
   },
   "product": ["b2b-saas", "data-dense"],
   "sector": { "id": "hr-recruiting", "evidence": ["description: applicant", "description: hiring", "route: candidates"] },
+  "areas": ["Pipeline", "Jobs", "Candidates", "Interviews", "Reports"],
   "stack": {
     "framework": "next",
     "frameworkVersion": "15.1.0",

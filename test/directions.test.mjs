@@ -174,6 +174,18 @@ describe('direction recipes', () => {
         }
       });
 
+      it('gives a top bar a sidebar form past 5 areas, as wide as its sidebar token', () => {
+        const nav = new Map(archetypeRows(section(recipe.markdown, 'Composition'))).get('navigation');
+        const [own, form] = nav.split(/\. Sidebar form, past 5 areas: /);
+        if (/`sidebar`|rail|navigation tree|three panes/i.test(own)) {
+          assert.equal(form, undefined, 'a recipe with a sidebar needs no sidebar form');
+          return;
+        }
+        assert.ok(form, 'a top-bar recipe says what its navigation becomes past 5 areas');
+        assert.equal(Number(/^a `sidebar` (\d+) px/.exec(form)?.[1]), t.density.sidebar);
+        assert.match(form, /current|active/, 'the form marks the current area');
+      });
+
       it('names a hero moment for every archetype but navigation', () => {
         const rows = archetypeRows(section(recipe.markdown, 'Hero moments'));
         assert.deepEqual(rows.map(([a]) => a), ARCHETYPES.slice(1));

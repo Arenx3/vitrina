@@ -19,7 +19,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { checkTokens, oklabToSrgb, oklchOf, recipeTokens } from './contrast.mjs';
-import { ARCHETYPES, checkBrief, loadSectors } from './discover.mjs';
+import { ARCHETYPES, MAX_TOP_BAR_AREAS, checkBrief, loadSectors } from './discover.mjs';
 import { tokensStylesheet } from './tokens-css.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,8 +68,12 @@ export function recipeDesign(id) {
   const md = readFileSync(path.join(REFERENCE, 'directions', `${id}.md`), 'utf8').replace(/\r\n/g, '\n');
   const section = (title) => new RegExp(`^## ${title}\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm').exec(md)?.[1] ?? '';
   const table = (title) => Object.fromEntries(section(title).split('\n').map((l) => /^\| ([a-z]+) \| (.+) \|$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2]]));
+  const composition = table('Composition');
+  // A top-bar recipe ends its navigation row with the form it takes past MAX_TOP_BAR_AREAS (layout.md).
+  const [navigation, sidebarForm = null] = (composition.navigation ?? '').split(/\. Sidebar form, past \d+ areas: /);
   return {
-    composition: table('Composition'),
+    composition: { ...composition, navigation },
+    sidebarForm,
     heroes: table('Hero moments'),
     craft: section('Craft').split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
   };
@@ -662,6 +666,15 @@ export function quietData(brief, plan, direction) {
 }
 
 /** One build task per direction, written to be handed to a subagent as is. */
+/** The task's navigation line: the recipe's own, or its sidebar form when the brief has more areas than a top bar holds. */
+export function navigationLine(design, brief) {
+  const areas = Array.isArray(brief.areas) ? brief.areas.length : 0;
+  if (design.sidebarForm && areas > MAX_TOP_BAR_AREAS) {
+    return `- Navigation: the brief has ${areas} areas, past the ${MAX_TOP_BAR_AREAS} a top bar holds, so use the recipe's sidebar form: ${design.sidebarForm}. Every area gets a row; an overflow menu holds only secondary items.`;
+  }
+  return `- Navigation: ${design.composition.navigation}.`;
+}
+
 export function buildTasks(root, runId, brief, plan) {
   const abs = (...p) => toPosix(path.resolve(...p));
   const runDir = path.join(root, '.vitrina', 'runs', runId);
@@ -683,7 +696,7 @@ export function buildTasks(root, runId, brief, plan) {
       d.adaptations.length ? `- Already applied to tokens.json: ${d.adaptations.join('; ')}.` : '- No adaptations: tokens.json is the recipe as written.',
       `- Brief: ${abs(root, '.vitrina', 'brief.json')} (screens, regions, content, locale).`,
       `- Write: ${files.join(', ')}.`,
-      `- Navigation: ${design.composition.navigation}.`,
+      navigationLine(design, brief),
       '- Screens. The regions in the brief are the content; the recipe composes the layout; mark each hero moment with data-hero and the region that does the screen\'s job with data-primary. On table, board and comparison screens the hero takes 40% of the first screen or less and the job starts in it (build.md, Hero and job):',
       ...screens,
       '- Content: use only the brief\'s records and copy. When a layout needs more than the brief holds, build the closest form its records support and name what you left out in the reply. Never add people, owners, avatars, dates, times, scores, rankings or labels the brief does not hold.',

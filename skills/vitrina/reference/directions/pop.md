@@ -31,7 +31,7 @@ Cards and buttons carry 2 px borders in `text` and hard offset shadows (3 px 3 p
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A bottom tab bar on mobile; on desktop a `topbar` 56 px top bar with items as pills with 2 px borders, the current one filled magenta |
+| navigation | A bottom tab bar on mobile; on desktop a `topbar` 56 px top bar with items as pills with 2 px borders, the current one filled magenta. Sidebar form, past 5 areas: a `sidebar` 240 px on `surface` with a 2 px `text` edge, areas as 40 px pills with 2 px borders stacked 8 px apart, the current one filled magenta; on mobile the bottom tab bar keeps 4 areas and "More" |
 | table | Stacked cards 72 px tall with 2 px borders, a 40 px colored icon tile at the left and the key action at the right |
 | board | Columns headed by pill labels with counts, cards stacked with hard shadows and 12 px between them |
 | detail | A profile header card with a 96 px avatar, the name in Syne `2xl` and stat chips, then the content as cards |

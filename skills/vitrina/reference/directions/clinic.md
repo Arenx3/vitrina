@@ -31,7 +31,7 @@ Every flow is a sequence of short steps with a visible indicator ("Step 2 of 4" 
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 64 px top bar with the service name at the left and "Help" as a word at the right, a one-level breadcrumb under it, no sidebar; on mobile a "Menu" button labelled in words |
+| navigation | A `topbar` 64 px top bar with the service name at the left and "Help" as a word at the right, a one-level breadcrumb under it, no sidebar; on mobile a "Menu" button labelled in words. Sidebar form, past 5 areas: a `sidebar` 272 px on `surface` with the service name on top and areas as 48 px rows labelled in words, the current one on `accent-soft` behind a 4 px `accent` left rule; the breadcrumb and "Help" stay in a 56 px bar above the content |
 | table | Rows 52 px high on desktop with one action link per row ("View appointment"); below 640 px each row becomes a summary card with the same link |
 | board | No columns: statuses stack as sections with headings and counts ("Needs your action (2)", "In progress", "Done"), the section that needs the person first |
 | detail | One 720 px column: a status panel on top, then summary lists of label (240 px), value and a "Change" link per row |

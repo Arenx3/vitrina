@@ -32,7 +32,7 @@ Headings in Archivo at `font-stretch: 125%`, weight 800–900, on a ruled 12-col
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 56 px top bar cut into cells by 1 px `text` rules: the wordmark, 1 cell per area with its index (`01`–`05`) in the corner, the account; the current area is a vermilion cell with white text |
+| navigation | A `topbar` 56 px top bar cut into cells by 1 px `text` rules: the wordmark, 1 cell per area with its index (`01`–`05`) in the corner, the account; the current area is a vermilion cell with white text. Sidebar form, past 5 areas: a `sidebar` 240 px cut into 48 px cells by 1 px `text` rules, one cell per area with its index (`01`–`12`) in the corner, the current one a vermilion cell with white text; a 56 px top bar keeps the wordmark and the account |
 | table | An index: rows at `row-h` 48 px split by 1 px `text` rules, an index column in Archivo at `lg`, titles at `lg` weight 600, the other columns at `sm` uppercase on the 12-column grid |
 | board | Columns as strips a quarter of the page wide, each headed by its stage in Archivo at `2xl` uppercase over its count; cards as text blocks split by 1 px rules, no boxes |
 | detail | A spread: 5 columns hold the title at `display` and the facts as label and value pairs split by 1 px rules; 7 columns hold the content |

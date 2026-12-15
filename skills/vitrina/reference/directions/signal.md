@@ -32,7 +32,7 @@ Acid lime fills the primary call to action and the active tab, with near-black `
 
 | Archetype | Layout |
 | --- | --- |
-| navigation | A `topbar` 56 px top bar with pill tabs in the middle, the active one a lime pill; on mobile a bottom tab bar of up to 5 items |
+| navigation | A `topbar` 56 px top bar with pill tabs in the middle, the active one a lime pill; on mobile a bottom tab bar of up to 5 items. Sidebar form, past 5 areas: a `sidebar` 248 px on `bg` with a 1 px `border` edge and areas as 36 px pills stacked 4 px apart, the active one a lime pill; on mobile a bottom tab bar of 4 areas and "More" |
 | table | Rows 64 px high grouped by date, a 48 px image with `radius-lg` at the left and the amount at weight 700 at the right |
 | board | Category rails: a pill filter row on top, then horizontal rows of cards 220 px wide |
 | detail | A 1:1 image on `surface-2` at the left, the buy column at the right with the price at `2xl` and a full-width lime pill |
