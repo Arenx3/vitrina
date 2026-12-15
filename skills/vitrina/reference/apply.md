@@ -16,7 +16,7 @@
 
 1. Run `node scripts/apply.mjs` from the project root. It reads the latest `choice.json` (its `action` must be `choose`), maps the tokens, and stages every file in `.vitrina/apply/` without touching the project. It prints the format and target, the names it mapped, one unified diff per file, the project's components measured against the direction, a to-do list and the components that still hard-code values.
 2. Do the [component pass](#component-pass) and run step 1 again, until every component it lists reads `matches`.
-3. Show the user the diff, every file, as printed, the port included. Point out each line of the to-do list and any `Note:` line, such as a gate report that did not pass.
+3. Fix every line under "Text under 4.5:1" first (see [Text contrast](#text-contrast)) and run step 1 again. Then show the user the diff, every file, as printed, the port included. Point out each line of the to-do list and any `Note:` line, such as a gate report that did not pass.
 4. Wait for the user to confirm. Then run `node scripts/apply.mjs --write`: it writes exactly the staged files, and refuses when a target changed after the diff was printed. In that case run step 1 again and show the new diff.
 
 | Situation | Option |
@@ -79,6 +79,16 @@ Each token is written once, under the name the project already uses for it, in t
 One project variable takes one token per mode. When two tokens land on the same variable, the earlier step in the list above wins, and the to-do list names the token left out. A value never changes kind: a size is not written over a color, nor a color over a size, so a recipe's `--sidebar` width leaves shadcn's `--sidebar` color alone. Give such a token a name of its own with `--map`.
 
 A value is written the way the value it replaces was written: HSL channels (`222.2 47.4% 11.2%`) stay channels, RGB channels stay channels, `hsl()` stays `hsl()`, hex stays hex; everything else is OKLCH. When the project's name points at another variable (`--color-primary: var(--primary)`), the value goes into the variable it points at. When that variable is set outside the file, such as a font from `next/font`, the script leaves it and adds a to-do line, unless the project already loads that font. A value written under a project name never points at a Vitrina name the project may lack: `--font-heading` gets the font stack itself, not `var(--font-sans)`. A font stack leads with the name the project's loaded font registers: a `@fontsource-variable/geist` package registers "Geist Variable", so the stack is `"Geist Variable", "Geist", system-ui, sans-serif`. A family loaded from a static `@fontsource/*` package keeps its plain name.
+
+### Text contrast
+
+The gate judges a direction on its own surfaces, but a mapped token lands on the project's: a direction's subtle text, meant for placeholders and meta, can end up as text the project uses everywhere. So after writing the stylesheet, apply measures every project text color against the surfaces it sits on, in light and dark:
+
+- `--x-foreground` sits on `--x` when the stylesheet declares that color (`--primary-foreground` on `--primary`).
+- `--foreground`, `--muted-foreground`, any other foreground (`--faint-foreground`) and each text-like name a `--color-text*` token was mapped onto sit on every surface: `--background`, `--card`, `--popover`, `--muted`, `--secondary`, `--sidebar` and the names a surface token was mapped onto.
+- A pair is judged only when apply wrote one of its two colors. A pair the dark block does not touch is judged once, in light.
+
+Each pair under 4.5:1 is printed with its ratio and the color at the same hue and chroma, at the nearest lightness, that reaches 4.5:1 on every surface the text sits on. Fix it before the user confirms: map the token to another project name with `--map`, or set the token's value to it in the direction's `tokens.json` (build.md, Changing tokens) and stage again. Colors that only exist in component classes (an outline button's translucent fill, a tinted badge) are outside the stylesheet: check them in the rendered app.
 
 ## The Vitrina block
 

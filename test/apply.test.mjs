@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   SHADCN,
   cssBlocks,
+  contrastLine,
   cssDeclarations,
   designDoc,
   detectTarget,
@@ -26,6 +27,7 @@ import {
   stagePlan,
   stylesheetFor,
   tailwindPreset,
+  textContrast,
   tokensJson,
   unifiedDiff,
   withLoadedFace,
@@ -580,6 +582,54 @@ describe('planApply, stage and write', () => {
     assert.deepEqual(darkTodo({ 'index.html': '<!doctype html>\n<html lang="es" class="dark">\n</html>\n' }), [], 'dark already');
     assert.deepEqual(darkTodo({ 'src/theme.tsx': 'export const DEFAULT_THEME = "light"\n' }), ['The direction is designed dark first: make dark the default mode, light the alternative.']);
     assert.deepEqual(darkTodo({}), ['The direction is designed dark first: if dark is not the default yet, make it the default; light is the alternative.'], 'nothing says');
+  });
+
+  it('reports project text under 4.5:1 on the surfaces it sits on, with the lightness that reads', () => {
+    const sheet = (faint, darkFaint) => `:root {
+  --background: oklch(0.985 0.002 250);
+  --card: oklch(1 0 250);
+  --muted: oklch(0.965 0.004 250);
+  --foreground: oklch(0.21 0.012 250);
+  --muted-foreground: oklch(0.48 0.012 250);
+  --faint-foreground: ${faint};
+  --primary: oklch(0.52 0.13 245);
+  --primary-foreground: oklch(0.99 0 0);
+  --chart-5: oklch(0.6 0.01 250);
+  --color-faint-foreground: var(--faint-foreground);
+}
+.dark {
+  --background: oklch(0.18 0.018 250);
+  --card: oklch(0.21 0.018 250);
+  --muted: oklch(0.24 0.018 250);
+  --foreground: oklch(0.94 0.006 250);
+  --muted-foreground: oklch(0.73 0.012 250);
+  --faint-foreground: ${darkFaint};
+}
+`;
+    const mapping = [['--color-text-subtle', '--faint-foreground'], ['--color-text-subtle', '--chart-5'], ['--color-surface-2', '--muted']];
+    const written = ['--faint-foreground', '--chart-5', '--muted', '--primary-foreground'];
+    const found = textContrast(sheet('oklch(0.6 0.01 250)', 'oklch(0.6 0.012 250)'), { mapping, written });
+    assert.deepEqual(found.map((c) => [c.mode, c.text]), [['light', '--faint-foreground'], ['dark', '--faint-foreground']], 'not the chart color, not the alias, not the button label on its own surface');
+    assert.deepEqual(found[0].surfaces.map((s) => s.name), ['--background', '--card', '--muted']);
+    assert.equal(found[0].surfaces.find((s) => s.name === '--muted').ratio, 3.56);
+    assert.equal(found[0].fix, 'oklch(0.54 0.01 250)');
+    assert.equal(found[1].fix, 'oklch(0.62 0.012 250)', 'no popover in dark here, so less is enough');
+    assert.equal(contrastLine(found[0]), '--faint-foreground (light) is 3.78:1 on --background, 3.94:1 on --card, 3.56:1 on --muted: oklch(0.54 0.01 250) reaches 4.5:1 on every surface it sits on.');
+    assert.deepEqual(textContrast(sheet('oklch(0.54 0.01 250)', 'oklch(0.64 0.012 250)'), { mapping, written }), [], 'the readable values');
+    assert.deepEqual(textContrast(sheet('oklch(0.6 0.01 250)', 'oklch(0.6 0.012 250)'), { mapping, written: [] }), [], 'apply wrote neither color');
+    const label = textContrast(sheet('oklch(0.54 0.01 250)', 'oklch(0.64 0.012 250)').replace('--primary-foreground: oklch(0.99 0 0)', '--primary-foreground: oklch(0.7 0.05 245)'), { mapping, written });
+    assert.deepEqual(label.map((c) => [c.text, c.surfaces.map((s) => s.name)]), [['--primary-foreground', ['--primary']]], 'a foreground sits on the surface it is named after');
+  });
+
+  it('puts the contrast of mapped text in the plan', () => {
+    const extra = { 'src/index.css': VITE_V4.replace('  --radius: 0.625rem;\n', '  --radius: 0.625rem;\n  --muted: oklch(0.97 0.003 85);\n  --faint-foreground: oklch(0.5 0.01 70);\n') };
+    const { root, runId } = project('shadcn-vite', { extra });
+    pick(root, runId, 'harbor', 2);
+    const plan = planApply(root, { map: { '--color-text-subtle': '--faint-foreground' } });
+    assert.ok(plan.mapping.some(([t, h]) => t === '--color-text-subtle' && h === '--faint-foreground'));
+    const faint = plan.contrast.filter((c) => c.text === '--faint-foreground');
+    assert.ok(faint.length, 'the subtle text mapped onto running text is under 4.5:1');
+    assert.ok(faint.every((c) => c.fix && c.surfaces.every((s) => s.ratio < 4.5)));
   });
 
   it('refuses to write over a file that changed after the diff', () => {
