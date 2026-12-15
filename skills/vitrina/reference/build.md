@@ -100,7 +100,7 @@ After the default screens and before the states, look at what was built, not at 
 
 ## States
 
-Copy the default file and change only the data region. Navigation, page title, toolbars and filters stay in every state.
+Copy the default file and change only the data region. Navigation, page title, toolbars and filters stay in every state. The data region keeps its `data-primary` mark: the gate judges a variant's type weight on that region alone, since its chrome is the default screen's.
 
 | File | Data region |
 | --- | --- |

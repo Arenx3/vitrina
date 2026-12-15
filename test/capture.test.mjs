@@ -53,6 +53,21 @@ describe('judgeProbe', () => {
     assert.ok(checks(judgeProbe(chips)).includes('Everything centered'));
   });
 
+  it('weighs bold by characters, and judges a state variant on its data region', () => {
+    const para = 'Revisa cada postulación antes del viernes para agendar las entrevistas finales.';
+    const labels = Array.from({ length: 6 }, (_, i) => text({ block: i, text: 'Vacantes', length: 8, weight: 600, chrome: true }));
+    const body = Array.from({ length: 6 }, (_, i) => text({ block: 6 + i, text: para, length: para.length, size: 16, primary: true }));
+    const bold = (list, where) => checks(judgeProbe(probe({ texts: list }), where)).includes('Everything bold');
+    assert.equal(bold([...labels, ...body]), false, 'half the nodes are bold labels, 9% of the characters');
+    assert.equal(bold([...labels, ...body.map((t) => ({ ...t, weight: 700 }))]), true, 'bold body text still warns');
+
+    const message = [text({ block: 12, text: 'Sin candidatos todavía', length: 22, size: 20, weight: 600, primary: true }), text({ block: 13, text: para, length: para.length, size: 16, primary: true })];
+    const chrome = Array.from({ length: 10 }, (_, i) => text({ block: i, text: 'Calibración', length: 11, weight: 600, chrome: true }));
+    const state = [...chrome, ...message, ...Array.from({ length: 8 }, (_, i) => text({ block: 14 + i, text: '42 activas', length: 10 }))];
+    assert.equal(bold(state, { state: 'default' }), true, 'counted whole, the bold chrome tips it');
+    assert.equal(bold(state, { state: 'empty' }), false, 'an empty state is judged on its data region, whose chrome its default screen answers for');
+  });
+
   it('warns about bold everywhere, a flat type scale and one repeated gap', () => {
     const bold = probe({ texts: Array.from({ length: 10 }, (_, i) => text({ block: i, size: i ? 14 : 28, weight: i < 4 ? 700 : 400 })) });
     assert.deepEqual(checks(judgeProbe(bold)), ['Everything bold']);
