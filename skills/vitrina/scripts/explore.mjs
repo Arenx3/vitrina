@@ -686,12 +686,13 @@ export function buildTasks(root, runId, brief, plan) {
       `- Navigation: ${design.composition.navigation}.`,
       '- Screens. The regions in the brief are the content; the recipe composes the layout; mark each hero moment with data-hero and the region that does the screen\'s job with data-primary. On table, board and comparison screens the hero takes 40% of the first screen or less and the job starts in it (build.md, Hero and job):',
       ...screens,
+      '- Content: use only the brief\'s records and copy. When a layout needs more than the brief holds, build the closest form its records support and name what you left out in the reply. Never add people, owners, avatars, dates, times, scores, rankings or labels the brief does not hold.',
       `- Craft: all ${design.craft.length} bullets of the recipe's Craft section, to the number.`,
       `- Patterns: ${abs(REFERENCE, 'patterns')}/<id>.md has the measured HTML and CSS of each pattern named above; copy it, keep its anatomy and accessibility, swap in the brief's records and restyle it by the Craft bullets.`,
       ...(plan.sector ? [`- Sector: ${plan.sector.name}. ${abs(REFERENCE, plan.sector.note)} gives the imagery (or its stand-in when the project has no photos), materials, motifs, copy and palette moves, to the number, inside this recipe's tokens; nothing from its Slop list. With the logo removed, every screen still reads as ${plan.sector.name.toLowerCase()}.`] : []),
       ...(quietData(brief, plan, d) ? [`- Loud chrome, quiet data (${abs(REFERENCE, 'directions.md')}): this product is dense, so the ${d.axes.expressiveness} expression goes in navigation, page headers, empty states and the hero moment; rows, cells, figures, fields and chart axes stay in neutrals and status colors.`] : []),
       `- Follow ${abs(REFERENCE, 'build.md')}, critique pass included. When done, run node ${abs(SKILL, 'scripts', 'slop-check.mjs')} ${dir} and fix every finding.`,
-      '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, critique scores, and each warning you kept with its reason.',
+      '- Do not edit run.json. Reply with one line: letter, name, axis positions, signature, critique scores, each warning you kept with its reason, and each inference you kept (a record, label or figure the brief does not state), or "no inferences".',
     ].join('\n');
     return { id: d.id, letter: d.letter, name: d.name, folder: dir, files, text };
   });
