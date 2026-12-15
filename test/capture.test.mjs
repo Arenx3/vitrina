@@ -137,6 +137,13 @@ describe('judgeProbe', () => {
     assert.deepEqual(judgeProbe(grey('rgb(230, 230, 230)', { backgrounds: [] }), { theme: 'dark' }), [], 'an unpainted page is black in dark mode');
   });
 
+  it('warns on a card inside a card, from the rendered boxes', () => {
+    const soup = judgeProbe(probe({ cardSoup: [{ tag: 'div', text: 'Nota de la entrevista', w: 236, h: 40, outer: { w: 260, h: 120 } }] }));
+    assert.deepEqual(checks(soup), ['Card soup']);
+    assert.equal(soup[0].level, 'warn');
+    assert.match(soup[0].detail, /^1 card inside a card, e\.g\. <div> 236×40 "Nota de la entrevista" in a 260×120 card/);
+  });
+
   it('blocks text on a saturated mid-tone, flat or under a gradient, whatever its contrast', () => {
     const on = (paint) => probe({ texts: [...probe().texts, text({ block: 9, text: 'Panel de contratación', paint })] });
     const band = 'linear-gradient(100deg in oklch, oklch(0.68 0.2 355), oklch(0.74 0.15 35), oklch(0.82 0.14 80))';
@@ -401,6 +408,28 @@ body { margin: 0; font: 16px/1.5 sans-serif; color: var(--ink); background: oklc
     assert.match(found[0].detail, /^1 text element sits on .*"Vacantes abiertas" on oklch\(0\.6/);
     writeFileSync(file, header('oklch(0.955 0.03 355), oklch(0.96 0.03 35), oklch(0.965 0.04 80)'));
     assert.deepEqual(await loud(), []);
+  });
+
+  it('tells a card inside a card by the rendered boxes, whatever the classes are called', async () => {
+    const file = path.join(sandbox, 'cards.html');
+    const board = (panel, tile, inner = '') => `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; font: 16px/1.5 sans-serif; color: #18181b; background: #f4f4f5; }
+.${panel} { margin: 24px; padding: 24px; background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+.lanes { display: flex; gap: 12px; }
+.${tile} { width: 260px; padding: 12px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; }
+.${tile} p { margin: 0; }
+.note { margin-top: 8px; padding: 8px; min-height: 40px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; }
+</style></head><body><main class="${panel}"><div class="lanes">${['Fernanda Ruiz', 'Tomás Herrera', 'Paula Navarro'].map((n) => `<article class="${tile}"><p>${n}</p>${inner}</article>`).join('')}</div></main></body></html>`;
+    const soup = async (html) => {
+      writeFileSync(file, html);
+      await page.load(file, { viewport: 'desktop' });
+      return judgeProbe(await page.probe(), { viewport: 'desktop' }).filter((f) => f.check === 'Card soup');
+    };
+    assert.deepEqual(await soup(board('panel', 'card')), [], 'tiles on a raised page panel: the panel is a surface');
+    assert.deepEqual(await soup(board('rise', 'lane-item')), [], 'the same boxes under other names');
+    const found = await soup(board('rise', 'lane-item', '<div class="note">Pide referencias</div>'));
+    assert.equal(found.length, 1);
+    assert.match(found[0].detail, /^3 cards inside a card, e\.g\. <div> \d+×\d+ "Pide referencias" in a \d+×\d+ card/);
   });
 
   it('measures where the job starts and how much of the first screen the hero takes', async () => {

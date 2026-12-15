@@ -144,7 +144,8 @@ export async function runGate(root, runId, { capture = true, executable, log = (
     for (const d of run.directions) {
       log(`checking ${d.letter} · ${d.name}`);
       const dir = path.join(runDir, d.id);
-      const findings = checkDirection(dir, { brief, screens }).findings.map((f) => ({ ...f, source: 'static' }));
+      // With a browser, Card soup is measured on the rendered boxes; the static guess from class names drops out.
+      const findings = checkDirection(dir, { brief, screens }).findings.filter((f) => !(page && f.check === 'Card soup')).map((f) => ({ ...f, source: 'static' }));
       findings.push(...(distance.get(d.id) ?? []).map((f) => ({ ...f, source: 'distance' })));
       const tokens = tokensOf.get(d.id);
       if (tokens) {

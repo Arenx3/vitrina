@@ -573,6 +573,10 @@ const PROBE = `(() => {
   out.surfaces = [];
   out.radii = [];
   out.media = [];
+  // A card, whatever its class: its own background over its parent's, a border or a shadow, a radius, and at most
+  // 60% of the viewport wide (wider is a surface such as a page panel). Card soup is a card inside a card.
+  const cards = new Set();
+  out.cardSoup = [];
   for (const el of document.body.querySelectorAll('*')) {
     if (['IMG', 'CANVAS', 'VIDEO', 'svg'].includes(el.tagName) && !el.parentElement.closest('svg') && visible(el)) {
       const r = el.getBoundingClientRect();
@@ -593,6 +597,15 @@ const PROBE = `(() => {
     if (r.width < 48 || r.height < 32 || r.width * r.height < 4000) continue;
     if (!bg && sides.length < 4 && !shadow) continue;
     out.surfaces.push({ ...box(r), bg: bg ?? behind(el), border: sides.length === 4 ? s.borderTopColor : null, shadow, radius });
+    if (bg && (sides.length === 4 || shadow) && radius > 0 && r.width <= innerWidth * 0.6) {
+      let outer = null;
+      for (let n = el.parentElement; n && !outer; n = n.parentElement) if (cards.has(n)) outer = n;
+      if (outer) {
+        const o = outer.getBoundingClientRect();
+        out.cardSoup.push({ tag: el.tagName.toLowerCase(), text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 40), w: Math.round(r.width), h: Math.round(r.height), outer: { w: Math.round(o.width), h: Math.round(o.height) } });
+      }
+      cards.add(el);
+    }
   }
   return out;
 })()`;
@@ -745,6 +758,8 @@ export function judgeProbe(probe, where = {}) {
     const [value, count] = [...counts].sort((a, b) => b[1] - a[1])[0];
     if (count / gaps.length > 0.75) add('Uniform spacing', 'warn', `${Math.round((count / gaps.length) * 100)}% of sibling gaps are ${value}px`);
   }
+  const soup = probe.cardSoup ?? [];
+  if (soup.length) add('Card soup', 'warn', `${soup.length} card${soup.length === 1 ? '' : 's'} inside a card, e.g. ${soup.slice(0, 3).map((c) => `<${c.tag}> ${c.w}×${c.h}${c.text ? ` "${c.text}"` : ''} in a ${c.outer.w}×${c.outer.h} card`).join('; ')}`);
   if (probe.targets?.length) add('Tiny targets', 'block', `${probe.targets.length} target${probe.targets.length === 1 ? '' : 's'} under 24 × 24 px, e.g. ${probe.targets.slice(0, 3).map((t) => `<${t.tag}> "${t.name}" ${t.w}×${t.h}`).join('; ')}`);
   if (where.viewport === 'mobile' && probe.overflow > 1) add('Horizontal overflow', 'block', `the page is ${probe.overflow}px wider than the 390px viewport`);
   if (where.viewport === 'mobile') judgeMobile(probe, add);

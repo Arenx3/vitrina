@@ -559,9 +559,11 @@ export function checkPreview(preview, context = {}) {
       }
     });
   }
-  const isCard = (n) => n.type === 'element' && classesOf(n).some((c) => /^(card|panel|tile)$|^card[-_]|[-_]card$/i.test(c));
+  // Without a browser, a card is told by its class: a block (`card`, `job-card`) or its modifier (`card--compact`),
+  // never a part (`card-top`, `card__body`). Approximate: the gate measures rendered boxes instead (capture.mjs).
+  const isCard = (n) => n.type === 'element' && classesOf(n).some((c) => /^(card|panel|tile)$|^card--|[-_]card$/i.test(c));
   walk(doc, (node) => {
-    if (isCard(node) && ancestors(node).some(isCard)) flag('Card soup', 'warn', node.line, 'a card nested inside a card');
+    if (isCard(node) && ancestors(node).some(isCard)) flag('Card soup', 'warn', node.line, 'a card nested inside a card, judged from class names (approximate: the gate measures the rendered boxes)');
   });
 
   // CSS
