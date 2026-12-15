@@ -37,7 +37,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | Uniform spacing | more than 75% of gaps between siblings use the same value | warn | the proximity rule in [layout.md](layout.md) |
 | Stripe cards | a colored `border-left` (or inline-start) of 2 px or more on three or more cards or callouts | warn | status through icon and soft background; a leading bar only marks the selected item |
 | Feature trio | three sibling cards with identical icon + heading + paragraph structure on a screen that is not a marketing page | warn | the structure the real screen has |
-| Card soup | cards nested inside cards, or every section wrapped in a card | warn | cards only for items that are separate objects; sections separate with space |
+| Card soup | a card inside a card, measured on the rendered boxes: a card has its own background over its parent's, a border or a shadow, a radius, and is at most 60% of the viewport wide (wider is a surface, such as a page panel). Without a browser it is guessed from class names (`card`, `job-card`, `card--compact`; never parts such as `card-top`) and said to be approximate | warn | cards only for items that are separate objects; sections separate with space |
 | Single surface | one surface treatment or none on the default screen: every region on the same box | warn | at least two treatments, such as a sunken band, a raised panel or a ruled table, chosen by the recipe's depth |
 | Template fingerprint | a default sans as the only family, one radius on every box and control, and grey-bordered boxes on one background as the only surface; all three block, two warn | block | the recipe's pairing, its radius family and its surface ladder ([depth.md](depth.md)) |
 

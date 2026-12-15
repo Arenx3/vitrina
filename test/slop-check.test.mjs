@@ -160,6 +160,10 @@ describe('type and shape', () => {
     assert.ok(checks(check(clean({ body: trio }))).includes('Feature trio'));
     assert.ok(!checks(check(clean({ body: trio }), { marketing: true })).includes('Feature trio'));
     assert.ok(checks(check(clean({ body: '<div class="card"><div class="card">Notas</div></div>' }))).includes('Card soup'));
+    assert.ok(checks(check(clean({ body: '<div class="job-card"><div class="card--compact">Notas</div></div>' }))).includes('Card soup'), 'a block and a modifier are cards');
+    for (const part of ['card-top', 'card__body', 'card-meta']) {
+      assert.ok(!checks(check(clean({ body: `<div class="card"><div class="${part}">Notas</div></div>` }))).includes('Card soup'), `${part} is a part of the card, not a card`);
+    }
   });
 });
 
