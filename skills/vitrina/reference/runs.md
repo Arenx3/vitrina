@@ -107,7 +107,7 @@ node scripts/serve.mjs --open
 - It serves `http://127.0.0.1:4400/` (the next free port if 4400 is taken), shows the latest run and prints its URL. Give the user that URL too, in case no browser opened.
 - If a gallery is already running for the project, the command prints its URL and exits; the open gallery switches to a new run as soon as its folder appears. Write the new run and tell the user it is there.
 - Previews reload by themselves when their files change, so a rebuilt direction needs no restart.
-- The server stops after 60 idle minutes with no gallery tab open, or with `node scripts/serve.mjs --stop`.
+- The server stops after 60 idle minutes with no gallery tab open, or with `node scripts/serve.mjs --stop`. While an agent's `--wait` is listening for a pick it stays up, so the link the agent gave still works when the user comes back; idle time counts again once the wait ends.
 
 The user compares the directions in a grid, one at a time, or two at once with a split slider, switching screen, state (default, loading, empty, error), light or dark, and desktop (1440 × 900) or mobile (390 × 844). **Choose** and **Refine** save `choice.json`, with optional notes.
 
