@@ -122,6 +122,44 @@ function SelectItem({ className, children, ...props }) {
 export { Select, SelectContent, SelectItem, SelectTrigger }
 `;
 
+export const TOGGLE = `import * as React from "react"
+import * as TogglePrimitive from "@radix-ui/react-toggle"
+import { cva, type VariantProps } from "class-variance-authority"
+
+import { cn } from "@/lib/utils"
+
+const toggleVariants = cva(
+  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium hover:bg-muted hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-muted data-[state=on]:text-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none transition-[color,box-shadow] whitespace-nowrap",
+  {
+    variants: {
+      variant: {
+        default: "bg-transparent",
+        outline: "border border-input bg-transparent shadow-xs hover:bg-accent",
+      },
+      size: {
+        default: "h-9 px-2 min-w-9",
+        sm: "h-8 px-1.5 min-w-8",
+        lg: "h-10 px-2.5 min-w-10",
+      },
+    },
+    defaultVariants: { variant: "default", size: "default" },
+  }
+)
+
+function Toggle({ className, variant, size, ...props }: React.ComponentProps<typeof TogglePrimitive.Root> & VariantProps<typeof toggleVariants>) {
+  return <TogglePrimitive.Root data-slot="toggle" className={cn(toggleVariants({ variant, size, className }))} {...props} />
+}
+
+export { Toggle, toggleVariants }
+`;
+
+/** The toggle after the component pass: the direction's height, padding, focus, motion and a pressed state on accent-soft. */
+export const TOGGLE_PORTED = TOGGLE
+  .replace('data-[state=on]:bg-muted data-[state=on]:text-foreground', 'aria-pressed:bg-accent aria-pressed:text-accent-foreground')
+  .replace('focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none transition-[color,box-shadow]', 'focus-visible:ring-2 focus-visible:ring-ring outline-none transition-colors duration-(--duration-fast) ease-out')
+  .replace('border border-input bg-transparent shadow-xs hover:bg-accent', 'border border-input bg-transparent hover:bg-secondary')
+  .replace('h-9 px-2 min-w-9', 'h-(--control-h) px-(--control-px) min-w-(--control-h)');
+
 /** The select after the component pass: the trigger takes the direction's height, padding, focus and motion; the menu keeps its own. */
 export const SELECT_PORTED = SELECT
   .replace('py-2 pr-2 pl-2.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[size=default]:h-8', 'py-2 pr-2 pl-(--control-px) text-sm transition-colors duration-(--duration-fast) ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring data-[size=default]:h-(--control-h)');

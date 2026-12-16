@@ -14,7 +14,7 @@ import {
   sizedControls,
   vocabulary,
 } from '../skills/vitrina/scripts/components.mjs';
-import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, SELECT, SELECT_PORTED, SIDEBAR, TABLE } from './helpers/components.mjs';
+import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, SELECT, SELECT_PORTED, SIDEBAR, TABLE, TOGGLE, TOGGLE_PORTED } from './helpers/components.mjs';
 import { recipe } from './helpers/preview.mjs';
 
 const SHADCN = { '--color-accent': ['--primary', '--sidebar-primary'], '--color-accent-soft': ['--accent', '--sidebar-accent'], '--color-focus': ['--ring'], '--color-border': ['--border'], '--color-surface-2': ['--secondary', '--muted'] };
@@ -24,8 +24,8 @@ const names = (findings) => findings.map((f) => f.check);
 
 describe('finding components', () => {
   it('takes the file named after each component, ui/ first, never a test', () => {
-    const files = ['src/components/button.tsx', 'src/components/ui/button.tsx', 'src/components/ui/button.test.tsx', 'src/components/ui/card.jsx', 'components/ui/sidebar.tsx', 'app/page.tsx', 'src/table.tsx'];
-    assert.deepEqual(findComponents(files), { button: 'src/components/ui/button.tsx', card: 'src/components/ui/card.jsx', sidebar: 'components/ui/sidebar.tsx' });
+    const files = ['src/components/button.tsx', 'src/components/ui/button.tsx', 'src/components/ui/button.test.tsx', 'src/components/ui/card.jsx', 'components/ui/sidebar.tsx', 'components/ui/toggle.tsx', 'components/ui/toggle-group.tsx', 'app/page.tsx', 'src/table.tsx'];
+    assert.deepEqual(findComponents(files), { button: 'src/components/ui/button.tsx', card: 'src/components/ui/card.jsx', toggle: 'components/ui/toggle.tsx', sidebar: 'components/ui/sidebar.tsx' });
   });
 
   it('takes select.tsx as the select, never a component that wraps one', () => {
@@ -92,6 +92,13 @@ describe('component recipes', () => {
     assert.match(part(r, 'select', 'Trigger'), /^h-\(--control-h\) px-\(--control-px\) rounded-md .*focus-visible:ring-2/);
   });
 
+  it('give a toggle the control height and a pressed state on accent-soft', () => {
+    const r = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')));
+    assert.match(part(r, 'toggle', 'Base'), /^h-\(--control-h\) px-\(--control-px\) rounded-md text-sm font-medium text-text-muted hover:bg-secondary hover:text-text .*focus-visible:ring-2/);
+    assert.equal(part(r, 'toggle', 'Pressed'), 'aria-pressed:bg-accent aria-pressed:text-accent-text');
+    assert.equal(part(r, 'toggle', 'Pressed', null), '[aria-pressed="true"] { background: var(--accent) } [aria-pressed="true"] { color: var(--color-accent-text) }');
+  });
+
   it('carry focus, hover, motion and figures as measured values', () => {
     const r = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')), { monoFigures: true });
     assert.equal(part(r, 'button', 'Base'), 'h-(--control-h) px-(--control-px) rounded-md text-base font-medium transition-colors duration-(--duration-fast) ease-out focus-visible:ring-2 focus-visible:ring-ring shadow-none');
@@ -139,6 +146,18 @@ describe('component check', () => {
     assert.deepEqual(names(borders), ['Depth']);
     assert.match(borders[0].detail, /^cards sit on a 1 px border with no shadow; this one has no border, shadow-1$/);
     assert.deepEqual(names(checks('card', `cn("rounded-md ring-1 ring-border p-(--pad-card) shadow-none")`, signal)), [], 'a 1 px ring is an edge');
+  });
+
+  it('measures a toggle like a button, and its pressed state like a selection', () => {
+    const found = checks('toggle', TOGGLE);
+    assert.deepEqual(names(found), ['Height', 'Padding', 'Depth', 'Focus', 'Selection', 'Motion']);
+    const by = Object.fromEntries(found.map((f) => [f.check, f]));
+    assert.equal(by.Height.detail, 'controls are 32 px (control-h); the default size is 36 px (h-9)');
+    assert.equal(by.Padding.detail, 'controls pad 10 px a side (control-px); this one pads 8 px (px-2)');
+    assert.equal(by.Selection.detail, 'the pressed toggle takes data-[state=on]:bg-muted; the direction selects with accent-soft');
+    assert.equal(by.Selection.fix, 'aria-pressed:bg-accent');
+    assert.deepEqual(checks('toggle', TOGGLE_PORTED), []);
+    assert.equal(checks('toggle', TOGGLE.replace(' data-[state=on]:bg-muted', '')).find((f) => f.check === 'Selection').detail, 'no background for the pressed toggle');
   });
 
   it('measures a table: row height, selection, figures and motion', () => {
@@ -202,16 +221,19 @@ describe('controls sized where they are used', () => {
     '      <Inputs className="h-8" />',
     "      <Input className='h-[38px]' />",
     '      <Badge className="h-6" />',
+    '      <ToggleGroupItem value="7" className="h-7 px-2">7 d</ToggleGroupItem>',
+    '      <ToggleGroup className="h-8" />',
     '    </form>',
     '  )',
     '}',
   ].join('\n');
 
-  it('finds a fixed height on a Button, Input or SelectTrigger, past arrow functions in its props', () => {
+  it('finds a fixed height on a Button, Input, SelectTrigger or toggle, past arrow functions in its props', () => {
     assert.deepEqual(sizedControls(PAGE), [
       { line: 4, component: 'Input', classes: ['h-8'] },
       { line: 9, component: 'Button', classes: ['sm:h-10'] },
       { line: 12, component: 'Input', classes: ['h-[38px]'] },
+      { line: 14, component: 'ToggleGroupItem', classes: ['h-7'] },
     ]);
     assert.deepEqual(sizedControls(PAGE, ['button']), [{ line: 9, component: 'Button', classes: ['sm:h-10'] }], 'only the components the project has');
   });
