@@ -74,6 +74,58 @@ function SidebarMenuButton({ className, isActive, ...props }) {
 }
 `;
 
+/** A select in the shape shadcn writes it: the trigger sized by a data-size variant, an icon inside, a menu with an overlay shadow. */
+export const SELECT = `import { ChevronDownIcon } from "lucide-react"
+
+function Select(props) {
+  return <SelectPrimitive.Root data-slot="select" {...props} />
+}
+
+function SelectTrigger({ className, size = "default", children, ...props }) {
+  return (
+    <SelectPrimitive.Trigger
+      data-slot="select-trigger"
+      data-size={size}
+      className={cn(
+        "flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input py-2 pr-2 pl-2.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[size=default]:h-8 data-[size=sm]:h-7 [&_svg:not([class*='size-'])]:size-4",
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon render={<ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />} />
+    </SelectPrimitive.Trigger>
+  )
+}
+
+function SelectContent({ className, children, ...props }) {
+  return (
+    <SelectPrimitive.Popup
+      data-slot="select-content"
+      className={cn("relative max-h-(--available-height) min-w-36 rounded-xl bg-popover shadow-md ring-1 ring-foreground/10 transition-all duration-100", className)}
+      {...props}
+    >
+      {children}
+    </SelectPrimitive.Popup>
+  )
+}
+
+function SelectItem({ className, children, ...props }) {
+  return (
+    <SelectPrimitive.Item className={cn("relative flex w-full items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm", className)} {...props}>
+      <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
+      {children}
+    </SelectPrimitive.Item>
+  )
+}
+
+export { Select, SelectContent, SelectItem, SelectTrigger }
+`;
+
+/** The select after the component pass: the trigger takes the direction's height, padding, focus and motion; the menu keeps its own. */
+export const SELECT_PORTED = SELECT
+  .replace('py-2 pr-2 pl-2.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-[size=default]:h-8', 'py-2 pr-2 pl-(--control-px) text-sm transition-colors duration-(--duration-fast) ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring data-[size=default]:h-(--control-h)');
+
 /** The button after the component pass: the direction's height, padding, focus, hover and motion. */
 export const BUTTON_PORTED = BUTTON
   .replace('rounded-md text-sm font-medium transition-all', 'rounded-md text-base font-medium transition-colors duration-(--duration-fast) ease-out')
