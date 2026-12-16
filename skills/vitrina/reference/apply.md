@@ -165,4 +165,4 @@ The to-do list names what the script does not change itself:
 
 Each of these changes a project file: show its diff and wait for confirmation, as for the files the script wrote.
 
-Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values (`text-[13px]`, `bg-[#fff]`), with counts and line numbers. Declarations of custom properties, test files and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking.
+Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values (`text-[13px]`, `bg-[#fff]`), with counts and line numbers. Declarations of custom properties, comment lines, test files, translation files (`i18n/`, `locales/`) and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking.

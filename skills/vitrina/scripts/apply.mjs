@@ -861,6 +861,10 @@ export function designDoc({ tokens, source, steps, brief, recipe, target, mappin
 
 const SOURCE_FILE = /\.(css|scss|sass|less|tsx|jsx|ts|js|mjs|vue|svelte|astro|html)$/;
 const TEST_FILE = /(^|\/)(tests?|__tests__|e2e|cypress|playwright|stories)\/|\.(test|spec|stories|d)\.[cm]?[jt]sx?$/;
+// Copy in other languages: a sample reference such as "Candidate #A7F3" is text, not a color.
+const COPY_FILE = /(^|\/)(i18n|locales?|langs?|translations?)\//;
+// A line that is only a comment: a hex there is an example, not a value.
+const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|<!--)/;
 const HEX = /(^|[\s'"`:(,[=])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])/g;
 const COLOR_FN = /\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*(?!var\()[\d.]/g;
 const PALETTE = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|placeholder|accent|caret|decoration|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)\b/g;
@@ -868,14 +872,14 @@ const ARBITRARY = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow|outli
 
 /** The raw colors, palette classes and arbitrary values in one source file: { file, count, kinds, lines }, or null. */
 export function hardcodedIn(text, rel) {
-  if (!text || !SOURCE_FILE.test(rel) || TEST_FILE.test(rel) || /(^|\/)tailwind\.config\./.test(rel)) return null;
+  if (!text || !SOURCE_FILE.test(rel) || TEST_FILE.test(rel) || COPY_FILE.test(rel) || /(^|\/)tailwind\.config\./.test(rel)) return null;
   const region = findRegion(text, CSS_MARKS);
   const body = region ? text.slice(0, region.start) + '\n'.repeat(text.slice(region.start, region.end).split('\n').length - 1) + text.slice(region.end) : text;
   const style = /\.(css|scss|sass|less)$/.test(rel);
   const kinds = { color: 0, palette: 0, arbitrary: 0 };
   const lines = [];
   body.split('\n').forEach((line, i) => {
-    if (style && /^\s*--[\w-]+\s*:/.test(line)) return;
+    if ((style && /^\s*--[\w-]+\s*:/.test(line)) || COMMENT_LINE.test(line)) return;
     const color = (line.match(HEX)?.length ?? 0) + (line.match(COLOR_FN)?.length ?? 0);
     const palette = style ? 0 : line.match(PALETTE)?.length ?? 0;
     const arbitrary = style ? 0 : line.match(ARBITRARY)?.length ?? 0;
