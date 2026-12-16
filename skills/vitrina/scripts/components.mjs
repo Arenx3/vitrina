@@ -11,9 +11,9 @@
  */
 
 /** The components the pass covers, by the file name the project gives them. */
-export const COMPONENTS = ['button', 'card', 'badge', 'input', 'tabs', 'table', 'sidebar'];
+export const COMPONENTS = ['button', 'card', 'badge', 'input', 'select', 'tabs', 'table', 'sidebar'];
 
-const COMPONENT_FILE = /(?:^|\/)components\/(?:[^/]+\/)*(button|card|badge|input|tabs|table|sidebar)\.(tsx|jsx|vue|svelte|astro)$/;
+const COMPONENT_FILE = /(?:^|\/)components\/(?:[^/]+\/)*(button|card|badge|input|select|tabs|table|sidebar)\.(tsx|jsx|vue|svelte|astro)$/;
 const TEST_FILE = /(^|\/)(tests?|__tests__|e2e|stories)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$/;
 
 /** The project's file for each component: one named after it under a components folder, `ui/` first. */
@@ -131,6 +131,7 @@ export function componentRecipes(tokens, v, { monoFigures = false } = {}) {
       ...status,
     ] },
     { kind: 'input', name: 'Input', parts: [['Field', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), A.fg('text'), on('placeholder', A.fg('text-subtle')), A.shadow(null), A.motion(), A.focus()]]] },
+    { kind: 'select', name: 'Select', parts: [['Trigger', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), A.fg('text'), A.shadow(null), A.motion(), A.focus()]]] },
     { kind: 'tabs', name: 'Tabs', parts: tabs },
     { kind: 'table', name: 'Table', parts: [
       ['Header cell', [A.h('row-h'), A.px('control-px'), A.text('xs'), A.weight(500), A.fg('text-muted'), A.bg('surface-2')]],
@@ -256,9 +257,27 @@ function shadowKind(utility, levels) {
 // The component check
 // ---------------------------------------------------------------------------
 
+/** From the first className in a piece of source up to the next one: the classes of its outer element. */
+function firstElement(text) {
+  const at = text.indexOf('className=');
+  if (at < 0) return text;
+  const next = text.indexOf('className=', at + 'className='.length);
+  return text.slice(at, next < 0 ? text.length : next);
+}
+
+/** The source of one part of a component file, such as SelectTrigger: up to the next top-level declaration, or the whole file. */
+export function partOf(text, name) {
+  const start = new RegExp(`^(?:export\\s+)?(?:function\\s+${name}\\b|const\\s+${name}\\s*=)`, 'm').exec(text);
+  if (!start) return text;
+  const rest = text.slice(start.index + start[0].length);
+  const next = /^(?:export\s+)?(?:function\s+\w|const\s+\w|export\s*\{)/m.exec(rest);
+  return text.slice(start.index, start.index + start[0].length + (next ? next.index : rest.length));
+}
+
 const CHECKS = {
   button: { height: 'control-h', padding: 'control-px', focus: true, motion: true, hover: true, radius: 'md' },
   input: { height: 'control-h', padding: 'control-px', focus: true, motion: true, radius: 'md' },
+  select: { height: 'control-h', padding: 'control-px', focus: true, motion: true, radius: 'md', part: 'SelectTrigger' },
   tabs: { height: 'control-h', focus: true, motion: true, radius: 'md' },
   badge: { motion: true, radius: 'sm' },
   card: { card: true, pad: 'pad-card', radius: 'lg' },
@@ -271,18 +290,24 @@ const CHECKS = {
  * what was measured and the classes that fix it. `vocab` comes from vocabulary(); `monoFigures`
  * says the direction sets figures in mono.
  */
-export function checkComponent(kind, text, { tokens, vocab, monoFigures = false }) {
+export function checkComponent(kind, whole, { tokens, vocab, monoFigures = false }) {
   const rule = CHECKS[kind];
   if (!rule || !vocab?.tailwind) return [];
+  // A select's file also holds its menu, an overlay with its own shadow, and its trigger holds an
+  // icon: only the trigger's own classes are the control.
+  const text = rule.part ? firstElement(partOf(whole, rule.part)) : whole;
   const classes = classTokens(text);
   const ctx = { tokens, vars: localVars(classes) };
   const d = tokens.density ?? {};
   const depth = tokens.axes?.depth;
   const findings = [];
   const add = (check, detail, fix) => findings.push({ check, detail, fix });
-  const own = (cs) => cs.filter((c) => !c.variants.some((x) => /^(file|placeholder|before|after|\*|has-|in-)/.test(x)));
-  const measured = (cs, re) => own(cs).map((c) => ({ c, m: re.exec(c.utility) })).filter((x) => x.m).map(({ c, m }) => ({ token: c.token, plain: !c.variants.length, px: lengthOf(m[m.length - 1], ctx) })).filter((x) => x.px !== null);
-  const prefer = (xs) => (xs.some((x) => x.plain) ? xs.filter((x) => x.plain) : xs);
+  // A class for a child (an icon through [&_svg]:size-4) does not size the component itself.
+  const own = (cs) => cs.filter((c) => !c.variants.some((x) => /^(file|placeholder|before|after|\*|has-|in-|\[&)/.test(x)));
+  const measured = (cs, re) => own(cs).map((c) => ({ c, m: re.exec(c.utility) })).filter((x) => x.m).map(({ c, m }) => ({ token: c.token, utility: c.utility, plain: !c.variants.length, byDefault: c.variants.length === 1 && /^data-\[size=default\]$/.test(c.variants[0]), px: lengthOf(m[m.length - 1], ctx) })).filter((x) => x.px !== null);
+  // Plain classes first, then the default size written as a variant (data-[size=default]:h-8).
+  const prefer = (xs) => (xs.some((x) => x.plain) ? xs.filter((x) => x.plain) : xs.some((x) => x.byDefault) ? xs.filter((x) => x.byDefault) : xs);
+  const variantOf = (x) => (x.plain ? '' : x.token.slice(0, x.token.length - x.utility.length));
 
   // Size: the default size of a cva component, else the component's own classes.
   const sized = kind === 'button' ? classesOf(cvaEntry(text, 'size', 'default') ?? '') : [];
@@ -291,12 +316,14 @@ export function checkComponent(kind, text, { tokens, vocab, monoFigures = false 
     const heights = prefer(measured(sizeClasses, /^(?:h|size)-(.+)$/));
     if (heights.length && !heights.some((h) => h.px === d[rule.height])) {
       const what = kind === 'table' ? 'rows' : 'controls';
-      add('Height', `${what} are ${d[rule.height]} px (${rule.height}); ${sized.length ? 'the default size is' : 'this one is'} ${list(heights.map((h) => `${h.px} px (${h.token})`))}`, `h-${vocab.space(rule.height)}`);
+      add('Height', `${what} are ${d[rule.height]} px (${rule.height}); ${sized.length ? 'the default size is' : 'this one is'} ${list(heights.map((h) => `${h.px} px (${h.token})`))}`, `${variantOf(heights[0])}h-${vocab.space(rule.height)}`);
     }
   }
   if (rule.padding && d[rule.padding] !== undefined) {
-    const pads = prefer(measured(sizeClasses, /^p(?:x)?-(.+)$/));
-    if (pads.length && !pads.some((p) => p.px === d[rule.padding])) add('Padding', `controls pad ${d[rule.padding]} px a side (${rule.padding}); this one pads ${list(pads.map((p) => `${p.px} px (${p.token})`))}`, `px-${vocab.space(rule.padding)}`);
+    // The start side counts too: a select pads less on its chevron's side.
+    const pads = prefer(measured(sizeClasses, /^p(x|s|l)?-(.+)$/));
+    const side = pads.length && pads.every((p) => /^p[sl]-/.test(p.utility)) ? 'pl' : 'px';
+    if (pads.length && !pads.some((p) => p.px === d[rule.padding])) add('Padding', `controls pad ${d[rule.padding]} px a side (${rule.padding}); this one pads ${list(pads.map((p) => `${p.px} px (${p.token})`))}`, `${side}-${vocab.space(rule.padding)}`);
   }
   if (rule.pad && d[rule.pad] !== undefined) {
     const pads = prefer(measured(classes, /^p(?:x|y)?-(.+)$/));

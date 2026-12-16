@@ -8,10 +8,11 @@ import {
   cvaEntry,
   findComponents,
   parseClass,
+  partOf,
   recipeText,
   vocabulary,
 } from '../skills/vitrina/scripts/components.mjs';
-import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, SIDEBAR, TABLE } from './helpers/components.mjs';
+import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, SELECT, SELECT_PORTED, SIDEBAR, TABLE } from './helpers/components.mjs';
 import { recipe } from './helpers/preview.mjs';
 
 const SHADCN = { '--color-accent': ['--primary', '--sidebar-primary'], '--color-accent-soft': ['--accent', '--sidebar-accent'], '--color-focus': ['--ring'], '--color-border': ['--border'], '--color-surface-2': ['--secondary', '--muted'] };
@@ -23,6 +24,11 @@ describe('finding components', () => {
   it('takes the file named after each component, ui/ first, never a test', () => {
     const files = ['src/components/button.tsx', 'src/components/ui/button.tsx', 'src/components/ui/button.test.tsx', 'src/components/ui/card.jsx', 'components/ui/sidebar.tsx', 'app/page.tsx', 'src/table.tsx'];
     assert.deepEqual(findComponents(files), { button: 'src/components/ui/button.tsx', card: 'src/components/ui/card.jsx', sidebar: 'components/ui/sidebar.tsx' });
+  });
+
+  it('takes select.tsx as the select, never a component that wraps one', () => {
+    const files = ['src/components/choice-select.tsx', 'src/components/role-select.tsx', 'src/components/ui/select.tsx'];
+    assert.deepEqual(findComponents(files), { select: 'src/components/ui/select.tsx' });
   });
 });
 
@@ -77,6 +83,11 @@ describe('component recipes', () => {
     const atelier = componentRecipes(recipe('atelier'), shadcnVocab(recipe('atelier')));
     assert.match(part(atelier, 'tabs', 'List'), /bg-secondary/);
     assert.match(part(atelier, 'tabs', 'Trigger'), /aria-selected:shadow-1/);
+  });
+
+  it('give the select trigger the same control values as the input', () => {
+    const r = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')));
+    assert.match(part(r, 'select', 'Trigger'), /^h-\(--control-h\) px-\(--control-px\) rounded-md .*focus-visible:ring-2/);
   });
 
   it('carry focus, hover, motion and figures as measured values', () => {
@@ -143,6 +154,25 @@ describe('component check', () => {
     assert.equal(found[0].detail, "the sidebar is 256 px (SIDEBAR_WIDTH 16rem); the direction's is 224 px");
     assert.equal(found[0].fix, 'SIDEBAR_WIDTH = "14rem"');
     assert.equal(found[1].detail, "duration-200 is not one of the direction's durations (120, 180, 240 ms); no ease-out");
+  });
+
+  it('measures only the trigger of a select: its default size, start padding, focus and motion', () => {
+    const harbor = recipe('harbor');
+    const found = checks('select', SELECT, harbor, shadcnVocab(harbor));
+    assert.deepEqual(names(found), ['Height', 'Padding', 'Focus', 'Motion'], 'the menu keeps its overlay shadow, radius and transition');
+    const by = Object.fromEntries(found.map((f) => [f.check, f]));
+    assert.equal(by.Height.detail, 'controls are 36 px (control-h); this one is 32 px (data-[size=default]:h-8)', 'the icons inside are not its height');
+    assert.equal(by.Height.fix, 'data-[size=default]:h-(--control-h)');
+    assert.equal(by.Padding.detail, 'controls pad 12 px a side (control-px); this one pads 10 px (pl-2.5)');
+    assert.equal(by.Padding.fix, 'pl-(--control-px)');
+    assert.deepEqual(checks('select', SELECT_PORTED, harbor, shadcnVocab(harbor)), []);
+  });
+
+  it('reads one part of a component file, up to the next declaration', () => {
+    const trigger = partOf(SELECT, 'SelectTrigger');
+    assert.match(trigger, /^function SelectTrigger\(/);
+    assert.ok(trigger.includes('data-[size=default]:h-8') && !trigger.includes('SelectContent'));
+    assert.equal(partOf('const x = 1', 'SelectTrigger'), 'const x = 1', 'the whole file when the part is not there');
   });
 
   it('accepts radii built on the radius tokens and flags the rest', () => {
