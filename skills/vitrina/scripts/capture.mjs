@@ -519,7 +519,8 @@ const PROBE = `(() => {
     if (table) {
       const row = table.querySelector('tr');
       const cells = row ? [...row.children].map((c) => c.getBoundingClientRect()) : [];
-      const firsts = [...table.querySelectorAll('tr > :first-child')];
+      // A section header spanning the whole row names a group, not a row, so it need not stay pinned.
+      const firsts = [...table.querySelectorAll('tr > :first-child')].filter((c) => !(c.colSpan > 1 && c.colSpan >= cells.length));
       const stickyFirst = firsts.length > 0 && firsts.every((c) => getComputedStyle(c).position === 'sticky');
       out.scrollers.push({ kind: 'table', name: name(el), columns: cells.length, hidden: cells.filter(beyond).length, cut: cells.filter(across).length, stickyFirst });
       continue;
@@ -564,10 +565,11 @@ const PROBE = `(() => {
   const navBox = (el, r) => (navRegions.some((n) => n.contains(el)) ? { ...box(r), nav: true } : box(r));
   out.blocks = [...blocks.keys()].map((b) => navBox(b, b.getBoundingClientRect()));
   // A top bar's areas: in a horizontal navigation near the top, the longest run of visible links or tabs under one
-  // parent, so a wordmark or an account link beside the list does not count.
+  // parent, so a wordmark or an account link beside the list does not count. Tabs inside main move between the
+  // sections of one page, so they are not the top bar.
   out.topNav = null;
   for (const n of document.querySelectorAll('nav,[role=navigation]')) {
-    if (hidden(n) || !visible(n)) continue;
+    if (hidden(n) || !visible(n) || n.closest('main,[role=main]')) continue;
     const r = n.getBoundingClientRect();
     if (r.top + scrollY > 160 || r.width < r.height * 3) continue;
     const runs = new Map();

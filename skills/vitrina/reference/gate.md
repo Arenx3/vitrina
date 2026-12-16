@@ -57,7 +57,7 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Reduced motion | no `@media (prefers-reduced-motion: reduce)` block ([motion.md](motion.md)) | block |
 | Horizontal overflow | the mobile capture is wider than 390 px | block |
 | Clipped text | on the mobile capture, text cut by an `overflow: hidden` or `clip` box or by the viewport, without an ellipsis or line clamp ([anti-slop.md](anti-slop.md)) | block |
-| Hidden columns | on the mobile capture, a table that scrolls sideways with columns cut or out of view and no sticky first column ([layout.md](layout.md)) | block |
+| Hidden columns | on the mobile capture, a table that scrolls sideways with columns cut or out of view and no sticky first column; a section header spanning the whole row need not be sticky ([layout.md](layout.md)) | block |
 | Cut-off chrome | on the mobile capture, a navigation item cut by the edge of a sideways scroller with no fade; a warn when items are wholly out of view with nothing showing the row scrolls | block |
 | Text contrast | a rendered text below 4.5:1 against what it actually sits on; 3:1 for large text and `text-subtle` | block |
 | Text on loud color | a rendered text on a saturated mid-tone, L 0.50–0.90 and C over 0.10, whatever its contrast: the surface's computed color, or for a linear gradient the color under the start, middle or end of the text. Controls and marks under 4,000 px², such as a tag or a sticker, are left to the contrast pairs ([color.md](color.md), Text on color) | block |
@@ -68,7 +68,7 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Weak type contrast | on the desktop capture, the largest text under 2× the body size (the size that carries the most characters) | block |
 | Template fingerprint | on the desktop capture, all three: one default sans family (Inter, Roboto, Arial, Helvetica, Segoe UI, `system-ui` and the like), one radius on every rounded box and control, grey-bordered boxes on one background as the only surface; two of the three warn | block |
 | Same structure | in an `explore` run, two directions whose desktop captures share 75% or more of their layout lines on the screens they both have, after aligning for a change of density. The navigation (each `nav` landmark, or the `aside` that holds one) is left out: every direction carries the brief's areas | block |
-| Crowded top bar | on the desktop capture of a default screen, a top bar whose navigation holds more than 5 area links in one run ([layout.md](layout.md), Navigation) | warn |
+| Crowded top bar | on the desktop capture of a default screen, a top bar whose navigation holds more than 5 area links in one run; section tabs inside `main` are not the top bar ([layout.md](layout.md), Navigation) | warn |
 | Rubric score | a score in `run.json` `directions[].rubric` under 4, outside 1–5, a criterion missing or one that is not in the rubric below | block |
 | Language | `<html lang>` missing or different from the brief's locale | warn |
 | Loading state | the loading variant has no `aria-busy="true"` region | warn |
