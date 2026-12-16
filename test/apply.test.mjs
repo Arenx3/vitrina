@@ -707,8 +707,9 @@ describe('component pass', () => {
   const PIPELINE = 'app/(app)/jobs/[id]/pipeline/page.tsx';
 
   it("measures the project's components and lists every screen to lay out", () => {
-    const { root } = project('shadcn-v4', { extra: COMPONENT_FILES });
+    const { root } = project('shadcn-v4', { extra: { ...COMPONENT_FILES, 'app/(app)/settings/page.tsx': 'export default () => <form><Button className="h-9">Guardar</Button></form>;\n' } });
     const plan = planApply(root);
+    assert.deepEqual(plan.sized, [{ file: 'app/(app)/settings/page.tsx', line: 1, component: 'Button', classes: ['h-9'] }]);
     assert.deepEqual(plan.components.map((c) => [c.kind, c.file, c.ported, c.findings.map((f) => f.check)]), [
       ['button', 'components/ui/button.tsx', false, ['Height', 'Padding', 'Depth', 'Focus', 'Hover', 'Motion']],
       ['card', 'components/ui/card.tsx', false, ['Padding', 'Radius', 'Depth']],

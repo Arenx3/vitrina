@@ -404,3 +404,67 @@ export function checkComponent(kind, whole, { tokens, vocab, monoFigures = false
   }
   return findings;
 }
+
+// ---------------------------------------------------------------------------
+// Call sites: a control sized by hand where it is used
+// ---------------------------------------------------------------------------
+
+/** The element each sized component is written as where it is used. */
+const CONTROL_TAGS = { button: 'Button', input: 'Input', select: CHECKS.select.part };
+const CALL_FILE = /\.(tsx|jsx)$/;
+// A fixed height, with or without a variant: h-8, h-[38px], sm:h-10. h-auto, h-full and h-fit follow the content.
+const FIXED_HEIGHT = /^(?:[\w-]+:|\[[^\]]+\]:)*h-(?:\d+(?:\.\d+)?|px|\[[^\]]+\])$/;
+
+/** One JSX tag from its `<` to its closing `>`, past braces and strings; null when it never closes. */
+function tagFrom(text, start) {
+  let depth = 0;
+  let quote = null;
+  for (let i = start + 1; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote && text[i - 1] !== '\\') quote = null;
+    } else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === '>' && depth === 0) return text.slice(start, i + 1);
+  }
+  return null;
+}
+
+/**
+ * Where a Button, Input or SelectTrigger gets a fixed height in the file that uses it, so the
+ * control height does not reach it: [{ line, component, classes }]. `kinds` are the components
+ * the project has (findComponents); the component files themselves are not call sites.
+ */
+export function sizedControls(text, kinds = Object.keys(CONTROL_TAGS)) {
+  const tags = kinds.map((k) => CONTROL_TAGS[k]).filter(Boolean);
+  if (!tags.length || !text) return [];
+  const found = [];
+  const open = new RegExp(`<(${tags.join('|')})(?=[\\s/>])`, 'g');
+  for (let m = open.exec(text); m; m = open.exec(text)) {
+    const tag = tagFrom(text, m.index);
+    if (!tag) continue;
+    // Class strings in className="…" or inside className={cn("…", …)}.
+    const attr = /className=(?:"([^"]*)"|'([^']*)'|\{([\s\S]*?)\}(?=\s|\/?>))/g;
+    const classes = [];
+    for (let a = attr.exec(tag); a; a = attr.exec(tag)) {
+      const strings = a[3] !== undefined ? [...a[3].matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`/g)].map((s) => s[1] ?? s[2] ?? s[3]) : [a[1] ?? a[2]];
+      for (const s of strings) classes.push(...s.split(/\s+/).filter((c) => FIXED_HEIGHT.test(c)));
+    }
+    if (classes.length) found.push({ line: text.slice(0, m.index).split('\n').length, component: m[1], classes });
+  }
+  return found;
+}
+
+/** Each call site in the project that sizes a control by hand, file by file. */
+export function findSizedControls(files, read, components) {
+  const own = new Set(Object.values(components));
+  const kinds = Object.keys(components).filter((k) => CONTROL_TAGS[k]);
+  if (!kinds.length) return [];
+  const out = [];
+  for (const rel of files) {
+    if (!CALL_FILE.test(rel) || own.has(rel) || TEST_FILE.test(rel)) continue;
+    for (const site of sizedControls(read(rel), kinds)) out.push({ file: rel, ...site });
+  }
+  return out;
+}

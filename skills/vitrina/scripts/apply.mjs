@@ -24,7 +24,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { checkComponent, componentRecipes, findComponents, recipeText, vocabulary } from './components.mjs';
+import { checkComponent, componentRecipes, findComponents, findSizedControls, recipeText, vocabulary } from './components.mjs';
 import { contrastRatio, oklchOf, parseColor } from './contrast.mjs';
 import { scan, walk } from './discover.mjs';
 import { AXES, patternLibrary, patternsFor, recipeDesign, screenArchetype } from './explore.mjs';
@@ -1151,12 +1151,15 @@ export function planApply(root, { from = null, direction = null, format = null, 
   const portFiles = [...port].map(([rel, text]) => ({ path: rel, kind: current(rel) === null ? 'create' : 'edit', hardcoded: hardcodedIn(text, rel) }));
 
   // Each component the project has, measured as the port leaves it, or as it is.
-  const found = findComponents([...new Set([...walk(root).files.map((f) => f.rel), ...port.keys()])]);
+  const projectFiles = [...new Set([...walk(root).files.map((f) => f.rel), ...port.keys()])];
+  const found = findComponents(projectFiles);
   const measured = Object.entries(found).map(([kind, file]) => {
     const ported = port.has(file);
     const text = ported ? port.get(file) : current(file) ?? '';
     return { kind, file, ported, findings: checkComponent(kind, text, { tokens: source.tokens, vocab, monoFigures }) };
   });
+  // Where the project uses a control with a fixed height of its own, the control height never reaches it.
+  const sized = findSizedControls(projectFiles, (rel) => (port.has(rel) ? port.get(rel) : current(rel) ?? ''), found);
 
   for (const s of screens) {
     if (!s.layout || (s.file && port.has(s.file))) continue;
@@ -1181,6 +1184,7 @@ export function planApply(root, { from = null, direction = null, format = null, 
     todo,
     notes,
     hardcoded,
+    sized,
     components: measured,
     port: { dir: toPosix(path.relative(root, portDir)), files: portFiles },
     screens,
@@ -1321,6 +1325,7 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
       todo: plan.todo,
       notes: plan.notes,
       hardcoded: plan.hardcoded,
+      sized: plan.sized,
       components: plan.components,
       port: plan.port,
       screens: plan.screens,
@@ -1367,6 +1372,11 @@ export function main(args, { log = console.log, error = console.error, cwd = pro
     log(`\nHard-coded values that bypass the tokens: ${h.total} in ${h.files.length} file${h.files.length === 1 ? '' : 's'}.`);
     for (const f of h.files.slice(0, 15)) log(`  ${f.file}  ${f.count} (${Object.entries(f.kinds).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ')}) lines ${f.lines.join(', ')}`);
     if (h.files.length > 15) log(`  … and ${h.files.length - 15} more files.`);
+  }
+  if (plan.sized.length) {
+    log(`\nControls sized by hand where they are used, so the control height does not reach them: ${plan.sized.length}.`);
+    for (const s of plan.sized.slice(0, 15)) log(`  ${s.file}:${s.line}  ${s.component} ${s.classes.join(' ')}`);
+    if (plan.sized.length > 15) log(`  … and ${plan.sized.length - 15} more.`);
   }
   if (dir) log(`\nStaged in ${toPosix(path.relative(cwd, dir)) || dir}. Show the diff to the user; once they confirm, run again with --write.`);
   return 0;
