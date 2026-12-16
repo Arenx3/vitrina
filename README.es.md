@@ -73,7 +73,7 @@ Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa
 
 - `.vitrina/`: corridas de la galería y tus elecciones (agrégalo a `.gitignore`).
 - Tokens de diseño en el formato que usa tu stack, escritos sobre los nombres que tu proyecto ya declara (`--primary`, `--background`, `--color-brand`…), en su lugar. Lo nuevo va en un bloque marcado `vitrina:start` / `vitrina:end`, que el siguiente apply reemplaza.
-- Tus componentes (button, card, badge, input, select, tabs, table, sidebar) con la altura, el radio, la profundidad, el foco, el hover y el movimiento de la dirección, medidos contra ella antes de que veas el diff, y el momento héroe de cada pantalla clave como componente de tu stack.
+- Tus componentes (button, card, badge, input, select, tabs, toggle, table, sidebar) con la altura, el radio, la profundidad, el foco, el hover y el movimiento de la dirección, medidos contra ella antes de que veas el diff, y el momento héroe de cada pantalla clave como componente de tu stack.
 - `DESIGN.md`: el sistema elegido con todos sus valores, las clases de cada componente, por qué encaja con tu producto, tus notas de cada ronda y reglas de qué hacer y qué no, medidas en px y roles, para que el trabajo futuro sea consistente.
 
 No se escribe nada fuera de `.vitrina/` hasta que ves el diff: `apply` prepara los archivos e imprime el diff primero, y escribe solo cuando confirmas, exactamente lo que viste. También lista los componentes que todavía tienen colores o tamaños fijos en el código, y los botones y campos con una altura propia donde se usan. Después revisa tus páginas reales en el servidor de desarrollo, por URL, con las mismas revisiones renderizadas del filtro (pasa una cookie de sesión para las páginas que piden iniciar sesión).

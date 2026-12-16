@@ -11,9 +11,9 @@
  */
 
 /** The components the pass covers, by the file name the project gives them. */
-export const COMPONENTS = ['button', 'card', 'badge', 'input', 'select', 'tabs', 'table', 'sidebar'];
+export const COMPONENTS = ['button', 'card', 'badge', 'input', 'select', 'tabs', 'toggle', 'table', 'sidebar'];
 
-const COMPONENT_FILE = /(?:^|\/)components\/(?:[^/]+\/)*(button|card|badge|input|select|tabs|table|sidebar)\.(tsx|jsx|vue|svelte|astro)$/;
+const COMPONENT_FILE = /(?:^|\/)components\/(?:[^/]+\/)*(button|card|badge|input|select|tabs|toggle|table|sidebar)\.(tsx|jsx|vue|svelte|astro)$/;
 const TEST_FILE = /(^|\/)(tests?|__tests__|e2e|stories)\/|\.(test|spec|stories)\.[cm]?[jt]sx?$/;
 
 /** The project's file for each component: one named after it under a components folder, `ui/` first. */
@@ -70,6 +70,7 @@ const STATE = {
   active: ['active', ':active'],
   selected: ['data-[state=selected]', '[data-state="selected"]'],
   current: ['aria-selected', '[aria-selected="true"]'],
+  pressed: ['aria-pressed', '[aria-pressed="true"]'],
   item: ['data-[active=true]', '[data-active="true"]'],
   placeholder: ['placeholder', '::placeholder'],
 };
@@ -133,6 +134,10 @@ export function componentRecipes(tokens, v, { monoFigures = false } = {}) {
     { kind: 'input', name: 'Input', parts: [['Field', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), A.fg('text'), on('placeholder', A.fg('text-subtle')), A.shadow(null), A.motion(), A.focus()]]] },
     { kind: 'select', name: 'Select', parts: [['Trigger', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), A.fg('text'), A.shadow(null), A.motion(), A.focus()]]] },
     { kind: 'tabs', name: 'Tabs', parts: tabs },
+    { kind: 'toggle', name: 'Toggle', parts: [
+      ['Base', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.text('sm'), A.weight(500), A.fg('text-muted'), on('hover', A.bg('surface-2')), on('hover', A.fg('text')), A.motion(), A.focus()]],
+      ['Pressed', [on('pressed', A.bg('accent-soft')), on('pressed', A.fg('accent-text'))]],
+    ] },
     { kind: 'table', name: 'Table', parts: [
       ['Header cell', [A.h('row-h'), A.px('control-px'), A.text('xs'), A.weight(500), A.fg('text-muted'), A.bg('surface-2')]],
       ['Row', [A.border('border', 'b'), on('hover', A.bg('surface-2')), on('selected', A.bg('accent-soft'))]],
@@ -279,10 +284,18 @@ const CHECKS = {
   input: { height: 'control-h', padding: 'control-px', focus: true, motion: true, radius: 'md' },
   select: { height: 'control-h', padding: 'control-px', focus: true, motion: true, radius: 'md', part: 'SelectTrigger' },
   tabs: { height: 'control-h', focus: true, motion: true, radius: 'md' },
+  toggle: { height: 'control-h', padding: 'control-px', selected: true, focus: true, motion: true, radius: 'md' },
   badge: { motion: true, radius: 'sm' },
   card: { card: true, pad: 'pad-card', radius: 'lg' },
-  table: { height: 'row-h', selected: 'selected', figures: true, motion: true, radius: 'md' },
-  sidebar: { width: 'sidebar', selected: 'item', focus: true, motion: true, radius: 'md' },
+  table: { height: 'row-h', selected: true, figures: true, motion: true, radius: 'md' },
+  sidebar: { width: 'sidebar', selected: true, focus: true, motion: true, radius: 'md' },
+};
+
+/** How each component marks its selected state, and what the check calls it. */
+const SELECTION = {
+  table: { what: 'selected row', marks: /^(data-\[state=selected\]|aria-selected)$/, mark: 'data-[state=selected]' },
+  sidebar: { what: 'selected item', marks: /^(data-\[active=true\]|data-active|aria-\[current=page\])$/, mark: 'data-[active=true]' },
+  toggle: { what: 'pressed toggle', marks: /^(aria-pressed|data-pressed|data-\[pressed\]|data-\[state=on\])$/, mark: 'aria-pressed' },
 };
 
 /**
@@ -310,7 +323,7 @@ export function checkComponent(kind, whole, { tokens, vocab, monoFigures = false
   const variantOf = (x) => (x.plain ? '' : x.token.slice(0, x.token.length - x.utility.length));
 
   // Size: the default size of a cva component, else the component's own classes.
-  const sized = kind === 'button' ? classesOf(cvaEntry(text, 'size', 'default') ?? '') : [];
+  const sized = kind === 'button' || kind === 'toggle' ? classesOf(cvaEntry(text, 'size', 'default') ?? '') : [];
   const sizeClasses = sized.length ? sized : classes;
   if (rule.height && d[rule.height] !== undefined) {
     const heights = prefer(measured(sizeClasses, /^(?:h|size)-(.+)$/));
@@ -376,13 +389,13 @@ export function checkComponent(kind, whole, { tokens, vocab, monoFigures = false
     if (faded.length) add('Hover', `the accent hovers by opacity (${list(faded)})`, `hover:bg-${vocab.color('accent-hover')}`);
   }
   if (rule.selected) {
+    const { what, marks, mark } = SELECTION[kind];
     const soft = vocab.colors('accent-soft');
-    const marks = kind === 'table' ? /^(data-\[state=selected\]|aria-selected)$/ : /^(data-\[active=true\]|data-active|aria-\[current=page\])$/;
     const picks = classes.filter((c) => c.variants.some((x) => marks.test(x)) && /^bg-/.test(c.utility));
     const off = picks.filter((c) => !soft.includes(c.utility.slice(3))).map((c) => c.token);
-    const fix = `${kind === 'table' ? 'data-[state=selected]' : 'data-[active=true]'}:bg-${soft[0]}`;
-    if (off.length) add('Selection', `the selected ${kind === 'table' ? 'row' : 'item'} takes ${list(off)}; the direction selects with accent-soft`, fix);
-    else if (!picks.length) add('Selection', `no background for the selected ${kind === 'table' ? 'row' : 'item'}`, fix);
+    const fix = `${mark}:bg-${soft[0]}`;
+    if (off.length) add('Selection', `the ${what} takes ${list(off)}; the direction selects with accent-soft`, fix);
+    else if (!picks.length) add('Selection', `no background for the ${what}`, fix);
   }
   if (rule.figures && !classes.some((c) => c.utility === 'tabular-nums')) add('Figures', 'no tabular-nums: digits do not line up from row to row', `tabular-nums${monoFigures ? ' font-mono' : ''}`);
 
@@ -409,8 +422,8 @@ export function checkComponent(kind, whole, { tokens, vocab, monoFigures = false
 // Call sites: a control sized by hand where it is used
 // ---------------------------------------------------------------------------
 
-/** The element each sized component is written as where it is used. */
-const CONTROL_TAGS = { button: 'Button', input: 'Input', select: CHECKS.select.part };
+/** The elements each sized component is written as where it is used. */
+const CONTROL_TAGS = { button: ['Button'], input: ['Input'], select: [CHECKS.select.part], toggle: ['Toggle', 'ToggleGroupItem'] };
 const CALL_FILE = /\.(tsx|jsx)$/;
 // A fixed height, with or without a variant: h-8, h-[38px], sm:h-10. h-auto, h-full and h-fit follow the content.
 const FIXED_HEIGHT = /^(?:[\w-]+:|\[[^\]]+\]:)*h-(?:\d+(?:\.\d+)?|px|\[[^\]]+\])$/;
@@ -432,12 +445,12 @@ function tagFrom(text, start) {
 }
 
 /**
- * Where a Button, Input or SelectTrigger gets a fixed height in the file that uses it, so the
+ * Where a Button, Input, SelectTrigger, Toggle or ToggleGroupItem gets a fixed height in the file that uses it, so the
  * control height does not reach it: [{ line, component, classes }]. `kinds` are the components
  * the project has (findComponents); the component files themselves are not call sites.
  */
 export function sizedControls(text, kinds = Object.keys(CONTROL_TAGS)) {
-  const tags = kinds.map((k) => CONTROL_TAGS[k]).filter(Boolean);
+  const tags = kinds.flatMap((k) => CONTROL_TAGS[k] ?? []);
   if (!tags.length || !text) return [];
   const found = [];
   const open = new RegExp(`<(${tags.join('|')})(?=[\\s/>])`, 'g');

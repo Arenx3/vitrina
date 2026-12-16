@@ -125,19 +125,19 @@ In a Tailwind project apply measures each component's classes:
 
 | Check | Measured on | Needs |
 | --- | --- | --- |
-| Height | the default size of the button, the input, the select trigger, the tabs; table rows | `control-h`; `row-h` |
-| Padding | the default size of the button, the input, the select trigger (its start side counts); the card | `control-px` a side; `pad-card` |
+| Height | the default size of the button, the input, the select trigger, the tabs, the toggle; table rows | `control-h`; `row-h` |
+| Padding | the default size of the button, the input, the select trigger (its start side counts), the toggle; the card | `control-px` a side; `pad-card` |
 | Width | the sidebar's `SIDEBAR_WIDTH` | `sidebar` |
 | Radius | every component | only the direction's radii, or a value built on a radius token |
 | Depth | the card | `shadow-1` (`one-shadow`, `layered`), or a 1 px border or ring and no shadow (`borders`) |
 | Depth | every other component | none of Tailwind's own shadows; no shadow at all unless the depth is `layered`. A line drawn with an inset or unblurred shadow is not depth |
-| Focus | the button, the input, the select trigger, the tabs, the sidebar | a 2 px ring in the focus role, never faded |
+| Focus | the button, the input, the select trigger, the tabs, the toggle, the sidebar | a 2 px ring in the focus role, never faded |
 | Hover | the button | the accent hovers to `accent-hover`, never by opacity |
-| Selection | table rows, sidebar items | `accent-soft` |
+| Selection | table rows, sidebar items, a pressed toggle | `accent-soft` |
 | Figures | the table | `tabular-nums` |
 | Motion | every component with a transition | one of the direction's durations and `ease-out`; never `transition-all` |
 
-A select is measured on its trigger alone: the classes of the outer element of `SelectTrigger`. Its menu is an overlay and keeps its shadow, and the icons inside the trigger are not its height. A default size written as a variant (`data-[size=default]:h-8`) is the one measured, and the fix keeps that variant.
+A select is measured on its trigger alone: the classes of the outer element of `SelectTrigger`. Its menu is an overlay and keeps its shadow, and the icons inside the trigger are not its height. A default size written as a variant (`data-[size=default]:h-8`) is the one measured, and the fix keeps that variant. A toggle is measured in `toggle.tsx`, whose variants a toggle group reuses: the default size of its `cva`, and its pressed state (`aria-pressed`, `data-pressed`, `data-[state=on]`).
 
 Elsewhere the Components section of `DESIGN.md` is CSS, and the port is checked by reading it against that section.
 
@@ -153,7 +153,7 @@ Elsewhere the Components section of `DESIGN.md` is CSS, and the port is checked 
 | Color | every role in light and dark, the name to use in code, and what the role is for |
 | Type, Space and density, Shape and depth, Motion | every token value |
 | Rules | do and don't, written from the direction's own values: control and row heights, gaps, the type steps, where shadows go, where the accent goes; then the recipe's build notes, with a warning when the direction moved axes away from the recipe |
-| Components | the classes (Tailwind) or CSS of the button, card, badge, input, select, tabs, table and sidebar, part by part, on the project's names; then the recipe's Craft bullets |
+| Components | the classes (Tailwind) or CSS of the button, card, badge, input, select, tabs, toggle, table and sidebar, part by part, on the project's names; then the recipe's Craft bullets |
 | Screens | each key screen with its file, the recipe's layout for its archetype and its hero moment, and the patterns the hero moments use |
 | Tokens in code | the format and file, and the table of names mapped onto the project's |
 
@@ -175,7 +175,7 @@ Each of these changes a project file: show its diff and wait for confirmation, a
 
 Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values in px or rem (`text-[13px]`, `text-[0.8rem]`, `bg-[#fff]`; `em` is left out, since tracking in `em` follows the font), with counts and line numbers. Declarations of custom properties, comment lines, test files, translation files (`i18n/`, `locales/`) and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking.
 
-Then list the controls sized by hand where they are used: a `Button`, `Input` or `SelectTrigger` with a fixed height class at the call site (`<Input className="h-8">`, `sm:h-10`, `h-[38px]`), with file and line. The component pass sets the control height in the component; a call site that fixes its own height keeps it, so one form ends up with fields and buttons of different heights. Offer to remove the class so the control height applies; keep one only where a dense inline editor needs it, and say so. `h-auto`, `h-full` and `h-fit` follow the content and are not listed.
+Then list the controls sized by hand where they are used: a `Button`, `Input`, `SelectTrigger`, `Toggle` or `ToggleGroupItem` with a fixed height class at the call site (`<Input className="h-8">`, `sm:h-10`, `h-[38px]`), with file and line. The component pass sets the control height in the component; a call site that fixes its own height keeps it, so one form ends up with fields and buttons of different heights. Offer to remove the class so the control height applies; keep one only where a dense inline editor needs it, and say so. `h-auto`, `h-full` and `h-fit` follow the content and are not listed.
 
 ## Check the real screens
 
