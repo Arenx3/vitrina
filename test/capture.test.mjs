@@ -376,10 +376,14 @@ describe('in a browser', { skip: executable ? false : 'no Chromium-based browser
     writeFileSync(file, `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;font:16px/1.5 sans-serif">
 <p style="text-align:center;max-width:420px;margin:0 auto">${para}</p>
 <button type="button" aria-label="Cerrar" style="width:16px;height:16px;padding:0"></button>
+<article style="position:relative;width:280px;padding:16px;border:1px solid #e4e4e7"><a href="#fernanda" style="display:block;font-size:12px;line-height:16px">Fernanda Ruiz</a><p style="margin:4px 0 0">Entrevista · 4 de 5</p></article>
+<style>article a::after { content: ''; position: absolute; inset: 0; }</style>
 <div style="width:640px">Tabla de candidatos</div>
 <script>throw new Error('preview broke');</script></body></html>`);
     await page.load(file, { viewport: 'desktop' });
-    assert.deepEqual(checks(judgeProbe(await page.probe(), { viewport: 'desktop' })).sort(), ['Everything centered', 'Tiny targets']);
+    const probed = await page.probe();
+    assert.deepEqual(probed.targets.map((t) => t.name), ['Cerrar'], 'a stretched link is as big as the card it covers');
+    assert.deepEqual(checks(judgeProbe(probed, { viewport: 'desktop' })).sort(), ['Everything centered', 'Tiny targets']);
     assert.match(page.errors()[0], /preview broke/);
     await page.load(file, { viewport: 'mobile' });
     assert.ok(checks(judgeProbe(await page.probe(), { viewport: 'mobile' })).includes('Horizontal overflow'));
