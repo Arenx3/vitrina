@@ -469,7 +469,7 @@ describe('findHardcoded', () => {
   it('counts raw colors, palette classes and arbitrary values outside the tokens, not copy or comments', () => {
     const { root } = project('tailwind-v4', {
       extra: {
-        'src/Badge.tsx': 'export const Badge = () => <span className="bg-blue-500 text-[13px] rounded-[6px]" style={{ color: "#b45309" }}>!</span>;\nconst ok = "bg-accent text-text";\n',
+        'src/Badge.tsx': 'export const Badge = () => <span className="bg-blue-500 text-[13px] rounded-[6px]" style={{ color: "#b45309" }}>!</span>;\nconst ok = "bg-accent text-text";\nexport const Tag = () => <b className="text-[0.8rem] leading-[1.15] tracking-[0.02em] h-[.5rem]">?</b>;\n',
         'src/panel.css': '.panel {\n  --local: #fff;\n  color: rgb(10 20 30);\n  background: oklch(var(--x));\n}\n',
         'src/Badge.test.tsx': 'const c = "#ffffff";\n',
         'tailwind.config.js': "module.exports = { theme: { colors: { brand: '#1d4ed8' } } };\n",
@@ -479,10 +479,10 @@ describe('findHardcoded', () => {
     });
     const found = findHardcoded(root, { exclude: ['src/app.css'] });
     assert.deepEqual(found.files.map((f) => [f.file, f.count, f.kinds, f.lines]), [
-      ['src/Badge.tsx', 4, { color: 1, palette: 1, arbitrary: 2 }, [1]],
+      ['src/Badge.tsx', 6, { color: 1, palette: 1, arbitrary: 4 }, [1, 3]],
       ['src/panel.css', 1, { color: 1, palette: 0, arbitrary: 0 }, [3]],
     ]);
-    assert.equal(found.total, 5);
+    assert.equal(found.total, 7);
   });
 });
 
