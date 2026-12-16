@@ -503,6 +503,18 @@ const PROBE = `(() => {
         h = Math.max(h, lr.height);
       }
     }
+    // A stretched link: an absolutely positioned ::before or ::after makes the box it covers clickable.
+    for (const pseudo of ['::before', '::after']) {
+      const p = getComputedStyle(el, pseudo);
+      if (p.position !== 'absolute' || p.content === 'none' || p.content === 'normal') continue;
+      let cb = s.position === 'static' ? el.parentElement : el;
+      while (cb && getComputedStyle(cb).position === 'static') cb = cb.parentElement;
+      if (!cb) continue;
+      const px = (v) => (v.endsWith('px') ? parseFloat(v) : null);
+      const span = (size, a, b, own) => (px(a) !== null && px(b) !== null ? size - px(a) - px(b) : px(own) ?? 0);
+      w = Math.max(w, span(cb.clientWidth, p.left, p.right, p.width));
+      h = Math.max(h, span(cb.clientHeight, p.top, p.bottom, p.height));
+    }
     if (w < 24 || h < 24) out.targets.push({ tag: el.tagName.toLowerCase(), name: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('type') || '').trim().slice(0, 40), w: Math.round(w), h: Math.round(h) });
   }
   // Sideways scrollers: a static view shows only what fits, so a table's hidden columns and a

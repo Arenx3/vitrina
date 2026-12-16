@@ -60,7 +60,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | Silent icon button | a `button` or `a` without text content, `aria-label` or `aria-labelledby` | block | a label; a tooltip for sighted users too |
 | Removed focus | `outline: none` or `outline: 0` without a `:focus-visible` rule on the same element | block | the focus ring in [states.md](states.md) |
 | Hover-only action | an element hidden at rest and shown only on `:hover`, with no `:focus-within` or touch path | block | always visible, or reachable through a menu |
-| Tiny targets | an interactive element smaller than 24 × 24 px | block | sizes from [layout.md](layout.md) |
+| Tiny targets | an interactive element whose hit area is smaller than 24 × 24 px; a checkbox counts its label, a stretched link the box its `::after` covers, and a link inside running text is exempt | block | sizes from [layout.md](layout.md) |
 
 ## Mobile at 390 px
 
