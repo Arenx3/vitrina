@@ -19,6 +19,13 @@
 3. Fix every line under "Text under 4.5:1" first (see [Text contrast](#text-contrast)) and run step 1 again. Then show the user the diff, every file, as printed, the port included. Point out each line of the to-do list and any `Note:` line, such as a gate report that did not pass.
 4. Wait for the user to confirm. Then run `node scripts/apply.mjs --write`: it writes exactly the staged files, and refuses when a target changed after the diff was printed. In that case run step 1 again and show the new diff.
 
+Every write is recorded in `.vitrina/applied.json`: the value apply put on each declared token, per stylesheet and mode, and the hash of each file it wrote. When apply runs again, after a `refine` or a new pick, the project's later work stays:
+
+- A token whose value in the project differs from the one apply last wrote keeps the project's value. The to-do list names it with both values; set the direction's by hand if the user wants it.
+- A port file that is exactly what apply last wrote, when the project has changed that file since, is left out and named in the to-do list. The component is measured as the project has it. To carry the direction into it again, copy the current file into the port and change it there.
+
+The values inside the Vitrina block are apply's own and are always rewritten.
+
 | Situation | Option |
 | --- | --- |
 | the user said which direction in chat instead of picking in the gallery | `--direction <id>`, with `--from <run>` if it is not in the latest run |

@@ -117,6 +117,7 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
         <screen>.<state>.html   loading, empty and error variants
         port/             the component pass: project files at their paths, staged by apply
     002-refine/
+  applied.json            what --write put in the project: token values and file hashes, so the next apply keeps later changes
   apply/
     plan.json             the files apply staged, with the hash of each target as diffed
     files/                the staged copies; --write copies them into the project
