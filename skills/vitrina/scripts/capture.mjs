@@ -305,11 +305,28 @@ export async function launch(executable = findBrowser()) {
     const { sessionId } = await devtools.send('Target.attachToTarget', { targetId, flatten: true });
     const send = (method, params, timeout) => devtools.send(method, params, sessionId, timeout);
     const errors = [];
+    // Requests in flight, so a running app's page is judged once its data has arrived. A stream
+    // (EventSource) never finishes, so it does not count.
+    const inflight = new Set();
+    let traffic = Date.now();
     devtools.listeners.add((msg) => {
-      if (msg.sessionId === sessionId && msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? msg.params.exceptionDetails?.text ?? 'script error');
+      if (msg.sessionId !== sessionId) return;
+      if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? msg.params.exceptionDetails?.text ?? 'script error');
+      else if (msg.method === 'Network.requestWillBeSent' && msg.params.type !== 'EventSource') {
+        inflight.add(msg.params.requestId);
+        traffic = Date.now();
+      } else if (msg.method === 'Network.loadingFinished' || msg.method === 'Network.loadingFailed') {
+        inflight.delete(msg.params.requestId);
+        traffic = Date.now();
+      }
     });
     await send('Page.enable');
     await send('Runtime.enable');
+    await send('Network.enable');
+    const settled = async ({ quiet = 500, limit = 10000 } = {}) => {
+      const start = Date.now();
+      while (Date.now() - start < limit && (inflight.size > 0 || Date.now() - traffic < quiet)) await new Promise((r) => setTimeout(r, 50));
+    };
     const evaluate = async (expression) => {
       const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
@@ -321,14 +338,19 @@ export async function launch(executable = findBrowser()) {
      * `theme: null` is for pages that do not follow Vitrina's data-theme convention: the system
      * preference is light and the page's own markup decides the rest.
      */
-    async function load(file, { theme = 'light', viewport = 'desktop', width, height } = {}) {
+    async function load(file, { theme = 'light', viewport = 'desktop', width, height, cookies = [] } = {}) {
       const size = width ? { width, height } : VIEWPORTS[viewport];
+      const live = isUrl(file);
       errors.length = 0;
       await send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: viewport === 'mobile' });
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: theme ?? 'light' }] });
+      // A session cookie for the whole site: the app may send it to any of its paths (a refresh endpoint).
+      for (const { name, value } of cookies) await send('Network.setCookie', { name, value, url: new URL(file).origin, path: '/' });
       const loaded = devtools.waitFor('Page.loadEventFired', sessionId);
-      await send('Page.navigate', { url: pathToFileURL(file).href });
+      await send('Page.navigate', { url: live ? file : pathToFileURL(file).href });
       await loaded;
+      // A running app fetches its data after the load event: wait until its requests settle.
+      if (live) await settled();
       await evaluate(`(async () => {
         const style = document.createElement('style');
         style.textContent = '*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;caret-color:transparent!important}';
@@ -1132,6 +1154,18 @@ export async function captureDirection(page, dir, outDir, { screens = null, arch
 // Command line
 // ---------------------------------------------------------------------------
 
+/** A page of a running app rather than a preview file. */
+export function isUrl(target) {
+  return /^https?:\/\//i.test(target ?? '');
+}
+
+/** Where a running page's capture goes by default: `.vitrina/live/<path>.<theme>.<viewport>.png`. */
+export function liveShotPath(url, theme, viewport, cwd = process.cwd()) {
+  const { pathname } = new URL(url);
+  const name = pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60) || 'home';
+  return path.join(cwd, '.vitrina', 'live', `${name}.${theme}.${viewport}.png`);
+}
+
 export async function main(args, { log = console.log, error = console.error } = {}) {
   if (args.includes('--find')) {
     const found = findBrowser();
@@ -1140,21 +1174,24 @@ export async function main(args, { log = console.log, error = console.error } = 
     return found ? 0 : 1;
   }
   const get = (flag, fallback) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : fallback);
-  const file = args.find((a, i) => !a.startsWith('--') && !['--theme', '--viewport', '--out'].includes(args[i - 1]));
+  const valued = ['--theme', '--viewport', '--out', '--cookie'];
+  const file = args.find((a, i) => !a.startsWith('--') && !valued.includes(args[i - 1]));
   const theme = get('--theme', 'light');
   const viewport = get('--viewport', 'desktop');
-  if (!file || !existsSync(file) || !['light', 'dark'].includes(theme) || !VIEWPORTS[viewport]) {
-    error('Usage: node scripts/capture.mjs --find\n       node scripts/capture.mjs <preview.html> [--theme light|dark] [--viewport desktop|mobile] [--out shot.png]');
+  const live = isUrl(file);
+  const cookies = args.flatMap((a, i) => (a === '--cookie' && args[i + 1]?.includes('=') ? [args[i + 1]] : [])).map((c) => ({ name: c.slice(0, c.indexOf('=')), value: c.slice(c.indexOf('=') + 1) }));
+  if (!file || (!live && !existsSync(file)) || !['light', 'dark'].includes(theme) || !VIEWPORTS[viewport]) {
+    error('Usage: node scripts/capture.mjs --find\n       node scripts/capture.mjs <preview.html> [--theme light|dark] [--viewport desktop|mobile] [--out shot.png]\n       node scripts/capture.mjs <url> [--theme light|dark] [--viewport desktop|mobile] [--cookie name=value]... [--out shot.png]');
     return 1;
   }
-  const out = path.resolve(get('--out', file.replace(/\.html$/, `.${theme}.${viewport}.png`)));
+  const out = path.resolve(get('--out', live ? liveShotPath(file, theme, viewport) : file.replace(/\.html$/, `.${theme}.${viewport}.png`)));
   const browser = await launch();
   try {
     const page = await browser.open();
-    await page.load(path.resolve(file), { theme, viewport });
+    await page.load(live ? file : path.resolve(file), { theme, viewport, cookies });
     await page.screenshot(out);
-    const state = /\.(loading|empty|error)\.html$/.exec(file)?.[1] ?? 'default';
-    const findings = judgeProbe(await page.probe(), { file: path.basename(file), theme, viewport, state });
+    const state = live ? 'default' : /\.(loading|empty|error)\.html$/.exec(file)?.[1] ?? 'default';
+    const findings = judgeProbe(await page.probe(), { file: live ? new URL(file).pathname : path.basename(file), theme, viewport, state });
     log(`${browser.browser}: ${out}`);
     for (const f of findings) log(`  ${f.level.padEnd(5)} ${f.check} · ${f.detail}`);
     for (const message of page.errors()) log(`  warn  Script error · ${message}`);

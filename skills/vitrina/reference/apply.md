@@ -11,6 +11,7 @@
 - [Component pass](#component-pass)
 - [DESIGN.md](#designmd)
 - [After writing](#after-writing)
+- [Check the real screens](#check-the-real-screens)
 
 ## Run it
 
@@ -173,3 +174,14 @@ The to-do list names what the script does not change itself:
 Each of these changes a project file: show its diff and wait for confirmation, as for the files the script wrote.
 
 Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values in px or rem (`text-[13px]`, `text-[0.8rem]`, `bg-[#fff]`; `em` is left out, since tracking in `em` follows the font), with counts and line numbers. Declarations of custom properties, comment lines, test files, translation files (`i18n/`, `locales/`) and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking.
+
+## Check the real screens
+
+The previews show the direction; the project's own pages, with its data and its layout code, are what ship. With the dev server running, capture each key screen by URL, at desktop and mobile:
+
+```
+node scripts/capture.mjs http://localhost:5173/jobs --viewport mobile
+node scripts/capture.mjs http://localhost:5173/settings/team --cookie session=<value>
+```
+
+It loads the page, waits until its requests settle (an app fetches its data after the load event), saves the screenshot in `.vitrina/live/`, and prints the same rendered findings the gate reports for a preview: overflow, cut-off chrome, hidden columns, tiny targets, clipped text and the rest. A page behind a sign-in needs the session: pass its cookie with `--cookie name=value` (repeatable), copied from the browser where the user is signed in; ask for it, never for a password. `--theme dark` sets the system preference; an app that keeps its own theme switch shows the mode it has stored. Fix what blocks, show each fix as a diff, and capture again.
