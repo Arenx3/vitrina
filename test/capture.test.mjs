@@ -403,7 +403,7 @@ ${css}
 <header><nav aria-label="Principal"><ul class="tabs"><li><a href="#">Catálogo</a></li><li><a href="#">Orígenes</a></li><li><a href="#">Suscripción</a></li><li><a href="#">Cuenta</a></li></ul></nav></header>
 <main>${body}<div class="spacer"></div><button class="buy" type="button">Añadir a la cesta</button></main></body></html>`;
     const cells = (n, tag, words) => Array.from({ length: n }, (_, i) => `<${tag}>${words[i % words.length]}</${tag}>`).join('');
-    const table = (n) => `<div class="wrap"><table><thead><tr>${cells(n, 'th', ['Café', 'Origen', 'Tueste', 'Proceso', 'Altitud', 'Precio', 'Stock'])}</tr></thead><tbody><tr>${cells(n, 'td', ['Konga', 'Etiopía', 'Claro', 'Lavado', '2.050 m', '14,50 €', '32'])}</tr></tbody></table></div>`;
+    const table = (n) => `<div class="wrap"><table><thead><tr>${cells(n, 'th', ['Café', 'Origen', 'Tueste', 'Proceso', 'Altitud', 'Precio', 'Stock'])}</tr></thead><tbody><tr><th colspan="${n}" scope="colgroup">África</th></tr><tr>${cells(n, 'td', ['Konga', 'Etiopía', 'Claro', 'Lavado', '2.050 m', '14,50 €', '32'])}</tr></tbody></table></div>`;
 
     const bad = path.join(sandbox, 'cut.html');
     writeFileSync(bad, page390('', `<p>Yirgacheffe Konga</p><h1>Yirgacheffe Konga</h1><div class="bag">Tueste medio · Etiopía</div>${table(4)}`));
@@ -416,7 +416,7 @@ ${css}
     const good = path.join(sandbox, 'fits.html');
     writeFileSync(good, page390(`.tabs { mask-image: linear-gradient(to right, #000 80%, transparent); }
 .bag { text-overflow: ellipsis; }
-th:first-child, td:first-child { position: sticky; left: 0; }
+tr > :first-child:not([colspan]) { position: sticky; left: 0; }
 .buy { position: sticky; bottom: 16px; }`, `<p>Etiopía · Tueste claro</p><h1>Yirgacheffe Konga</h1><div class="bag">Tueste medio · Etiopía</div>${table(7)}`));
     await page.load(good, { viewport: 'mobile' });
     assert.deepEqual(judgeProbe(await page.probe(), { viewport: 'mobile' }).filter((f) => MOBILE_CHECKS.includes(f.check)), []);
@@ -488,6 +488,9 @@ aside li { padding: 8px 16px; }
     assert.equal(judgeProbe(top, { viewport: 'desktop' }).filter((f) => f.check === 'Crowded top bar').length, 1);
     const side = await load(`<aside><nav aria-label="Principal"><ul>${links}</ul></nav></aside><main style="margin-left: 240px; padding: 24px"><h1>Vacantes</h1></main>`);
     assert.equal(side.topNav, null);
+    const sections = ['Equipo', 'Pipeline', 'Correos', 'Sinónimos', 'Privacidad', 'Bitácora'].map((a) => `<li><a href="#${a}">${a}</a></li>`).join('');
+    const tabs = await load(`<aside><nav aria-label="Principal"><ul>${links}</ul></nav></aside><main style="margin-left: 240px; padding: 24px"><nav aria-label="Configuración"><ul style="display: flex; gap: 24px">${sections}</ul></nav><h1>Equipo</h1></main>`);
+    assert.equal(tabs.topNav, null, 'the section tabs of one page are not the top bar');
     assert.ok(side.surfaces.some((b) => b.nav && b.w === 240), 'the sidebar is marked as navigation');
     assert.ok(side.blocks.some((b) => b.nav) && side.blocks.some((b) => !b.nav), 'its links are navigation, the title is not');
   });
