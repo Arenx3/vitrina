@@ -888,7 +888,8 @@ const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|<!--)/;
 const HEX = /(^|[\s'"`:(,[=])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])/g;
 const COLOR_FN = /\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*(?!var\()[\d.]/g;
 const PALETTE = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|placeholder|accent|caret|decoration|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)\b/g;
-const ARBITRARY = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|p[xytrbl]?|m[xytrbl]?|gap|rounded|h|w|leading|tracking|size|min-h|min-w|max-h|max-w)-\[(?:#|rgba?\(|hsla?\(|oklch\(|\d+(?:\.\d+)?px)/g;
+// Arbitrary values in px or rem; em stays out, since tracking and offsets in em follow the font on purpose.
+const ARBITRARY = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|p[xytrbl]?|m[xytrbl]?|gap|rounded|h|w|leading|tracking|size|min-h|min-w|max-h|max-w)-\[(?:#|rgba?\(|hsla?\(|oklch\(|(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem))/g;
 
 /** The raw colors, palette classes and arbitrary values in one source file: { file, count, kinds, lines }, or null. */
 export function hardcodedIn(text, rel) {
