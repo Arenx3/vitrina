@@ -175,6 +175,8 @@ Each of these changes a project file: show its diff and wait for confirmation, a
 
 Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values in px or rem (`text-[13px]`, `text-[0.8rem]`, `bg-[#fff]`; `em` is left out, since tracking in `em` follows the font), with counts and line numbers. Declarations of custom properties, comment lines, test files, translation files (`i18n/`, `locales/`) and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking.
 
+Then list the controls sized by hand where they are used: a `Button`, `Input` or `SelectTrigger` with a fixed height class at the call site (`<Input className="h-8">`, `sm:h-10`, `h-[38px]`), with file and line. The component pass sets the control height in the component; a call site that fixes its own height keeps it, so one form ends up with fields and buttons of different heights. Offer to remove the class so the control height applies; keep one only where a dense inline editor needs it, and say so. `h-auto`, `h-full` and `h-fit` follow the content and are not listed.
+
 ## Check the real screens
 
 The previews show the direction; the project's own pages, with its data and its layout code, are what ship. With the dev server running, capture each key screen by URL, at desktop and mobile:

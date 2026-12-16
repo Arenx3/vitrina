@@ -7,9 +7,11 @@ import {
   componentRecipes,
   cvaEntry,
   findComponents,
+  findSizedControls,
   parseClass,
   partOf,
   recipeText,
+  sizedControls,
   vocabulary,
 } from '../skills/vitrina/scripts/components.mjs';
 import { BUTTON, BUTTON_PORTED, CARD, CARD_PORTED, SELECT, SELECT_PORTED, SIDEBAR, TABLE } from './helpers/components.mjs';
@@ -182,5 +184,42 @@ describe('component check', () => {
 
   it('measures nothing without Tailwind', () => {
     assert.deepEqual(checkComponent('button', BUTTON, { tokens: recipe('ledger'), vocab: vocabulary(recipe('ledger')) }), []);
+  });
+});
+
+describe('controls sized where they are used', () => {
+  const PAGE = [
+    'export function Availability() {',
+    '  return (',
+    '    <form>',
+    '      <Input',
+    '        value={zone}',
+    '        onChange={(event) => setZone(event.target.value)}',
+    '        className="h-8 w-64"',
+    '      />',
+    '      <Button className={cn("sm:h-10 px-2", wide && "h-auto")} onClick={() => save()}>Guardar</Button>',
+    '      <SelectTrigger className="h-full" />',
+    '      <Inputs className="h-8" />',
+    "      <Input className='h-[38px]' />",
+    '      <Badge className="h-6" />',
+    '    </form>',
+    '  )',
+    '}',
+  ].join('\n');
+
+  it('finds a fixed height on a Button, Input or SelectTrigger, past arrow functions in its props', () => {
+    assert.deepEqual(sizedControls(PAGE), [
+      { line: 4, component: 'Input', classes: ['h-8'] },
+      { line: 9, component: 'Button', classes: ['sm:h-10'] },
+      { line: 12, component: 'Input', classes: ['h-[38px]'] },
+    ]);
+    assert.deepEqual(sizedControls(PAGE, ['button']), [{ line: 9, component: 'Button', classes: ['sm:h-10'] }], 'only the components the project has');
+  });
+
+  it("reads every file that uses them except the components' own and tests", () => {
+    const files = { 'src/pages/availability.tsx': PAGE, 'src/components/ui/input.tsx': '<Input className="h-8" />', 'src/pages/availability.test.tsx': PAGE, 'src/styles.css': '.x { height: 8px }' };
+    const found = findSizedControls(Object.keys(files), (rel) => files[rel], { button: 'src/components/ui/button.tsx', input: 'src/components/ui/input.tsx' });
+    assert.deepEqual(found.map((f) => `${f.file}:${f.line} ${f.component}`), ['src/pages/availability.tsx:4 Input', 'src/pages/availability.tsx:9 Button', 'src/pages/availability.tsx:12 Input']);
+    assert.deepEqual(findSizedControls(Object.keys(files), (rel) => files[rel], { card: 'src/components/ui/card.tsx' }), [], 'no control components, nothing to check');
   });
 });
