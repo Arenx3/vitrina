@@ -522,6 +522,28 @@ describe('planApply, stage and write', () => {
     assert.deepEqual(planApply(root).files, []);
   });
 
+  it('applying again keeps the values the project changed after the last write', () => {
+    const { root } = project('shadcn-v4');
+    stagePlan(root, planApply(root));
+    writeStaged(root);
+    const record = JSON.parse(read(root, '.vitrina/applied.json'));
+    const wrote = record.tokens['app/globals.css']['dark --primary'];
+    assert.ok(wrote, 'the dark primary apply wrote is on record');
+    assert.ok(record.files['app/globals.css'] && record.files['DESIGN.md']);
+
+    // The team darkens the dark primary to carry light text.
+    const css = read(root, 'app/globals.css');
+    const dark = css.indexOf('.dark');
+    const at = css.indexOf(`--primary: ${wrote};`, dark);
+    assert.ok(at > dark);
+    writeFileSync(path.join(root, 'app/globals.css'), css.slice(0, at) + '--primary: oklch(0.53 0.12 245);' + css.slice(at + `--primary: ${wrote};`.length));
+
+    const again = planApply(root);
+    assert.deepEqual(again.files.map((f) => f.path), [], 'nothing to undo');
+    const kept = again.todo.find((t) => t.includes('changed in the project after apply wrote'));
+    assert.equal(kept, `One value was changed in the project after apply wrote it, so it stays: \`--primary\` (dark) keeps oklch(0.53 0.12 245), where apply wrote ${wrote}. To take the direction's value, set it by hand.`);
+  });
+
   it('loads fonts the way the project does, and names the packages no font uses any more', () => {
     const { root } = project('shadcn-vite');
     const plan = planApply(root);
@@ -705,6 +727,24 @@ describe('component pass', () => {
     assert.match(doc, /\n### Craft\n\nThe details that make the components Ledger's own:\n\n- \*\*Hairline grid:\*\*/);
     assert.match(doc, /\n## Screens\n\n.+\n\n\| Screen \| File \| Layout \| Hero moment \|\n\| --- \| --- \| --- \| --- \|\n\| Candidate pipeline \| `app\/\(app\)\/jobs\/\[id\]\/pipeline\/page\.tsx` \| A full-width stage strip on top/);
     assert.match(doc, /\n- \*\*Stage strip:\*\* A pipeline or funnel/);
+  });
+
+  it('leaves out a port file apply already wrote when the project has changed it since', () => {
+    const { root, runId } = project('shadcn-v4', { extra: COMPONENT_FILES });
+    writePort(root, runId, { 'components/ui/button.tsx': BUTTON_PORTED, 'components/ui/card.tsx': CARD_PORTED });
+    stagePlan(root, planApply(root));
+    writeStaged(root);
+
+    // The project keeps building on the ported button; the card stays as apply wrote it.
+    writeFileSync(path.join(root, 'components/ui/button.tsx'), `${BUTTON_PORTED}\nexport const ICON_GAP = 6\n`);
+    const again = planApply(root);
+    assert.deepEqual(again.files.map((f) => f.path), [], 'the button keeps its new export');
+    assert.ok(again.todo.includes('.vitrina/runs/001-explore/ledger/port/components/ui/button.tsx is what apply wrote before, and the project has changed components/ui/button.tsx since, so it is left out. To port it again, copy the current file into the port and change it there.'));
+    assert.deepEqual(again.components.filter((c) => c.kind === 'button').map((c) => [c.ported, c.findings.length]), [[false, 0]], 'measured as the project has it');
+
+    // Ported again from the current file: staged like any port.
+    writePort(root, runId, { 'components/ui/button.tsx': `${BUTTON_PORTED}\nexport const ICON_GAP = 8\n` });
+    assert.deepEqual(planApply(root).files.map((f) => f.path), ['components/ui/button.tsx']);
   });
 
   it('stages the port with the tokens: component variants change, and the diff shows every change before it is written', () => {

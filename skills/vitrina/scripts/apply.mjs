@@ -445,9 +445,11 @@ function darkSelectorOf(css, info, brief) {
 
 /**
  * Maps the direction's tokens onto one stylesheet. Declared names get their value in place;
- * the rest go into the Vitrina block. Returns { text, mapping, todo }.
+ * the rest go into the Vitrina block. `applied` holds the values the last write put on declared
+ * names ("<mode> <name>": value): one the project has changed since keeps the project's value.
+ * Returns { text, mapping, todo, values, kept, … }, where values are the ones to record once written.
  */
-export function stylesheetFor(css, tokens, target, { info, brief = null, map = {}, label }) {
+export function stylesheetFor(css, tokens, target, { info, brief = null, map = {}, label, applied = {} }) {
   const before = css ?? '';
   // The previous Vitrina block is set aside behind a placeholder, so its names do not count as the project's.
   const old = findRegion(before, CSS_MARKS);
@@ -508,11 +510,25 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   }
 
   const written = new Set();
+  const values = {};
+  const kept = [];
+  const same = (a, b) => String(a).replace(/\s+/g, ' ').trim().toLowerCase() === String(b).replace(/\s+/g, ' ').trim().toLowerCase();
   for (const c of candidates) {
-    if (winners.get(`${c.mode} ${c.holder}`) !== c) continue;
+    const key = `${c.mode} ${c.holder}`;
+    if (winners.get(key) !== c) continue;
     const mine = (declared.get(c.holder) ?? []).filter((d) => d.mode === c.mode);
+    const value = formatLike(mine[0]?.value ?? (declared.get(c.holder) ?? [])[0]?.value, c.value);
+    // Changed by the project since apply wrote it: the project's value stays.
+    const wrote = applied[key];
+    if (mine.length && wrote !== undefined && !same(mine[0].value, wrote) && !same(mine[0].value, value)) {
+      kept.push({ mode: c.mode, name: c.holder, project: mine[0].value, wrote, direction: value });
+      values[key] = wrote;
+      written.add(c.holder);
+      continue;
+    }
+    values[key] = value;
     if (mine.length) for (const d of mine) edits.push({ start: d.start, end: d.end, value: formatLike(d.value, c.value) });
-    else add[c.mode].push([c.holder, formatLike((declared.get(c.holder) ?? [])[0]?.value, c.value)]);
+    else add[c.mode].push([c.holder, value]);
     written.add(c.holder);
     if (c.holder !== c.name && c.mode === 'light') mapping.push([c.name, c.holder]);
   }
@@ -585,7 +601,11 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   if (old) text = text.replace(HOLE, region);
   else if (region) text = putRegion(css === null ? null : text, region, CSS_MARKS);
   if (darkAt?.missing) todo.push(`The brief lists dark mode but the project has no switch for it: toggle the class "dark" on <html> to show the dark values.`);
-  return { text, mapping, todo, skipped, written: [...written], added: add.light.length + add.dark.length, replaced: edits.length };
+  if (kept.length) {
+    const each = kept.map((k) => `\`${k.name}\`${k.mode === 'dark' ? ' (dark)' : ''} keeps ${k.project}, where apply wrote ${k.wrote}${same(k.wrote, k.direction) ? '' : ` and the direction now has ${k.direction}`}`);
+    todo.push(`${kept.length === 1 ? 'One value was' : `${kept.length} values were`} changed in the project after apply wrote ${kept.length === 1 ? 'it' : 'them'}, so ${kept.length === 1 ? 'it stays' : 'they stay'}: ${each.join('; ')}. To take the direction's value, set it by hand.`);
+  }
+  return { text, mapping, todo, skipped, written: [...written], added: add.light.length + add.dark.length, replaced: edits.length, values, kept };
 }
 
 // ---------------------------------------------------------------------------
@@ -1045,6 +1065,9 @@ export function planApply(root, { from = null, direction = null, format = null, 
   const files = [];
   const todo = [];
   let mapping = [];
+  // What earlier writes put in the project: what the project changed since stays as it is.
+  const applied = readApplied(root);
+  let tokenValues = null;
 
   const current = (rel) => readText(path.join(root, rel));
   const stage = (rel, after, extra = {}) => {
@@ -1066,7 +1089,8 @@ export function planApply(root, { from = null, direction = null, format = null, 
     todo.push(`${target.file} follows the Design Tokens Community Group format: build platform files from it with the project's token tool.`);
   } else {
     const css = normalize(current(target.file));
-    const sheet = stylesheetFor(css, source.tokens, target, { info, brief, map, label });
+    const sheet = stylesheetFor(css, source.tokens, target, { info, brief, map, label, applied: applied.tokens[target.file] ?? {} });
+    tokenValues = { file: target.file, values: sheet.values };
     mapping = sheet.mapping;
     skipped = sheet.skipped;
     contrast = textContrast(sheet.text, { mapping: sheet.mapping, written: sheet.written });
@@ -1113,6 +1137,13 @@ export function planApply(root, { from = null, direction = null, format = null, 
     if (ownLower.has(f.rel.toLowerCase())) throw new Error(`${toPosix(path.relative(root, portDir))}/${f.rel} would replace a file apply writes itself: change the direction's tokens instead, and leave ${f.rel} to apply.`);
     const text = readText(path.join(portDir, ...f.rel.split('/')));
     if (text === null) continue;
+    // A port file apply already wrote, whose project file has changed since: writing it again would undo that work.
+    const now = current(f.rel);
+    const wrote = applied.files[f.rel];
+    if (wrote && now !== null && sha(now) !== wrote && sha(withEol(normalize(text), eolOf(now))) === wrote) {
+      todo.push(`${toPosix(path.relative(root, portDir))}/${f.rel} is what apply wrote before, and the project has changed ${f.rel} since, so it is left out. To port it again, copy the current file into the port and change it there.`);
+      continue;
+    }
     port.set(f.rel, text);
     stage(f.rel, normalize(text), { port: true });
   }
@@ -1142,6 +1173,7 @@ export function planApply(root, { from = null, direction = null, format = null, 
     source,
     target,
     label,
+    tokens: tokenValues,
     files: files.map((f) => ({ ...f, diff: unifiedDiff(normalize(f.before), normalize(f.after), f.path) })),
     mapping,
     contrast,
@@ -1164,6 +1196,13 @@ function recipeLooks(id) {
 }
 
 const applyDir = (root) => path.join(root, '.vitrina', 'apply');
+const appliedFile = (root) => path.join(root, '.vitrina', 'applied.json');
+
+/** What apply has written into the project: token values by stylesheet ("<mode> <name>") and file hashes. */
+export function readApplied(root) {
+  const record = readJson(appliedFile(root));
+  return { version: 1, tokens: record?.tokens ?? {}, files: record?.files ?? {} };
+}
 
 /** Saves the plan's files under .vitrina/apply/ with the hash of each target as it was diffed. */
 export function stagePlan(root, plan) {
@@ -1181,6 +1220,7 @@ export function stagePlan(root, plan) {
     direction: plan.source.id,
     format: plan.target.format,
     files: plan.files.map((f) => ({ path: f.path, kind: f.kind, before: sha(f.before), after: sha(f.after) })),
+    tokens: plan.tokens ?? null,
   };
   writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify(record, null, 2)}\n`);
   return dir;
@@ -1207,6 +1247,11 @@ export function writeStaged(root) {
     writeFileSync(target, text);
   }
   writeFileSync(path.join(dir, 'plan.json'), `${JSON.stringify({ ...plan, written: true }, null, 2)}\n`);
+  // Remember what was written, so the next apply can tell the project's own changes from its own.
+  const record = readApplied(root);
+  for (const f of plan.files) record.files[f.path] = f.after;
+  if (plan.tokens) record.tokens[plan.tokens.file] = { ...record.tokens[plan.tokens.file], ...plan.tokens.values };
+  writeFileSync(appliedFile(root), `${JSON.stringify(record, null, 2)}\n`);
   return plan.files.map((f) => f.path);
 }
 
