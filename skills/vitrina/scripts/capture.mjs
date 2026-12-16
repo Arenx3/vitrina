@@ -559,14 +559,21 @@ const PROBE = `(() => {
       out.primary = { name: first.textContent.replace(/\\s+/g, ' ').trim().slice(0, 40), top: Math.round(first.getBoundingClientRect().top + scrollY), pinned: actions.some(pinned) };
     }
   }
+  // Gaps between stacked siblings. Containers alike (same tag and classes, as the rows of a list are) give
+  // at most 3 together, so a long list of equal rows counts like one list, not like the whole page.
+  const given = new Map();
   for (const parent of document.body.querySelectorAll('*')) {
     if (hidden(parent) || parent.children.length < 3) continue;
     const kids = [...parent.children].filter((k) => visible(k) && !['absolute', 'fixed'].includes(getComputedStyle(k).position));
-    for (let i = 1; i < kids.length; i++) {
+    const kind = parent.tagName + ' ' + (parent.getAttribute('class') || '');
+    for (let i = 1; i < kids.length && (given.get(kind) ?? 0) < 3; i++) {
       const a = kids[i - 1].getBoundingClientRect();
       const b = kids[i].getBoundingClientRect();
       const gap = Math.round(b.top - a.bottom);
-      if (gap > 0 && Math.abs(b.left - a.left) < 2) out.gaps.push(gap);
+      if (gap > 0 && Math.abs(b.left - a.left) < 2) {
+        out.gaps.push(gap);
+        given.set(kind, (given.get(kind) ?? 0) + 1);
+      }
     }
   }
   // Design measures: text blocks, the hero moment, surfaces and the radii of controls, in page coordinates.

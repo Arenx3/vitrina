@@ -471,6 +471,29 @@ body { margin: 0; font: 16px/1.5 sans-serif; color: #18181b; background: #f4f4f5
     assert.match(found[0].detail, /^3 cards inside a card, e\.g\. <div> \d+×\d+ "Pide referencias" in a \d+×\d+ card/);
   });
 
+  it('weighs a long list of equal rows like one list when judging uniform spacing', async () => {
+    const file = path.join(sandbox, 'spacing.html');
+    const terms = ['Alemán', 'API', 'AutoCAD', 'AWS', 'Azure', 'B2B', 'CFDI', 'CI/CD', 'Contabilidad', 'CRM', 'CSS', 'Docker', 'Excel', 'Figma', 'Git', 'Kafka', 'Kubernetes', 'Python', 'React', 'SQL'];
+    const rows = terms.map((term) => `<li class="term"><b>${term}</b><span>Tema</span><span>sin alias</span></li>`).join('');
+    const html = (css) => `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; padding: 24px; font: 14px/1.5 sans-serif; color: #18181b; }
+ul { margin: 0; padding: 0; list-style: none; }
+.term { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-bottom: 1px solid #e4e4e7; }
+.head, .tools, .form { display: flex; flex-direction: column; }
+${css}
+</style></head><body><header class="head"><h1 style="margin:0">Sinónimos</h1><p style="margin:0">Palabras que para el screening son la misma habilidad.</p><p style="margin:0">58 términos</p></header>
+<div class="tools"><label>Buscar</label><input><button type="button">Agregar término</button></div>
+<form class="form"><label>Término</label><input><label>Alias</label><input></form><ul>${rows}</ul></body></html>`;
+    const spacing = async (css) => {
+      writeFileSync(file, html(css));
+      await page.load(file, { viewport: 'mobile' });
+      return judgeProbe(await page.probe(), { viewport: 'mobile' }).filter((f) => f.check === 'Uniform spacing');
+    };
+    assert.deepEqual(await spacing('.head { gap: 8px; } .tools { gap: 12px; } .form { gap: 16px; } body > * + * { margin-top: 32px; }'), [], 'the rows of one list are one vote');
+    const flat = await spacing('.head, .tools, .form { gap: 6px; } body > * + * { margin-top: 6px; }');
+    assert.equal(flat.length, 1, 'every group on the same gap is still uniform');
+  });
+
   it('counts the areas of a top bar, not of a sidebar, and marks the navigation boxes', async () => {
     const file = path.join(sandbox, 'nav.html');
     const links = ['Inicio', 'Vacantes', 'Analytics', 'Calibración', 'Disponibilidad', 'Equipo', 'Empresa'].map((a) => `<li><a href="#${a}">${a}</a></li>`).join('');
