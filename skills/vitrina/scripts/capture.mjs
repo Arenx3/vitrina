@@ -4,7 +4,7 @@
  * DevTools protocol: screenshots at 1440 × 900 and 390 × 844, a contact
  * sheet per screen for the rubric, and the anti-slop checks that need
  * layout (centering, weight, hierarchy, spacing, target size, overflow,
- * rendered text contrast).
+ * also at the widths in between, rendered text contrast).
  *
  * Usage:
  *   node scripts/capture.mjs --find
@@ -27,6 +27,11 @@ import { composite, contrastRatio, oklabToSrgb, oklchOf, parseColor } from './co
 import { MAX_TOP_BAR_AREAS } from './discover.mjs';
 
 export const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
+/**
+ * Window widths between the two captures, measured for overflow without a screenshot: tablets and
+ * laptops, where a sidebar beside the content leaves it the least room.
+ */
+export const SWEEP_WIDTHS = [768, 1024, 1280];
 
 // ---------------------------------------------------------------------------
 // Browser
@@ -338,8 +343,10 @@ export async function launch(executable = findBrowser()) {
      * `theme: null` is for pages that do not follow Vitrina's data-theme convention: the system
      * preference is light and the page's own markup decides the rest.
      */
+    let current = null;
     async function load(file, { theme = 'light', viewport = 'desktop', width, height, cookies = [] } = {}) {
       const size = width ? { width, height } : VIEWPORTS[viewport];
+      current = { ...size, mobile: viewport === 'mobile' };
       const live = isUrl(file);
       errors.length = 0;
       await send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: viewport === 'mobile' });
@@ -361,6 +368,29 @@ export async function launch(executable = findBrowser()) {
       })()`);
     }
 
+    /**
+     * How much wider than the window the loaded page is at each width: [{ width, overflow }]. The
+     * page is resized, not reloaded, so a layout that follows the window (a media query, a resize
+     * listener) is measured as a person resizing it would see it; then it goes back to its size.
+     */
+    async function sweep(widths = SWEEP_WIDTHS) {
+      const out = [];
+      const frames = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
+      for (const width of widths) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: current?.height ?? VIEWPORTS.desktop.height, deviceScaleFactor: 1, mobile: false });
+        const overflow = await evaluate(`(async () => {
+          await ${frames};
+          await new Promise((r) => setTimeout(r, 100));
+          await ${frames};
+          const root = document.documentElement;
+          return Math.max(0, Math.round(root.scrollWidth - root.clientWidth));
+        })()`);
+        out.push({ width, overflow });
+      }
+      if (current) await send('Emulation.setDeviceMetricsOverride', { width: current.width, height: current.height, deviceScaleFactor: 1, mobile: current.mobile });
+      return out;
+    }
+
     async function screenshot(out) {
       const { data } = await send('Page.captureScreenshot', { format: 'png' }, 60000);
       mkdirSync(path.dirname(out), { recursive: true });
@@ -373,6 +403,7 @@ export async function launch(executable = findBrowser()) {
       screenshot,
       evaluate,
       probe: () => evaluate(PROBE),
+      sweep,
       errors: () => [...errors],
       close: () => devtools.send('Target.closeTarget', { targetId }).catch(() => {}),
     };
@@ -793,6 +824,17 @@ export function surfaceColors(paint, base) {
   return below.map((c) => layers.reduceRight((back, top) => (top.alpha < 1 ? composite(top, back) : top), c));
 }
 
+/**
+ * The widths between the two captures at which the page is wider than the window, from sweep():
+ * one Horizontal overflow finding that names them.
+ */
+export function judgeSweep(sweep, where = {}) {
+  const wide = (sweep ?? []).filter((s) => s.overflow > 1);
+  if (!wide.length) return [];
+  const at = wide.map((s) => `${s.overflow}px wider than a ${s.width}px window`).join(', ');
+  return [{ check: 'Horizontal overflow', level: 'block', file: where.file ?? null, line: null, detail: `the page is ${at} (between desktop and mobile, ${where.theme ?? 'light'})`, source: 'rendered' }];
+}
+
 /** Turns probe measurements into anti-slop findings. `where`: { file, viewport, theme }. */
 export function judgeProbe(probe, where = {}) {
   const findings = [];
@@ -837,7 +879,7 @@ export function judgeProbe(probe, where = {}) {
   const soup = probe.cardSoup ?? [];
   if (soup.length) add('Card soup', 'warn', `${soup.length} card${soup.length === 1 ? '' : 's'} inside a card, e.g. ${soup.slice(0, 3).map((c) => `<${c.tag}> ${c.w}×${c.h}${c.text ? ` "${c.text}"` : ''} in a ${c.outer.w}×${c.outer.h} card`).join('; ')}`);
   if (probe.targets?.length) add('Tiny targets', 'block', `${probe.targets.length} target${probe.targets.length === 1 ? '' : 's'} under 24 × 24 px, e.g. ${probe.targets.slice(0, 3).map((t) => `<${t.tag}> "${t.name}" ${t.w}×${t.h}`).join('; ')}`);
-  if (where.viewport === 'mobile' && probe.overflow > 1) add('Horizontal overflow', 'block', `the page is ${probe.overflow}px wider than the 390px viewport`);
+  if (probe.overflow > 1) add('Horizontal overflow', 'block', `the page is ${probe.overflow}px wider than the ${VIEWPORTS[where.viewport ?? 'desktop'].width}px viewport`);
   if (where.viewport === 'mobile') judgeMobile(probe, add);
   const subtle = parseColor(probe.subtle);
   const low = [];
@@ -1130,6 +1172,7 @@ export async function captureDirection(page, dir, outDir, { screens = null, arch
         findings.push(...judgeDesign(probe, where));
         layouts[screen] = layoutLines(probe);
         measures[screen] = designMeasures(probe);
+        findings.push(...judgeSweep(await page.sweep(), where));
       }
       for (const message of page.errors()) findings.push({ check: 'Script error', level: 'warn', file: where.file, line: null, detail: message, source: 'rendered' });
     }
@@ -1191,7 +1234,9 @@ export async function main(args, { log = console.log, error = console.error } = 
     await page.load(live ? file : path.resolve(file), { theme, viewport, cookies });
     await page.screenshot(out);
     const state = live ? 'default' : /\.(loading|empty|error)\.html$/.exec(file)?.[1] ?? 'default';
-    const findings = judgeProbe(await page.probe(), { file: live ? new URL(file).pathname : path.basename(file), theme, viewport, state });
+    const where = { file: live ? new URL(file).pathname : path.basename(file), theme, viewport, state };
+    const findings = judgeProbe(await page.probe(), where);
+    if (viewport === 'desktop') findings.push(...judgeSweep(await page.sweep(), where));
     log(`${browser.browser}: ${out}`);
     for (const f of findings) log(`  ${f.level.padEnd(5)} ${f.check} · ${f.detail}`);
     for (const message of page.errors()) log(`  warn  Script error · ${message}`);

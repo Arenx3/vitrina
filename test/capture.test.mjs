@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, isUrl, judgeDesign, judgeJob, judgeProbe, launch, layoutLines, layoutSimilarity, liveShotPath, main, parseGradient, surfaceColors } from '../skills/vitrina/scripts/capture.mjs';
+import { MAX_LAYOUT_SIMILARITY, SWEEP_WIDTHS, captureDirection, designMeasures, findBrowser, isUrl, judgeDesign, judgeJob, judgeProbe, judgeSweep, launch, layoutLines, layoutSimilarity, liveShotPath, main, parseGradient, surfaceColors } from '../skills/vitrina/scripts/capture.mjs';
 import { cleanPreview, recipe, writeRun } from './helpers/preview.mjs';
 
 const text = (over = {}) => ({
@@ -78,10 +78,20 @@ describe('judgeProbe', () => {
     assert.deepEqual(judgeProbe(probe({ gaps: [16, 16, 16] })), [], 'too few gaps to judge');
   });
 
-  it('blocks horizontal overflow on mobile only', () => {
+  it('blocks horizontal overflow at either viewport', () => {
     assert.deepEqual(checks(judgeProbe(probe({ overflow: 120 }), { viewport: 'mobile' })), ['Horizontal overflow']);
     assert.deepEqual(judgeProbe(probe({ overflow: 1 }), { viewport: 'mobile' }), []);
-    assert.deepEqual(judgeProbe(probe({ overflow: 120 }), { viewport: 'desktop' }), []);
+    const desktop = judgeProbe(probe({ overflow: 120 }), { viewport: 'desktop' });
+    assert.equal(desktop[0].detail, 'the page is 120px wider than the 1440px viewport (desktop, light)');
+  });
+
+  it('blocks a page wider than the window at a width between the captures, naming each', () => {
+    assert.deepEqual(SWEEP_WIDTHS, [768, 1024, 1280]);
+    const found = judgeSweep([{ width: 768, overflow: 232 }, { width: 1024, overflow: 1 }, { width: 1280, overflow: 104 }], { file: 'board.html', theme: 'dark' });
+    assert.deepEqual(found.map((f) => [f.check, f.level, f.file]), [['Horizontal overflow', 'block', 'board.html']]);
+    assert.equal(found[0].detail, 'the page is 232px wider than a 768px window, 104px wider than a 1280px window (between desktop and mobile, dark)');
+    assert.deepEqual(judgeSweep([{ width: 768, overflow: 0 }, { width: 1024, overflow: 1 }]), []);
+    assert.deepEqual(judgeSweep(undefined), []);
   });
 
   it('judges what a static 390 px view hides or cuts, on mobile only', () => {
@@ -398,6 +408,31 @@ describe('in a browser', { skip: executable ? false : 'no Chromium-based browser
     assert.match(page.errors()[0], /preview broke/);
     await page.load(file, { viewport: 'mobile' });
     assert.ok(checks(judgeProbe(await page.probe(), { viewport: 'mobile' })).includes('Horizontal overflow'));
+  });
+
+  it('resizes the page through the widths between the captures, then puts it back', async () => {
+    const file = path.join(sandbox, 'sidebar.html');
+    // A sidebar from 768 px, and a board that scrolls on its own but widens main, a flex item with min-width: auto.
+    const html = (fix) => `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; font: 16px/1.5 sans-serif; }
+.shell { display: flex; }
+nav { flex: none; width: 240px; }
+main { flex: 1; ${fix ? 'min-width: 0;' : ''} }
+.board { overflow-x: auto; } .columns { display: flex; gap: 12px; } .columns > div { flex: none; width: 260px; height: 80px; }
+@media (max-width: 767px) { nav { display: none; } main { min-width: 0; } }
+</style></head><body><div class="shell"><nav>Vacantes</nav><main><div class="board"><div class="columns"><div>Postulados</div><div>Entrevista</div><div>Oferta</div><div>Contratados</div></div></div></main></div></body></html>`;
+    writeFileSync(file, html(false));
+    await page.load(file, { viewport: 'desktop' });
+    assert.equal((await page.probe()).overflow, 0, 'the desktop capture fits');
+    const swept = await page.sweep();
+    assert.deepEqual(swept.map((s) => s.width), SWEEP_WIDTHS);
+    assert.ok(swept.every((s) => s.overflow > 0), JSON.stringify(swept));
+    assert.equal(await page.evaluate('innerWidth'), 1440, 'back at the desktop size');
+    await page.load(file, { viewport: 'mobile' });
+    assert.equal((await page.probe()).overflow, 0, 'the mobile capture fits');
+    writeFileSync(file, html(true));
+    await page.load(file, { viewport: 'desktop' });
+    assert.deepEqual(judgeSweep(await page.sweep()), []);
   });
 
   it('measures clipped text, hidden columns, cut navigation, a far action and a repeated title at 390 px', async () => {

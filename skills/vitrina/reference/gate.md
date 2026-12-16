@@ -15,7 +15,7 @@ For each direction it runs, in order:
 
 1. **Token contrast**, `scripts/contrast.mjs`: every text and surface pair in [color.md](color.md) "Contrast minimums", in both modes, from `tokens.json`. Text roles must be opaque and every color must be inside the sRGB gamut.
 2. **Static checks**, `scripts/slop-check.mjs`: the anti-slop signals that can be read from HTML and CSS, plus the preview rules below.
-3. **Rendered checks**, `scripts/capture.mjs`: each screen loaded in a headless browser with reduced motion, measured, and captured: the default variant in its designed mode on desktop (1440 × 900) and mobile (390 × 844), the other mode on desktop, and the loading, empty and error variants. On the default desktop capture it also measures the design: type contrast, the hero moment, the surface treatments and the template fingerprint; in an `explore` run it then compares the directions' layouts. Then one contact sheet per screen.
+3. **Rendered checks**, `scripts/capture.mjs`: each screen loaded in a headless browser with reduced motion, measured, and captured: the default variant in its designed mode on desktop (1440 × 900) and mobile (390 × 844), the other mode on desktop, and the loading, empty and error variants. On the default desktop capture it also measures the design: type contrast, the hero moment, the surface treatments and the template fingerprint, and resizes the page to 768, 1024 and 1280 px to measure overflow at the widths in between; in an `explore` run it then compares the directions' layouts. Then one contact sheet per screen.
 
 It prints one line per direction, `pass` or `FAIL`, with each open finding as `level check · file:line · detail`, then the contact sheet paths. The full report is `.vitrina/gate/<run>/gate.json`, next to the captures. It exits 1 when any direction fails.
 
@@ -56,7 +56,7 @@ Besides the patterns in [anti-slop.md](anti-slop.md), the gate checks the rules 
 | Missing states | a key screen without its default, loading, empty and error files | block |
 | Missing viewport | no `<meta name="viewport" content="width=device-width, initial-scale=1">` | block |
 | Reduced motion | no `@media (prefers-reduced-motion: reduce)` block ([motion.md](motion.md)) | block |
-| Horizontal overflow | the mobile capture is wider than 390 px | block |
+| Horizontal overflow | a capture is wider than its viewport, or the desktop page, resized without a screenshot to 768, 1024 and 1280 px, is wider than the window at any of them: the tablet and laptop widths, where a sidebar beside the content leaves it the least room | block |
 | Clipped text | on the mobile capture, text cut by an `overflow: hidden` or `clip` box or by the viewport, without an ellipsis or line clamp ([anti-slop.md](anti-slop.md)) | block |
 | Hidden columns | on the mobile capture, a table that scrolls sideways with columns cut or out of view and no sticky first column; a section header spanning the whole row need not be sticky ([layout.md](layout.md)) | block |
 | Cut-off chrome | on the mobile capture, a navigation item cut by the edge of a sideways scroller with no fade; a warn when items are wholly out of view with nothing showing the row scrolls | block |
