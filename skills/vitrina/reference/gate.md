@@ -25,10 +25,11 @@ While fixing, run one part at a time:
 node scripts/slop-check.mjs .vitrina/runs/001-explore/ledger
 node scripts/contrast.mjs .vitrina/runs/001-explore/ledger/tokens.json
 node scripts/capture.mjs .vitrina/runs/001-explore/ledger/pipeline.html --theme dark --viewport mobile
+node scripts/capture.mjs http://localhost:5173/jobs --viewport mobile
 node scripts/tokens-css.mjs .vitrina/runs/001-explore/ledger/tokens.json --write
 ```
 
-The last one rewrites the direction's `tokens.css` after a change to its `tokens.json`, so the previews and the tokens never drift apart.
+The fourth captures a page of the running app instead of a preview, once its requests settle ([apply.md](apply.md), Check the real screens). The last one rewrites the direction's `tokens.css` after a change to its `tokens.json`, so the previews and the tokens never drift apart.
 
 ## Levels
 

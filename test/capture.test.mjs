@@ -1,10 +1,11 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, judgeDesign, judgeJob, judgeProbe, launch, layoutLines, layoutSimilarity, parseGradient, surfaceColors } from '../skills/vitrina/scripts/capture.mjs';
+import { MAX_LAYOUT_SIMILARITY, captureDirection, designMeasures, findBrowser, isUrl, judgeDesign, judgeJob, judgeProbe, launch, layoutLines, layoutSimilarity, liveShotPath, main, parseGradient, surfaceColors } from '../skills/vitrina/scripts/capture.mjs';
 import { cleanPreview, recipe, writeRun } from './helpers/preview.mjs';
 
 const text = (over = {}) => ({
@@ -327,6 +328,16 @@ describe('findBrowser', () => {
   });
 });
 
+describe('running pages', () => {
+  it('tells a URL from a preview file and names its capture after the path', () => {
+    assert.equal(isUrl('http://localhost:5173/jobs'), true);
+    assert.equal(isUrl('HTTPS://acme.example'), true);
+    assert.equal(isUrl('.vitrina/runs/001-explore/harbor/pipeline.html'), false);
+    assert.equal(liveShotPath('http://localhost:5173/jobs/9f94/terna?tab=1', 'dark', 'mobile', '/p'), path.join('/p', '.vitrina', 'live', 'jobs-9f94-terna.dark.mobile.png'));
+    assert.equal(liveShotPath('http://localhost:5173/', 'light', 'desktop', '/p'), path.join('/p', '.vitrina', 'live', 'home.light.desktop.png'));
+  });
+});
+
 const executable = findBrowser();
 
 describe('in a browser', { skip: executable ? false : 'no Chromium-based browser found' }, () => {
@@ -564,6 +575,41 @@ button { padding: 6px 12px; border: 1px solid #e4e4e7; border-radius: 8px; backg
     assert.deepEqual(m.signals.map((s) => s.split(' (')[0]), ['one default family', 'one radius everywhere', 'grey-bordered boxes on one background as the only surface']);
     assert.deepEqual(checks(judgeDesign(probed, { viewport: 'desktop' })).sort(), ['Single surface', 'Template fingerprint', 'Weak type contrast']);
     assert.ok(layoutLines(probed).x.length > 3);
+  });
+
+  it('judges a running page once its data has arrived, behind a session cookie', async () => {
+    // A tiny app: without the cookie, a sign-in page; with it, a board whose card arrives 400 ms after load.
+    const server = createServer((req, res) => {
+      const signedIn = /(^|;\s*)session=ok(;|$)/.test(req.headers.cookie ?? '');
+      if (req.url === '/api/board') {
+        setTimeout(() => res.end(JSON.stringify({ name: 'Fernanda Ruiz' })), 400);
+        return;
+      }
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      res.end(signedIn
+        ? `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:24px;font:16px/1.5 sans-serif"><h1>Tablero</h1><main id="board"></main>
+<script>addEventListener('load', async () => { const card = await (await fetch('/api/board')).json(); document.getElementById('board').innerHTML = '<p>' + card.name + '</p><button type="button" aria-label="Mover" style="width:16px;height:16px;padding:0"></button>'; });</script></body></html>`
+        : '<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;padding:24px;font:16px/1.5 sans-serif"><h1>Inicia sesión</h1></body></html>');
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/board`;
+    const run = async (...extra) => {
+      const lines = [];
+      const out = path.join(sandbox, `live-${extra.length}.png`);
+      const code = await main([url, '--viewport', 'mobile', '--out', out, ...extra], { log: (line) => lines.push(line), error: (line) => lines.push(line) });
+      return { code, lines, out };
+    };
+    try {
+      const board = await run('--cookie', 'session=ok');
+      assert.equal(board.code, 1, 'the card the data brought has a tiny target');
+      assert.ok(board.lines.some((l) => /block Tiny targets · 1 target under 24 × 24 px, e\.g\. <button> "Mover" 16×16 \(mobile, light\)/.test(l.replace(/\s+/g, ' '))), board.lines.join('\n'));
+      assert.ok(existsSync(board.out));
+      const signIn = await run();
+      assert.equal(signIn.code, 0, 'without the cookie the app shows its sign-in page');
+      assert.ok(!signIn.lines.some((l) => /Tiny targets/.test(l)));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it('captures a direction into screenshots and one contact sheet per screen', async () => {

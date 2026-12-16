@@ -76,7 +76,7 @@ Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa
 - Tus componentes (button, card, badge, input, select, tabs, table, sidebar) con la altura, el radio, la profundidad, el foco, el hover y el movimiento de la dirección, medidos contra ella antes de que veas el diff, y el momento héroe de cada pantalla clave como componente de tu stack.
 - `DESIGN.md`: el sistema elegido con todos sus valores, las clases de cada componente, por qué encaja con tu producto, tus notas de cada ronda y reglas de qué hacer y qué no, medidas en px y roles, para que el trabajo futuro sea consistente.
 
-No se escribe nada fuera de `.vitrina/` hasta que ves el diff: `apply` prepara los archivos e imprime el diff primero, y escribe solo cuando confirmas, exactamente lo que viste. También lista los componentes que todavía tienen colores o tamaños fijos en el código.
+No se escribe nada fuera de `.vitrina/` hasta que ves el diff: `apply` prepara los archivos e imprime el diff primero, y escribe solo cuando confirmas, exactamente lo que viste. También lista los componentes que todavía tienen colores o tamaños fijos en el código. Después revisa tus páginas reales en el servidor de desarrollo, por URL, con las mismas revisiones renderizadas del filtro (pasa una cookie de sesión para las páginas que piden iniciar sesión).
 
 ## Desarrollo
 

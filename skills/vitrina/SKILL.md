@@ -97,6 +97,7 @@ Load a reference when the step needs it, not before. Paths to scripts are relati
 3. **Confirm.** Show the user every diff and the to-do list, and wait for confirmation.
 4. **Write.** Run `node scripts/apply.mjs --write`. It writes exactly the staged files and refuses if one changed since the diff.
 5. **Finish.** Do the to-do items (fonts, a preset line, a dark mode switch, the layout of each screen the port left out), each shown as a diff first. Then list the components the script reports as still hard-coding values, and offer to move them onto the tokens.
+6. **Check the real screens.** With the project's dev server running, capture each key screen by URL at desktop and mobile, as `reference/apply.md` "Check the real screens" shows, and fix what it blocks before calling the work done.
 
 ## Workspace
 
@@ -125,6 +126,7 @@ Everything Vitrina generates lives in `.vitrina/` at the project root. The first
     001-explore/
       gate.json           the gate's findings per direction
       <direction>/        screenshots and one contact sheet per screen
+  live/                   captures of the running app's pages, by URL path
   server.json             the running gallery's port; removed when it stops
   waiting.json            the run an agent's --wait is listening to, and its process; removed when it exits
   heard.json              the last pick a --wait received, so the gallery can say the agent has it
