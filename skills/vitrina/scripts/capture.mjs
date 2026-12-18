@@ -434,7 +434,7 @@ export async function launch(executable = findBrowser()) {
 // ---------------------------------------------------------------------------
 
 const PROBE = `(() => {
-  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null, fields: [] };
+  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null, fields: [], controlRows: [] };
   const root = document.documentElement;
   out.subtle = getComputedStyle(root).getPropertyValue('--color-text-subtle').trim();
   out.overflow = Math.max(0, Math.round(root.scrollWidth - root.clientWidth));
@@ -619,6 +619,39 @@ const PROBE = `(() => {
     if (f.tagName === 'INPUT' && NOT_TYPED.includes((f.getAttribute('type') || '').toLowerCase())) continue;
     const label = f.getAttribute('aria-label') || f.getAttribute('placeholder') || (f.labels && f.labels[0] ? f.labels[0].textContent : '') || name(f);
     out.fields.push({ name: label.replace(/\\s+/g, ' ').trim().slice(0, 40), size: parseFloat(getComputedStyle(f).fontSize) });
+  }
+  // Controls side by side: boxed ones (their own border or fill; a ghost button is not boxed) whose boxes overlap
+  // vertically and stand at most 24 px apart, chained into rows. A row with heights more than 2 px apart is kept.
+  {
+  const painted = (c) => c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)';
+  const boxed = (el) => {
+    const s = getComputedStyle(el);
+    return painted(s.backgroundColor) || ['Top', 'Bottom'].some((side) => parseFloat(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none' && painted(s['border' + side + 'Color']));
+  };
+  const NOT_BOXED = ['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'image'];
+  const controls = [...document.querySelectorAll('button,input,select,[role=combobox],[role=button]')].filter((el) => {
+    if (hidden(el) || !visible(el) || el.matches('[role=tab],[role=menuitem],[role=option],[role=switch]')) return false;
+    if (el.tagName === 'INPUT' && NOT_BOXED.includes((el.getAttribute('type') || '').toLowerCase())) return false;
+    const r = el.getBoundingClientRect();
+    return r.height >= 20 && r.height <= 64 && boxed(el);
+  }).map((el) => ({ el, r: el.getBoundingClientRect() })).filter((a, i, all) => !all.some((b, j) => j !== i && b.el.contains(a.el)));
+  const parent = controls.map((_, i) => i);
+  const leader = (i) => (parent[i] === i ? i : (parent[i] = leader(parent[i])));
+  for (let i = 0; i < controls.length; i++) for (let j = 0; j < controls.length; j++) {
+    if (i === j) continue;
+    const a = controls[i].r, b = controls[j].r;
+    const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    const gap = b.left - a.right;
+    if (overlap >= Math.min(a.height, b.height) / 2 && gap >= -1 && gap <= 24) parent[leader(i)] = leader(j);
+  }
+  const rows = new Map();
+  controls.forEach((c, i) => rows.set(leader(i), [...(rows.get(leader(i)) || []), c]));
+  for (const row of rows.values()) {
+    const heights = row.map((c) => Math.round(c.r.height));
+    if (row.length < 2 || Math.max(...heights) - Math.min(...heights) <= 2) continue;
+    row.sort((a, b) => a.r.left - b.r.left);
+    out.controlRows.push(row.map((c) => ({ tag: c.el.tagName.toLowerCase(), name: (c.el.getAttribute('aria-label') || c.el.textContent || c.el.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 30), h: Math.round(c.r.height) })));
+  }
   }
   // Gaps between stacked siblings. Containers alike (same tag and classes, as the rows of a list are) give
   // at most 3 together, so a long list of equal rows counts like one list, not like the whole page.
@@ -886,6 +919,8 @@ export function judgeProbe(probe, where = {}) {
   }
   const soup = probe.cardSoup ?? [];
   if (soup.length) add('Card soup', 'warn', `${soup.length} card${soup.length === 1 ? '' : 's'} inside a card, e.g. ${soup.slice(0, 3).map((c) => `<${c.tag}> ${c.w}×${c.h}${c.text ? ` "${c.text}"` : ''} in a ${c.outer.w}×${c.outer.h} card`).join('; ')}`);
+  const uneven = probe.controlRows ?? [];
+  if (uneven.length) add('Uneven control row', 'warn', `${uneven.length} row${uneven.length === 1 ? '' : 's'} of controls side by side at different heights, e.g. ${uneven.slice(0, 2).map((row) => row.map((c) => `<${c.tag}>${c.name ? ` "${c.name}"` : ''} ${c.h}px`).join(', ')).join('; ')}: give the row one control height`);
   if (probe.targets?.length) add('Tiny targets', 'block', `${probe.targets.length} target${probe.targets.length === 1 ? '' : 's'} under 24 × 24 px, e.g. ${probe.targets.slice(0, 3).map((t) => `<${t.tag}> "${t.name}" ${t.w}×${t.h}`).join('; ')}`);
   if (probe.overflow > 1) add('Horizontal overflow', 'block', `the page is ${probe.overflow}px wider than the ${VIEWPORTS[where.viewport ?? 'desktop'].width}px viewport`);
   if (where.viewport === 'mobile') judgeMobile(probe, add);
