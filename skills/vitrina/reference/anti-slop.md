@@ -4,7 +4,7 @@ Patterns that make an interface look generated: chosen because they were the eas
 
 A recipe may keep one **warn** pattern on purpose when it is the direction's signature element and the recipe says so; it is recorded in `run.json` like any accepted warning. Block patterns have no exemption.
 
-The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets, Text on loud color, and the mobile signals below).
+The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` reads the ones in HTML, CSS and tokens, and `scripts/capture.mjs` measures the ones that need layout (Everything centered, Everything bold, Flat hierarchy, Weak type contrast, Uniform spacing, Single surface, Template fingerprint, Tiny targets, Uneven control row, Text on loud color, and the mobile signals below).
 
 ## Color and surface
 
@@ -38,6 +38,7 @@ The gate in [gate.md](gate.md) detects these signals: `scripts/slop-check.mjs` r
 | Stripe cards | a colored `border-left` (or inline-start) of 2 px or more on three or more cards or callouts | warn | status through icon and soft background; a leading bar only marks the selected item |
 | Feature trio | a run of 3 or 4 sibling cards with identical icon + heading + paragraph structure on a screen that is not a marketing page; the items of an `<ol>` (a sequence of steps) and runs of 5 or more (a list of records) do not count | warn | the structure the real screen has |
 | Card soup | a card inside a card, measured on the rendered boxes: a card has its own background over its parent's, a border or a shadow, a radius, and is at most 60% of the viewport wide (wider is a surface, such as a page panel). Without a browser it is guessed from class names (`card`, `job-card`, `card--compact`; never parts such as `card-top`) and said to be approximate | warn | cards only for items that are separate objects; sections separate with space |
+| Uneven control row | boxed controls side by side (a button, field, select or toggle with its own border or fill; ghost buttons, checkboxes, tabs and textareas left out), overlapping vertically and at most 24 px apart, whose heights differ by more than 2 px | warn | one control height for the row: `control-h` beside fields, the small size only where every control in the row takes it |
 | Crowded top bar | on the desktop capture of a default screen, a top bar whose navigation holds more than 5 area links in one run; section tabs inside `main` are not the top bar | warn | past 5 areas, the recipe's sidebar form ([layout.md](layout.md), Navigation) |
 | Single surface | one surface treatment or none on the default screen: every region on the same box | warn | at least two treatments, such as a sunken band, a raised panel or a ruled table, chosen by the recipe's depth |
 | Template fingerprint | a default sans as the only family, one radius on every box and control, and grey-bordered boxes on one background as the only surface; all three block, two warn | block | the recipe's pairing, its radius family and its surface ladder ([depth.md](depth.md)) |

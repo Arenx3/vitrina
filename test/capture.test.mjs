@@ -435,6 +435,28 @@ main { flex: 1; ${fix ? 'min-width: 0;' : ''} }
     assert.deepEqual(judgeSweep(await page.sweep()), []);
   });
 
+  it('finds boxed controls side by side at different heights, not ghost buttons or controls apart', async () => {
+    const file = path.join(sandbox, 'rows.html');
+    writeFileSync(file, `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; padding: 24px; font: 14px/1.5 sans-serif; } .row { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
+input, button { box-sizing: border-box; font: inherit; border: 1px solid #a1a1aa; background: #fff; border-radius: 6px; padding: 0 12px; }
+.h36 { height: 36px; } .h32 { height: 32px; } .h28 { height: 28px; }
+.ghost { border: 0; background: transparent; width: 28px; height: 28px; padding: 0; }
+.far { margin-left: 48px; }
+</style></head><body>
+<div class="row"><input class="h36" aria-label="Requisito"><button class="h32" type="button" aria-pressed="true">Obligatorio</button><button class="h28" type="button">Agregar</button></div>
+<div class="row"><input class="h36" aria-label="Nombre"><button class="ghost" type="button" aria-label="Quitar">×</button></div>
+<div class="row"><button class="h36" type="button">Guardar</button><button class="h28 far" type="button">Cancelar</button></div>
+<div class="row"><input class="h36" aria-label="Buscar"><button class="h36" type="button">Buscar</button></div>
+</body></html>`);
+    await page.load(file, { viewport: 'desktop' });
+    const probed = await page.probe();
+    assert.deepEqual(probed.controlRows, [[{ tag: 'input', name: 'Requisito', h: 36 }, { tag: 'button', name: 'Obligatorio', h: 32 }, { tag: 'button', name: 'Agregar', h: 28 }]]);
+    const found = judgeProbe(probed, { viewport: 'desktop' }).filter((f) => f.check === 'Uneven control row');
+    assert.deepEqual(found.map((f) => f.level), ['warn']);
+    assert.equal(found[0].detail, '1 row of controls side by side at different heights, e.g. <input> "Requisito" 36px, <button> "Obligatorio" 32px, <button> "Agregar" 28px: give the row one control height (desktop, light)');
+  });
+
   it('measures the text of the fields a person types in at 390 px', async () => {
     const file = path.join(sandbox, 'fields.html');
     writeFileSync(file, `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
