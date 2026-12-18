@@ -200,7 +200,8 @@ export function cssDeclarations(css) {
     for (const m of body.matchAll(/(^|[\s;{])(--[\w-]+)(\s*:\s*)([^;{}]*[^;{}\s])/g)) {
       const start = block.open + 1 + m.index + m[1].length + m[2].length + m[3].length;
       const list = found.get(m[2]) ?? [];
-      list.push({ mode: block.mode, value: m[4].trim(), start, end: start + m[4].length });
+      // `lead`: the space between the colon and the value, which may hold a line break.
+      list.push({ mode: block.mode, value: m[4].trim(), start, end: start + m[4].length, lead: m[3].slice(m[3].indexOf(':') + 1) });
       found.set(m[2], list);
     }
   }
@@ -445,8 +446,10 @@ function darkSelectorOf(css, info, brief) {
 
 /**
  * Maps the direction's tokens onto one stylesheet. Declared names get their value in place;
- * the rest go into the Vitrina block. `applied` holds the values the last write put on declared
- * names ("<mode> <name>": value): one the project has changed since keeps the project's value.
+ * the rest go into the Vitrina block. `applied` holds the values the last write put there
+ * ("<mode> <name>": value): one the project has changed since, in place or inside the block, keeps
+ * the project's value. With no record, a block that names this same direction and run was written
+ * with the direction's values, so those stand in for the record.
  * Returns { text, mapping, todo, values, kept, … }, where values are the ones to record once written.
  */
 export function stylesheetFor(css, tokens, target, { info, brief = null, map = {}, label, applied = {} }) {
@@ -457,6 +460,10 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   const base = old ? before.slice(0, old.start) + HOLE + before.slice(old.end) : before;
   const declared = cssDeclarations(base);
   const names = new Set(declared.keys());
+  // What the previous block holds, and whether it holds this same direction from this same run.
+  const oldBlock = old ? cssDeclarations(before.slice(old.start, old.end)) : new Map();
+  const oldLabel = old ? /^\/\*\s*vitrina:start:\s*(.*?)\.\s+Written by/.exec(before.slice(old.start, old.end))?.[1] : null;
+  const assumed = !Object.keys(applied).length && oldLabel === label;
   const { light, dark } = declarations(tokens);
   const tailwind = target.tailwind;
   const skip = (name) => tailwind && /^--space-/.test(name);
@@ -518,17 +525,24 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
     if (winners.get(key) !== c) continue;
     const mine = (declared.get(c.holder) ?? []).filter((d) => d.mode === c.mode);
     const value = formatLike(mine[0]?.value ?? (declared.get(c.holder) ?? [])[0]?.value, c.value);
-    // Changed by the project since apply wrote it: the project's value stays.
-    const wrote = applied[key];
-    if (mine.length && wrote !== undefined && !same(mine[0].value, wrote) && !same(mine[0].value, value)) {
-      kept.push({ mode: c.mode, name: c.holder, project: mine[0].value, wrote, direction: value });
+    // Changed by the project since apply wrote it, in place or inside the old block: the project's value stays.
+    const wrote = applied[key] ?? (assumed ? value : undefined);
+    const held = mine.length ? undefined : (oldBlock.get(c.holder) ?? []).find((d) => d.mode === c.mode);
+    const inBlock = held?.value;
+    const theirs = mine.length ? mine[0].value : inBlock;
+    if (theirs !== undefined && wrote !== undefined && !same(theirs, wrote) && !same(theirs, value)) {
+      kept.push({ mode: c.mode, name: c.holder, project: theirs, wrote, direction: value });
       values[key] = wrote;
+      if (!mine.length) add[c.mode].push([c.holder, inBlock, held.lead]);
       written.add(c.holder);
+      if (c.holder !== c.name && c.mode === 'light') mapping.push([c.name, c.holder]);
       continue;
     }
     values[key] = value;
-    if (mine.length) for (const d of mine) edits.push({ start: d.start, end: d.end, value: formatLike(d.value, c.value) });
-    else add[c.mode].push([c.holder, value]);
+    // The same value written another way (Prettier split it over lines) keeps the project's text.
+    if (mine.length) {
+      for (const d of mine) if (!same(d.value, value)) edits.push({ start: d.start, end: d.end, value: formatLike(d.value, c.value) });
+    } else add[c.mode].push(inBlock !== undefined && same(inBlock, value) ? [c.holder, inBlock, held.lead] : [c.holder, value]);
     written.add(c.holder);
     if (c.holder !== c.name && c.mode === 'light') mapping.push([c.name, c.holder]);
   }
@@ -573,7 +587,7 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   let text = base;
   for (const e of edits.sort((a, b) => b.start - a.start)) text = text.slice(0, e.start) + e.value + text.slice(e.end);
 
-  const lines = (list, indent) => list.map(([n, v]) => `${indent}${n}: ${v};`).join('\n');
+  const lines = (list, indent) => list.map(([n, v, lead]) => `${indent}${n}:${lead?.includes('\n') ? lead : ' '}${v};`).join('\n');
   const parts = [];
   // In Tailwind v4, text-<step> also sets line height, tracking and weight when @theme gives them.
   const themed = tailwind === 4 ? add.light.filter(([n]) => THEME_NAMESPACE.test(n)) : [];
@@ -601,6 +615,7 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   if (old) text = text.replace(HOLE, region);
   else if (region) text = putRegion(css === null ? null : text, region, CSS_MARKS);
   if (darkAt?.missing) todo.push(`The brief lists dark mode but the project has no switch for it: toggle the class "dark" on <html> to show the dark values.`);
+  if (kept.length && assumed) todo.push(`apply has no record of its last write (\`.vitrina/applied.json\` starts with this one), but the block in ${target.file} says it holds ${label}: values that differ from that direction count as the project's.`);
   if (kept.length) {
     const each = kept.map((k) => `\`${k.name}\`${k.mode === 'dark' ? ' (dark)' : ''} keeps ${k.project}, where apply wrote ${k.wrote}${same(k.wrote, k.direction) ? '' : ` and the direction now has ${k.direction}`}`);
     todo.push(`${kept.length === 1 ? 'One value was' : `${kept.length} values were`} changed in the project after apply wrote ${kept.length === 1 ? 'it' : 'them'}, so ${kept.length === 1 ? 'it stays' : 'they stay'}: ${each.join('; ')}. To take the direction's value, set it by hand.`);
