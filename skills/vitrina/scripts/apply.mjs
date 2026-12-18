@@ -19,7 +19,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -1152,6 +1152,17 @@ export function planApply(root, { from = null, direction = null, format = null, 
   const portDir = path.join(source.dir, 'port');
   const port = new Map();
   const ownLower = new Set([...own].map((p) => p.toLowerCase()));
+  // No file record, but the stylesheet's block holds this same direction from this same run: the port was
+  // written for that earlier apply, so a project file newer than its port copy was changed since.
+  const blockLabel = /\/\*\s*vitrina:start:\s*(.*?)\.\s+Written by/.exec(current(target.file) ?? '')?.[1];
+  const unrecorded = !Object.keys(applied.files).length && blockLabel === label;
+  const mtime = (file) => {
+    try {
+      return statSync(file).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
   for (const f of existsSync(portDir) ? walk(portDir).files.sort((a, b) => (a.rel < b.rel ? -1 : 1)) : []) {
     if (ownLower.has(f.rel.toLowerCase())) throw new Error(`${toPosix(path.relative(root, portDir))}/${f.rel} would replace a file apply writes itself: change the direction's tokens instead, and leave ${f.rel} to apply.`);
     const text = readText(path.join(portDir, ...f.rel.split('/')));
@@ -1161,6 +1172,10 @@ export function planApply(root, { from = null, direction = null, format = null, 
     const wrote = applied.files[f.rel];
     if (wrote && now !== null && sha(now) !== wrote && sha(withEol(normalize(text), eolOf(now))) === wrote) {
       todo.push(`${toPosix(path.relative(root, portDir))}/${f.rel} is what apply wrote before, and the project has changed ${f.rel} since, so it is left out. To port it again, copy the current file into the port and change it there.`);
+      continue;
+    }
+    if (unrecorded && now !== null && normalize(now) !== normalize(text) && mtime(path.join(root, ...f.rel.split('/'))) > mtime(path.join(portDir, ...f.rel.split('/')))) {
+      todo.push(`${toPosix(path.relative(root, portDir))}/${f.rel} is older than ${f.rel}, which the project has changed since this direction was last applied (before .vitrina/applied.json kept a record), so it is left out. To port it again, copy the current file into the port and change it there.`);
       continue;
     }
     port.set(f.rel, text);
