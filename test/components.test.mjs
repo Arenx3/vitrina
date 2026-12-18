@@ -92,6 +92,15 @@ describe('component recipes', () => {
     assert.match(part(r, 'select', 'Trigger'), /^h-\(--control-h\) px-\(--control-px\) rounded-md .*focus-visible:ring-2/);
   });
 
+  it('keep the input at 16 px on phones when the body size is under it', () => {
+    const ledger = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')));
+    assert.match(part(ledger, 'input', 'Field'), / text-base max-md:text-\[16px\] /);
+    assert.match(part(ledger, 'input', 'Field', null), /@media \(max-width: 767px\) \{ font-size: 16px \}/);
+    assert.doesNotMatch(part(ledger, 'select', 'Trigger'), /max-md/, 'a select trigger is a button: it takes no keyboard');
+    const clinic = componentRecipes(recipe('clinic'), shadcnVocab(recipe('clinic')));
+    assert.doesNotMatch(part(clinic, 'input', 'Field'), /max-md/, 'a 16 px body needs no floor');
+  });
+
   it('give a toggle the control height and a pressed state on accent-soft', () => {
     const r = componentRecipes(recipe('ledger'), shadcnVocab(recipe('ledger')));
     assert.match(part(r, 'toggle', 'Base'), /^h-\(--control-h\) px-\(--control-px\) rounded-md text-sm font-medium text-text-muted hover:bg-secondary hover:text-text .*focus-visible:ring-2/);
@@ -146,6 +155,19 @@ describe('component check', () => {
     assert.deepEqual(names(borders), ['Depth']);
     assert.match(borders[0].detail, /^cards sit on a 1 px border with no shadow; this one has no border, shadow-1$/);
     assert.deepEqual(names(checks('card', `cn("rounded-md ring-1 ring-border p-(--pad-card) shadow-none")`, signal)), [], 'a 1 px ring is an edge');
+  });
+
+  it('finds an input under 16 px on phones, from the classes that apply at 390 px', () => {
+    const field = (cls) => `function Input() { return <input className={cn("${cls}")} /> }`;
+    const zoom = (cls, tokens = recipe('ledger')) => checks('input', field(cls), tokens).find((f) => f.check === 'Field zoom');
+    const shadcn = zoom('h-8 px-2.5 text-base md:text-sm placeholder:text-muted-foreground');
+    assert.equal(shadcn.detail, 'fields are 13 px on phones (text-base); Safari on an iPhone zooms the page in on focus under 16 px');
+    assert.equal(shadcn.fix, 'max-md:text-[16px]');
+    assert.equal(zoom('h-8 px-2.5').detail, 'fields are 13 px on phones (the body size); Safari on an iPhone zooms the page in on focus under 16 px');
+    assert.equal(zoom('h-8 text-base max-md:text-[16px] md:text-sm'), undefined);
+    assert.equal(zoom('h-8 text-sm max-sm:text-[1rem]'), undefined);
+    assert.equal(zoom('h-8 text-lg md:text-sm', recipe('harbor')), undefined, "harbor's lg is 16 px");
+    assert.equal(zoom('h-8 text-base', recipe('clinic')), undefined, 'a 16 px body needs no floor');
   });
 
   it('measures a toggle like a button, and its pressed state like a selection', () => {

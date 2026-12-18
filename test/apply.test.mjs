@@ -466,12 +466,13 @@ describe('DESIGN.md', () => {
 });
 
 describe('findHardcoded', () => {
-  it('counts raw colors, palette classes and arbitrary values outside the tokens, not copy or comments', () => {
+  it("counts raw colors, palette classes and arbitrary values outside the tokens, not copy, comments or a field's phone floor", () => {
     const { root } = project('tailwind-v4', {
       extra: {
         'src/Badge.tsx': 'export const Badge = () => <span className="bg-blue-500 text-[13px] rounded-[6px]" style={{ color: "#b45309" }}>!</span>;\nconst ok = "bg-accent text-text";\nexport const Tag = () => <b className="text-[0.8rem] leading-[1.15] tracking-[0.02em] h-[.5rem]">?</b>;\n',
         'src/panel.css': '.panel {\n  --local: #fff;\n  color: rgb(10 20 30);\n  background: oklch(var(--x));\n}\n',
         'src/Badge.test.tsx': 'const c = "#ffffff";\n',
+        'src/Field.tsx': 'export const Field = () => <input className="text-base max-md:text-[16px] pointer-coarse:text-[1rem]" />;\n',
         'tailwind.config.js': "module.exports = { theme: { colors: { brand: '#1d4ed8' } } };\n",
         'src/i18n/locales/en.ts': 'export const en = { blind: "Candidate #A7F3" };\n',
         'src/lib/ref.ts': '/**\n * A reference such as "#A7F3", the same for the whole team.\n */\n// e.g. #fff is not used here\nexport const ref = (id: string) => `#${id}`;\n',

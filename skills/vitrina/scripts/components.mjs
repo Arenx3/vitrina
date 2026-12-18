@@ -97,6 +97,9 @@ function atoms(v) {
 
 const on = (state, [tw, css]) => [tw.split(' ').map((c) => `${STATE[state][0]}:${c}`).join(' '), `${STATE[state][1]} { ${css} }`];
 
+/** The text size under which Safari on an iPhone zooms the page into a field that gets focus. */
+export const FIELD_FLOOR = 16;
+
 /**
  * The recipe of every component the pass covers: for each, its parts (base, variants, slots)
  * as lists of [Tailwind, CSS] values. `monoFigures`: the direction sets figures in its mono face.
@@ -106,6 +109,8 @@ export function componentRecipes(tokens, v, { monoFigures = false } = {}) {
   const depth = tokens.axes?.depth;
   const bold = tokens.axes?.expressiveness === 'bold';
   const cardDepth = depth === 'borders' ? [A.border('border'), A.shadow(null)] : [A.shadow('1')];
+  // A body size under the floor keeps fields at the floor on phones; it is the platform's value, not the direction's.
+  const floor = (tokens.text?.base?.size ?? FIELD_FLOOR) < FIELD_FLOOR ? [A.raw(`max-md:text-[${FIELD_FLOOR}px]`, `@media (max-width: 767px) { font-size: ${FIELD_FLOOR}px }`)] : [];
   const status = ['success', 'warning', 'danger', 'info'].filter((s) => tokens.modes?.light?.color?.[`${s}-soft`]).map((s) => [s[0].toUpperCase() + s.slice(1), [A.bg(`${s}-soft`), A.fg(s)]]);
   const tabs = depth === 'layered'
     ? [
@@ -131,7 +136,7 @@ export function componentRecipes(tokens, v, { monoFigures = false } = {}) {
       ['Accent', [A.bg('accent-soft'), A.fg('accent-text')]],
       ...status,
     ] },
-    { kind: 'input', name: 'Input', parts: [['Field', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), A.fg('text'), on('placeholder', A.fg('text-subtle')), A.shadow(null), A.motion(), A.focus()]]] },
+    { kind: 'input', name: 'Input', parts: [['Field', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), ...floor, A.fg('text'), on('placeholder', A.fg('text-subtle')), A.shadow(null), A.motion(), A.focus()]]] },
     { kind: 'select', name: 'Select', parts: [['Trigger', [A.h('control-h'), A.px('control-px'), A.rounded('md'), A.border('border-strong'), A.bg('surface'), A.text('base'), A.fg('text'), A.shadow(null), A.motion(), A.focus()]]] },
     { kind: 'tabs', name: 'Tabs', parts: tabs },
     { kind: 'toggle', name: 'Toggle', parts: [
@@ -281,7 +286,7 @@ export function partOf(text, name) {
 
 const CHECKS = {
   button: { height: 'control-h', padding: 'control-px', focus: true, motion: true, hover: true, radius: 'md' },
-  input: { height: 'control-h', padding: 'control-px', focus: true, motion: true, radius: 'md' },
+  input: { height: 'control-h', padding: 'control-px', field: true, focus: true, motion: true, radius: 'md' },
   select: { height: 'control-h', padding: 'control-px', focus: true, motion: true, radius: 'md', part: 'SelectTrigger' },
   tabs: { height: 'control-h', focus: true, motion: true, radius: 'md' },
   toggle: { height: 'control-h', padding: 'control-px', selected: true, focus: true, motion: true, radius: 'md' },
@@ -346,6 +351,22 @@ export function checkComponent(kind, whole, { tokens, vocab, monoFigures = false
     const constant = /SIDEBAR_WIDTH\s*=\s*["'`](\d+(?:\.\d+)?)(rem|px)["'`]/.exec(text);
     const px = constant ? Number(constant[1]) * (constant[2] === 'rem' ? 16 : 1) : null;
     if (px !== null && px !== d[rule.width]) add('Width', `the sidebar is ${px} px (SIDEBAR_WIDTH ${constant[1]}${constant[2]}); the direction's is ${d[rule.width]} px`, `SIDEBAR_WIDTH = "${d[rule.width] / 16}rem"`);
+  }
+
+  // Field text on phones: under the floor, Safari on an iPhone zooms the page in on focus. The size at
+  // 390 px is the last class that applies there: a max-sm or max-md one over a plain one, else the body's.
+  const base = tokens.text?.base?.size;
+  if (rule.field && base !== undefined && base < FIELD_FLOOR) {
+    const sizeOf = (v) => {
+      if (tokens.text?.[v]) return tokens.text[v].size;
+      const m = /^\[(\d+(?:\.\d+)?)(px|rem)\]$/.exec(v) ?? /^\((?:length:)?--text-([\w-]+)\)$/.exec(v);
+      if (!m) return null;
+      return m[2] ? Number(m[1]) * (m[2] === 'rem' ? 16 : 1) : tokens.text?.[m[1]]?.size ?? null;
+    };
+    const sizes = own(classes).map((c) => ({ c, px: /^text-(.+)$/.test(c.utility) ? sizeOf(c.utility.slice(5)) : null })).filter((x) => x.px !== null);
+    const at = sizes.filter((x) => x.c.variants.length && x.c.variants.every((v) => /^max-(sm|md)$/.test(v))).at(-1) ?? sizes.filter((x) => !x.c.variants.length).at(-1);
+    const px = at ? at.px : base;
+    if (px < FIELD_FLOOR) add('Field zoom', `fields are ${px} px on phones (${at ? at.c.token : 'the body size'}); Safari on an iPhone zooms the page in on focus under ${FIELD_FLOOR} px`, `max-md:text-[${FIELD_FLOOR}px]`);
   }
 
   // Radius: only the direction's radii.

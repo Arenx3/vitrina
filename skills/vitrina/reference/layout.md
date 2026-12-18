@@ -77,6 +77,8 @@ The mobile layout changes structure instead of shrinking:
 
 Nothing on mobile depends on hover.
 
+Fields a person types in (text inputs, native selects, textareas) set their text at 16 px or more on phones, whatever the body size: Safari on an iPhone zooms the page into a smaller field when it gets focus, and leaves it zoomed. Keep the direction's size from 768 px up.
+
 ## Scrolling
 
 - Table headers stick when the table can exceed the viewport height. The top bar sticks on mobile.

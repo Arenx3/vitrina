@@ -891,6 +891,9 @@ const PALETTE = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline
 // Arbitrary values in px or rem; em stays out, since tracking and offsets in em follow the font on purpose.
 const ARBITRARY = /\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|p[xytrbl]?|m[xytrbl]?|gap|rounded|h|w|leading|tracking|size|min-h|min-w|max-h|max-w)-\[(?:#|rgba?\(|hsla?\(|oklch\(|(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem))/g;
 
+// The 16 px floor that keeps Safari on an iPhone from zooming into a field is the platform's value, not a design one.
+const FIELD_FLOOR_CLASS = /\b(?:max-(?:sm|md)|pointer-coarse):text-\[(?:16px|1rem)\]/g;
+
 /** The raw colors, palette classes and arbitrary values in one source file: { file, count, kinds, lines }, or null. */
 export function hardcodedIn(text, rel) {
   if (!text || !SOURCE_FILE.test(rel) || TEST_FILE.test(rel) || COPY_FILE.test(rel) || /(^|\/)tailwind\.config\./.test(rel)) return null;
@@ -903,7 +906,7 @@ export function hardcodedIn(text, rel) {
     if ((style && /^\s*--[\w-]+\s*:/.test(line)) || COMMENT_LINE.test(line)) return;
     const color = (line.match(HEX)?.length ?? 0) + (line.match(COLOR_FN)?.length ?? 0);
     const palette = style ? 0 : line.match(PALETTE)?.length ?? 0;
-    const arbitrary = style ? 0 : line.match(ARBITRARY)?.length ?? 0;
+    const arbitrary = style ? 0 : line.replace(FIELD_FLOOR_CLASS, '').match(ARBITRARY)?.length ?? 0;
     if (color + palette + arbitrary === 0) return;
     kinds.color += color;
     kinds.palette += palette;
