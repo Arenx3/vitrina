@@ -34,10 +34,12 @@ Checks:
 
 ## Viewports and breakpoints
 
-- Previews are captured at 1440 × 900 (desktop) and 390 × 844 (mobile).
+- Previews are captured at 1440 × 900 (desktop) and 390 × 844 (mobile); the desktop page is also measured for horizontal overflow at 768, 1024 and 1280 px, where a sidebar leaves the content the least room.
 - Breakpoints: 640, 768, 1024, 1280 px, mobile first.
 - Below 768 px, `pad-page` becomes 16 px and controls that are tapped often (primary buttons, list rows, tabs) reach at least 44 px in height, whatever the density.
 - Every pointer target is at least 24 × 24 px with no overlap (WCAG 2.5.8).
+- The content column beside a sidebar takes `min-width: 0` (`min-w-0`). A flex or grid item otherwise grows to its widest child, a board or a wide table, and the whole page scrolls sideways even though that child scrolls on its own.
+- Viewport breakpoints lay out the page frame: the sidebar, the gutters, the navigation. A component inside the content column switches layout by its own width, with container queries (`container-type: inline-size`, `@container` in Tailwind): from 768 px the sidebar takes 200–288 px, so a row laid out at the 640 px breakpoint meets less room beside it than it had at 640 px without it.
 
 ## Containers
 
