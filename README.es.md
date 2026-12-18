@@ -43,7 +43,7 @@ Antes de abrir la galería, cada dirección pasa por `scripts/gate.mjs`:
 
 - **Contraste** de cada par de texto y superficie de los tokens, en claro y oscuro, contra los mínimos de WCAG.
 - **Patrones de plantilla** leídos del HTML y el CSS: degradados violeta-azul, emojis como íconos, resplandores, texto con degradado, lorem ipsum y nombres de relleno, valores fijos en el código, anillos de foco eliminados, acciones que solo aparecen con hover y más.
-- **Revisiones renderizadas** en un navegador headless: todo centrado, jerarquía plana, espaciado uniforme, objetivos de menos de 24 px, desbordamiento en móvil, contraste real del texto, texto sobre color saturado.
+- **Revisiones renderizadas** en un navegador headless: todo centrado, jerarquía plana, espaciado uniforme, objetivos de menos de 24 px, desbordamiento horizontal en móvil y en anchos de tableta y laptop, campos tan pequeños que el iPhone hace zoom, controles de distinta altura lado a lado, contraste real del texto, texto sobre color saturado.
 - **Capturas y una hoja de contactos** por pantalla (escritorio, móvil, el otro tema, cada estado, una prueba de entrecerrar los ojos con desenfoque) que el agente revisa por punto focal, jerarquía, ritmo y alineación.
 
 Las direcciones que fallan se rehacen. Las revisiones renderizadas usan Chrome, Edge, Brave o Chromium si hay uno instalado (no se descarga nada); define `VITRINA_BROWSER` para elegir uno. Sin navegador, el filtro corre lo demás y dice qué se saltó.
@@ -76,7 +76,7 @@ Cada ronda de refine guarda de qué ronda y dirección viene y tus notas, y pasa
 - Tus componentes (button, card, badge, input, select, tabs, toggle, table, sidebar) con la altura, el radio, la profundidad, el foco, el hover y el movimiento de la dirección, medidos contra ella antes de que veas el diff, y el momento héroe de cada pantalla clave como componente de tu stack.
 - `DESIGN.md`: el sistema elegido con todos sus valores, las clases de cada componente, por qué encaja con tu producto, tus notas de cada ronda y reglas de qué hacer y qué no, medidas en px y roles, para que el trabajo futuro sea consistente.
 
-No se escribe nada fuera de `.vitrina/` hasta que ves el diff: `apply` prepara los archivos e imprime el diff primero, y escribe solo cuando confirmas, exactamente lo que viste. También lista los componentes que todavía tienen colores o tamaños fijos en el código, y los botones y campos con una altura propia donde se usan. Después revisa tus páginas reales en el servidor de desarrollo, por URL, con las mismas revisiones renderizadas del filtro (pasa una cookie de sesión para las páginas que piden iniciar sesión).
+No se escribe nada fuera de `.vitrina/` hasta que ves el diff: `apply` prepara los archivos e imprime el diff primero, y escribe solo cuando confirmas, exactamente lo que viste. También lista los componentes que todavía tienen colores o tamaños fijos en el código, y los botones y campos con una altura propia donde se usan. Después revisa tus páginas reales en el servidor de desarrollo, por URL, con las mismas revisiones renderizadas del filtro (pasa una cookie de sesión para las páginas que piden iniciar sesión). Si lo corres de nuevo tras un `refine` o una nueva elección, conserva los valores de tokens y los archivos portados que tu proyecto cambió desde entonces.
 
 ## Desarrollo
 

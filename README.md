@@ -43,7 +43,7 @@ Before the gallery opens, every direction goes through `scripts/gate.mjs`:
 
 - **Contrast** of every text and surface pair in the tokens, in light and dark, against WCAG minimums.
 - **Template patterns** read from the HTML and CSS: violet-blue hero gradients, emoji as icons, glows, gradient text, lorem ipsum and placeholder names, hard-coded values, missing focus rings, hover-only actions and more.
-- **Rendered checks** in a headless browser: everything centered, flat hierarchy, uniform spacing, targets under 24 px, overflow on mobile, real text contrast, text on loud color.
+- **Rendered checks** in a headless browser: everything centered, flat hierarchy, uniform spacing, targets under 24 px, horizontal overflow on mobile and at tablet and laptop widths, fields small enough to make an iPhone zoom in, controls of different heights side by side, real text contrast, text on loud color.
 - **Screenshots and a contact sheet** per screen (desktop, mobile, the other theme, every state, a blurred squint test) that the agent reviews for focal point, hierarchy, rhythm and alignment.
 
 Directions that fail are rebuilt. The rendered checks use Chrome, Edge, Brave or Chromium if one is installed (nothing is downloaded); set `VITRINA_BROWSER` to pick one. Without a browser, the gate runs the rest and says what it skipped.
@@ -76,7 +76,7 @@ Each refine run records the run and direction it came from and your notes, and p
 - Your components (button, card, badge, input, select, tabs, toggle, table, sidebar) with the direction's heights, radius, depth, focus, hover and motion, measured against it before you see the diff, and each key screen's hero moment as a component of your stack.
 - `DESIGN.md`: the chosen system with every value, the classes each component takes, why it fits your product, your notes from each round, and do/don't rules measured in px and roles, so future work stays consistent.
 
-Nothing outside `.vitrina/` is written until you have seen the diff: `apply` stages the files and prints the diff first, and writes only after you confirm, exactly what you saw. It also lists the components that still hard-code colors or sizes, and the buttons and fields given a height of their own where they are used. Then it checks your real pages on the running dev server, by URL, with the same rendered checks as the gate (pass a session cookie for pages behind a sign-in).
+Nothing outside `.vitrina/` is written until you have seen the diff: `apply` stages the files and prints the diff first, and writes only after you confirm, exactly what you saw. It also lists the components that still hard-code colors or sizes, and the buttons and fields given a height of their own where they are used. Then it checks your real pages on the running dev server, by URL, with the same rendered checks as the gate (pass a session cookie for pages behind a sign-in). Run it again after a `refine` or a new pick and it keeps the token values and ported files your project changed since.
 
 ## Development
 
