@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Trigger | `control-h` tall, 240–320 px wide, a 16 px search icon, the hint text and a keycap pinned right | `surface`, `border-strong`, `text-muted` |
 | Palette | 560–640 px wide, max 420 px of results; as an overlay it sits 12vh from the top over a scrim | `overlay`, `border`, `radius-lg`, `shadow-3` |
-| Field | 52 px tall, `lg` text, 16 px icon, 1 px `border` under it | `text` |
+| Field | 52 px tall, `lg` text and never under 16 px (Safari on an iPhone zooms into a smaller field), 16 px icon, 1 px `border` under it | `text` |
 | Group heading | `xs` uppercase, tracking `0.06em`, 8 px above its first option | `text-subtle` |
 | Option | `control-h` tall at least, 12 px inline padding: a 16 px icon, the action at `sm`, the record at `sm` and a keycap at the right | `text`, `text-muted` |
 | Active option | the option under the arrow keys | `accent-soft` background, `text` |
@@ -91,7 +91,7 @@
 .cmd { width: min(640px, 100%); overflow: hidden; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-overlay); box-shadow: var(--shadow-3); }
 .cmd--overlay { position: fixed; top: 12vh; left: 50%; z-index: 50; width: min(640px, calc(100vw - var(--space-32))); transform: translateX(-50%); }
 .cmd__field { display: flex; align-items: center; gap: var(--space-12); min-height: 52px; padding: 0 var(--space-16); border-bottom: var(--border-width) solid var(--color-border); color: var(--color-text-muted); }
-.cmd__input { flex: 1; min-width: 0; min-height: var(--space-40); border: 0; background: transparent; color: var(--color-text); font-size: var(--text-lg); line-height: var(--leading-lg); }
+.cmd__input { flex: 1; min-width: 0; min-height: var(--space-40); border: 0; background: transparent; color: var(--color-text); font-size: max(1rem, var(--text-lg)); line-height: var(--leading-lg); }
 .cmd__input:focus-visible { outline: none; }
 .cmd__field:focus-within { box-shadow: inset 0 -2px 0 var(--color-focus); }
 .cmd__results { max-height: 420px; overflow-y: auto; padding: var(--space-8); }

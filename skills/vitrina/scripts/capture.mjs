@@ -434,7 +434,7 @@ export async function launch(executable = findBrowser()) {
 // ---------------------------------------------------------------------------
 
 const PROBE = `(() => {
-  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null };
+  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null, fields: [] };
   const root = document.documentElement;
   out.subtle = getComputedStyle(root).getPropertyValue('--color-text-subtle').trim();
   out.overflow = Math.max(0, Math.round(root.scrollWidth - root.clientWidth));
@@ -611,6 +611,14 @@ const PROBE = `(() => {
       const first = actions.reduce((a, b) => (a.getBoundingClientRect().top <= b.getBoundingClientRect().top ? a : b));
       out.primary = { name: first.textContent.replace(/\\s+/g, ' ').trim().slice(0, 40), top: Math.round(first.getBoundingClientRect().top + scrollY), pinned: actions.some(pinned) };
     }
+  }
+  // Fields a person types in, with the size of their text: Safari on an iPhone zooms the page into one under 16 px.
+  const NOT_TYPED = ['checkbox', 'radio', 'range', 'color', 'file', 'hidden', 'submit', 'button', 'reset', 'image'];
+  for (const f of document.querySelectorAll('input,select,textarea,[contenteditable=""],[contenteditable="true"]')) {
+    if (hidden(f) || !visible(f) || f.disabled || f.readOnly) continue;
+    if (f.tagName === 'INPUT' && NOT_TYPED.includes((f.getAttribute('type') || '').toLowerCase())) continue;
+    const label = f.getAttribute('aria-label') || f.getAttribute('placeholder') || (f.labels && f.labels[0] ? f.labels[0].textContent : '') || name(f);
+    out.fields.push({ name: label.replace(/\\s+/g, ' ').trim().slice(0, 40), size: parseFloat(getComputedStyle(f).fontSize) });
   }
   // Gaps between stacked siblings. Containers alike (same tag and classes, as the rows of a list are) give
   // at most 3 together, so a long list of equal rows counts like one list, not like the whole page.
@@ -921,6 +929,9 @@ export const PRIMARY_REACH = 2;
 export const CARD_TABLE_COLUMNS = 5;
 
 /** What a static 390 px view hides or cuts: clipped text, hidden columns, cut navigation, an action out of reach. */
+/** The text size under which Safari on an iPhone zooms the page into a field that gets focus. */
+export const MIN_FIELD_TEXT = 16;
+
 function judgeMobile(probe, add) {
   const clipped = probe.clipped ?? [];
   if (clipped.length) add('Clipped text', 'block', `${clipped.length} text${clipped.length === 1 ? '' : 's'} cut off, e.g. ${clipped.slice(0, 3).map((c) => `"${c.text}" by ${c.by}`).join('; ')}; let it wrap, or shorten it with an ellipsis`);
@@ -933,6 +944,8 @@ function judgeMobile(probe, add) {
     if (s.cut.length) add('Cut-off chrome', 'block', `navigation cut by the edge of ${s.name}: ${s.cut.map((t) => `"${t}"`).join(', ')}; wrap it, shorten it, fade the edge or move items into a menu`);
     else if (s.hidden) add('Cut-off chrome', 'warn', `${s.hidden} of ${s.items} navigation items in ${s.name} are out of view, with nothing showing that the row scrolls`);
   }
+  const small = (probe.fields ?? []).filter((f) => f.size < MIN_FIELD_TEXT);
+  if (small.length) add('Field zoom', 'block', `${small.length} field${small.length === 1 ? '' : 's'} under ${MIN_FIELD_TEXT} px, e.g. ${small.slice(0, 3).map((f) => `"${f.name}" ${f.size}px`).join('; ')}: Safari on an iPhone zooms the page in when one gets focus; set fields at ${MIN_FIELD_TEXT} px on phones`);
   const p = probe.primary;
   const reach = PRIMARY_REACH * VIEWPORTS.mobile.height;
   if (p && !p.pinned && p.top > reach) add('Primary action out of reach', 'warn', `"${p.name}" starts at ${p.top}px, below the first ${reach}px, and nothing pins it`);

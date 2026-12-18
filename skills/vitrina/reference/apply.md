@@ -131,6 +131,7 @@ In a Tailwind project apply measures each component's classes:
 | Radius | every component | only the direction's radii, or a value built on a radius token |
 | Depth | the card | `shadow-1` (`one-shadow`, `layered`), or a 1 px border or ring and no shadow (`borders`) |
 | Depth | every other component | none of Tailwind's own shadows; no shadow at all unless the depth is `layered`. A line drawn with an inset or unblurred shadow is not depth |
+| Field zoom | the input, when the direction's `base` is under 16 px | 16 px on phones: the last text size that applies at 390 px (a `max-sm:` or `max-md:` one over a plain one, else the body's). The recipe adds `max-md:text-[16px]` |
 | Focus | the button, the input, the select trigger, the tabs, the toggle, the sidebar | a 2 px ring in the focus role, never faded |
 | Hover | the button | the accent hovers to `accent-hover`, never by opacity |
 | Selection | table rows, sidebar items, a pressed toggle | `accent-soft` |
@@ -173,7 +174,7 @@ The to-do list names what the script does not change itself:
 
 Each of these changes a project file: show its diff and wait for confirmation, as for the files the script wrote.
 
-Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values in px or rem (`text-[13px]`, `text-[0.8rem]`, `bg-[#fff]`; `em` is left out, since tracking in `em` follows the font), with counts and line numbers. Declarations of custom properties, comment lines, test files, translation files (`i18n/`, `locales/`) and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking.
+Then list the components that still bypass the tokens, from the script's report: raw hex, `rgb()`, `hsl()` and `oklch()` values, Tailwind palette classes (`bg-blue-500`) and arbitrary values in px or rem (`text-[13px]`, `text-[0.8rem]`, `bg-[#fff]`; `em` is left out, since tracking in `em` follows the font), with counts and line numbers. Declarations of custom properties, comment lines, test files, translation files (`i18n/`, `locales/`) and the Tailwind config are not counted. Offer to replace them with the roles in `DESIGN.md`; do not change them without asking. A field's 16 px phone floor (`max-md:text-[16px]`, or under `max-sm:` or `pointer-coarse:`, or as `1rem`) is left out: it is the platform's value, not the direction's.
 
 Then list the controls sized by hand where they are used: a `Button`, `Input`, `SelectTrigger`, `Toggle` or `ToggleGroupItem` with a fixed height class at the call site (`<Input className="h-8">`, `sm:h-10`, `h-[38px]`), with file and line. The component pass sets the control height in the component; a call site that fixes its own height keeps it, so one form ends up with fields and buttons of different heights. Offer to remove the class so the control height applies; keep one only where a dense inline editor needs it, and say so. `h-auto`, `h-full` and `h-fit` follow the content and are not listed.
 

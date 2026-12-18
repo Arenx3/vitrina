@@ -3,7 +3,8 @@
  * Turns a direction's tokens.json into tokens.css, the stylesheet every
  * preview of the direction links first: the web font import, the `:root`
  * (light) and `[data-theme="dark"]` blocks named as in reference/tokens.md,
- * and a base layer (box sizing, body text, focus ring, reduced motion).
+ * and a base layer (box sizing, body text, fields at 16 px or more on phones,
+ * focus ring, reduced motion).
  *
  * Usage:
  *   node scripts/tokens-css.mjs <tokens.json>            prints it
@@ -67,6 +68,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); font-size: var(--text-base); line-height: var(--leading-base); letter-spacing: var(--tracking-base); font-weight: var(--weight-base); }
 h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+@media (max-width: 767px) { input, select, textarea { font-size: max(1rem, 1em); } }
 img { max-width: 100%; height: auto; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

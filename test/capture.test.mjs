@@ -435,6 +435,28 @@ main { flex: 1; ${fix ? 'min-width: 0;' : ''} }
     assert.deepEqual(judgeSweep(await page.sweep()), []);
   });
 
+  it('measures the text of the fields a person types in at 390 px', async () => {
+    const file = path.join(sandbox, 'fields.html');
+    writeFileSync(file, `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; padding: 16px; font: 14px/1.5 sans-serif; } input, select, textarea { font: inherit; display: block; margin: 8px 0; }
+.big { font-size: 16px; }
+</style></head><body>
+<label for="q">Buscar</label><input id="q" type="search">
+<input aria-label="Enlace" readonly value="https://acme.example/t/123">
+<input aria-label="Apagado" disabled>
+<input type="checkbox" aria-label="Aceptar">
+<textarea aria-label="Nota" class="big"></textarea>
+<select aria-label="Etapa"><option>Entrevista</option></select>
+</body></html>`);
+    await page.load(file, { viewport: 'mobile' });
+    const probed = await page.probe();
+    assert.deepEqual(probed.fields, [{ name: 'Buscar', size: 14 }, { name: 'Nota', size: 16 }, { name: 'Etapa', size: 14 }]);
+    const zoom = judgeProbe(probed, { viewport: 'mobile' }).filter((f) => f.check === 'Field zoom');
+    assert.equal(zoom.length, 1);
+    assert.match(zoom[0].detail, /^2 fields under 16 px, e\.g\. "Buscar" 14px; "Etapa" 14px: Safari on an iPhone zooms/);
+    assert.deepEqual(checks(judgeProbe(probed, { viewport: 'desktop' })).filter((c) => c === 'Field zoom'), [], 'judged on phones only');
+  });
+
   it('measures clipped text, hidden columns, cut navigation, a far action and a repeated title at 390 px', async () => {
     const MOBILE_CHECKS = ['Clipped text', 'Hidden columns', 'Cut-off chrome', 'Primary action out of reach', 'Repeated heading'];
     const page390 = (css, body) => `<!DOCTYPE html><html lang="es-ES"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
