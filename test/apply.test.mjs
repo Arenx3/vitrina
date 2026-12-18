@@ -545,6 +545,53 @@ describe('planApply, stage and write', () => {
     assert.equal(kept, `One value was changed in the project after apply wrote it, so it stays: \`--primary\` (dark) keeps oklch(0.53 0.12 245), where apply wrote ${wrote}. To take the direction's value, set it by hand.`);
   });
 
+  it('keeps edits inside the Vitrina block, the text of a value only reformatted, and with no record trusts a block of the same direction', () => {
+    const { root } = project('shadcn-v4');
+    stagePlan(root, planApply(root));
+    writeStaged(root);
+    const file = path.join(root, 'app/globals.css');
+    const block = () => {
+      const css = read(root, 'app/globals.css');
+      const start = css.indexOf('/* vitrina:start');
+      return { css, start, end: css.indexOf('/* vitrina:end */', start) };
+    };
+    const swap = (re, to) => {
+      const { css, start, end } = block();
+      const m = re.exec(css.slice(start, end));
+      assert.ok(m, String(re));
+      const at = start + m.index;
+      writeFileSync(file, css.slice(0, at) + to(m) + css.slice(at + m[0].length));
+      return m;
+    };
+
+    // The team tunes a role the block holds, and Prettier splits a shadow over two lines.
+    const tuned = swap(/(--color-[\w-]+): ([^;\n]+);/, (m) => `${m[1]}: oklch(0.5 0.1 200);`);
+    swap(/(--shadow-[\w-]+): ([^;\n]+);/, (m) => `${m[1]}:\n    ${m[2]};`);
+    const again = planApply(root);
+    assert.deepEqual(again.files.map((f) => f.path), [], 'nothing to undo or reformat, and DESIGN.md still names the same variables');
+    assert.match(again.todo.find((t) => t.includes('changed in the project after apply wrote')), new RegExp(`\`${tuned[1]}\` keeps oklch\\(0\\.5 0\\.1 200\\), where apply wrote`));
+
+    // Applied before there was a record: the block names this same direction and run.
+    rmSync(path.join(root, '.vitrina', 'applied.json'));
+    const css = read(root, 'app/globals.css');
+    const dark = css.indexOf('.dark {');
+    const primary = /--primary: ([^;]+);/.exec(css.slice(dark));
+    writeFileSync(file, css.slice(0, dark + primary.index) + '--primary: oklch(0.53 0.12 245);' + css.slice(dark + primary.index + primary[0].length));
+    const legacy = planApply(root);
+    assert.deepEqual(legacy.files.map((f) => f.path), []);
+    assert.ok(legacy.todo.some((t) => t.startsWith("apply has no record of its last write") && t.endsWith("values that differ from that direction count as the project's.")));
+    const kept = legacy.todo.find((t) => t.includes('changed in the project after apply wrote'));
+    assert.match(kept, /^2 values were changed/);
+    assert.match(kept, /`--primary` \(dark\) keeps oklch\(0\.53 0\.12 245\)/);
+
+    // Another direction's block is no record of this one: its values are replaced.
+    const other = read(root, 'app/globals.css').replace(/vitrina:start: [^.]+\./, 'vitrina:start: Ledger (009-explore/ledger).');
+    writeFileSync(file, other);
+    const replaced = planApply(root);
+    assert.deepEqual(replaced.files.map((f) => f.path), ['app/globals.css']);
+    assert.ok(!replaced.files[0].after.includes('oklch(0.53 0.12 245)') && !replaced.files[0].after.includes('oklch(0.5 0.1 200)'));
+  });
+
   it('loads fonts the way the project does, and names the packages no font uses any more', () => {
     const { root } = project('shadcn-vite');
     const plan = planApply(root);
