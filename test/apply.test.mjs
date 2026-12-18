@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -792,6 +792,25 @@ describe('component pass', () => {
     assert.deepEqual(again.components.filter((c) => c.kind === 'button').map((c) => [c.ported, c.findings.length]), [[false, 0]], 'measured as the project has it');
 
     // Ported again from the current file: staged like any port.
+    writePort(root, runId, { 'components/ui/button.tsx': `${BUTTON_PORTED}\nexport const ICON_GAP = 8\n` });
+    assert.deepEqual(planApply(root).files.map((f) => f.path), ['components/ui/button.tsx']);
+  });
+
+  it('with no record, leaves out a port file older than the project file it would replace', () => {
+    const { root, runId } = project('shadcn-v4', { extra: COMPONENT_FILES });
+    writePort(root, runId, { 'components/ui/button.tsx': BUTTON_PORTED });
+    stagePlan(root, planApply(root));
+    writeStaged(root);
+    // Applied before there was a record; the project then built on the button.
+    rmSync(path.join(root, '.vitrina', 'applied.json'));
+    const portFile = path.join(root, '.vitrina', 'runs', runId, 'ledger', 'port', 'components', 'ui', 'button.tsx');
+    const old = new Date(Date.now() - 86400000);
+    utimesSync(portFile, old, old);
+    writeFileSync(path.join(root, 'components/ui/button.tsx'), `${BUTTON_PORTED}\nexport const ICON_GAP = 6\n`);
+    const again = planApply(root);
+    assert.deepEqual(again.files.map((f) => f.path), []);
+    assert.ok(again.todo.includes('.vitrina/runs/001-explore/ledger/port/components/ui/button.tsx is older than components/ui/button.tsx, which the project has changed since this direction was last applied (before .vitrina/applied.json kept a record), so it is left out. To port it again, copy the current file into the port and change it there.'));
+    // A port file written after the project's (the component pass just ran) is staged.
     writePort(root, runId, { 'components/ui/button.tsx': `${BUTTON_PORTED}\nexport const ICON_GAP = 8\n` });
     assert.deepEqual(planApply(root).files.map((f) => f.path), ['components/ui/button.tsx']);
   });
