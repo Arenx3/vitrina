@@ -1187,6 +1187,9 @@ export function planApply(root, { from = null, direction = null, format = null, 
       return 0;
     }
   };
+  // With a record, its file's time is the last write: a port file from before it that apply did not write then
+  // was left out or matched the project, and if the project file differs now, the project moved on since.
+  const lastWrite = Object.keys(applied.files).length ? mtime(appliedFile(root)) : 0;
   for (const f of existsSync(portDir) ? walk(portDir).files.sort((a, b) => (a.rel < b.rel ? -1 : 1)) : []) {
     if (ownLower.has(f.rel.toLowerCase())) throw new Error(`${toPosix(path.relative(root, portDir))}/${f.rel} would replace a file apply writes itself: change the direction's tokens instead, and leave ${f.rel} to apply.`);
     const text = readText(path.join(portDir, ...f.rel.split('/')));
@@ -1198,7 +1201,12 @@ export function planApply(root, { from = null, direction = null, format = null, 
       todo.push(`${toPosix(path.relative(root, portDir))}/${f.rel} is what apply wrote before, and the project has changed ${f.rel} since, so it is left out. To port it again, copy the current file into the port and change it there.`);
       continue;
     }
-    if (unrecorded && now !== null && normalize(now) !== normalize(text) && mtime(path.join(root, ...f.rel.split('/'))) > mtime(path.join(portDir, ...f.rel.split('/')))) {
+    const portTime = mtime(path.join(portDir, ...f.rel.split('/')));
+    if (!wrote && lastWrite && now !== null && normalize(now) !== normalize(text) && portTime < lastWrite) {
+      todo.push(`${toPosix(path.relative(root, portDir))}/${f.rel} was in the port when apply last wrote and was not written then, and ${f.rel} differs from it now, so it is left out. To port it again, copy the current file into the port and change it there.`);
+      continue;
+    }
+    if (unrecorded && now !== null && normalize(now) !== normalize(text) && mtime(path.join(root, ...f.rel.split('/'))) > portTime) {
       todo.push(`${toPosix(path.relative(root, portDir))}/${f.rel} is older than ${f.rel}, which the project has changed since this direction was last applied (before .vitrina/applied.json kept a record), so it is left out. To port it again, copy the current file into the port and change it there.`);
       continue;
     }
