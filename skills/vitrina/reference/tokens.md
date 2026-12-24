@@ -111,7 +111,7 @@ Each mode defines all of them. Contrast minimums are in [color.md](color.md).
 
 ## CSS custom properties
 
-Each direction's `tokens.css`, written by `node scripts/tokens-css.mjs <tokens.json> --write`, declares every token on `:root` (light) and `[data-theme="dark"]` (dark). Previews link it first and then use only these variables:
+Each direction's `tokens.css`, written by `node scripts/tokens-css.mjs <tokens.json> --write`, declares every token on `:root` (light) and `[data-theme="dark"]` (dark), then the phone values of `control-h`, `row-h` and `pad-page` below 768 px when the density leaves them out of range ([layout.md](layout.md)). Previews link it first and then use only these variables:
 
 | Token | Property |
 | --- | --- |

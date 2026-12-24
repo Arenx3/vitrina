@@ -29,7 +29,7 @@ import { contrastRatio, oklchOf, parseColor } from './contrast.mjs';
 import { scan, walk } from './discover.mjs';
 import { AXES, patternLibrary, patternsFor, recipeDesign, screenArchetype } from './explore.mjs';
 import { findSource } from './refine.mjs';
-import { declarations } from './tokens-css.mjs';
+import { PHONE_GUTTER, PHONE_QUERY, PHONE_TAP, declarations, phoneDeclarations } from './tokens-css.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const toPosix = (p) => p.split(path.sep).join('/');
@@ -577,11 +577,32 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
       todo.push(`${plural(left.length, 'project color')} no token maps to keep the old palette: ${list(left)}. Give each a role with --map, which takes every name a token fills, e.g. ${JSON.stringify({ '--color-accent': accent })}, or set them by hand.`);
     }
   }
+  // Phone values of the density tokens (reference/layout.md), on the names that hold them. Left out where the
+  // project sets its own under a max-width query, and named where the project's value comes after the block.
+  const blockAt = old ? base.indexOf(HOLE) : base.length;
+  const nestedLight = cssBlocks(base, { nested: true }).filter((b) => b.nested && b.mode === 'light');
+  const setsIn = (b) => [...base.slice(b.open + 1, b.close).matchAll(/(?:^|[\s;{])(--[\w-]+)\s*:/g)].map((m) => m[1]);
+  const phone = [];
+  const phoneHolders = new Set();
+  for (const [name, value] of phoneDeclarations(tokens)) {
+    const w = [...winners.values()].find((c) => c.mode === 'light' && c.name === name);
+    if (!w || skipped.has(name)) continue;
+    phoneHolders.add(w.holder);
+    if (nestedLight.some((b) => /max-width/i.test(b.within) && setsIn(b).includes(w.holder))) continue;
+    if ((declared.get(w.holder) ?? []).some((d) => d.mode === 'light' && d.start > blockAt)) {
+      todo.push(`\`${w.holder}\` is set after the Vitrina block in ${target.file}, so a phone value inside the block would lose: below 768 px make it ${value}.`);
+      continue;
+    }
+    phone.push([w.holder, value]);
+  }
+
   // Theme blocks inside a condition (print, a breakpoint) are the project's own overrides: left as they were.
-  const overrides = cssBlocks(base, { nested: true }).filter((b) => b.nested && [...base.slice(b.open, b.close).matchAll(/(--[\w-]+)\s*:/g)].some((m) => written.has(m[1])));
+  // A phone query that sets only phone sizes is the project's own phone value, which apply keeps without a note.
+  const ownPhone = (b) => /max-width/i.test(b.within) && setsIn(b).filter((n) => written.has(n)).every((n) => phoneHolders.has(n));
+  const overrides = cssBlocks(base, { nested: true }).filter((b) => b.nested && [...base.slice(b.open, b.close).matchAll(/(--[\w-]+)\s*:/g)].some((m) => written.has(m[1])) && !ownPhone(b));
   for (const within of new Set(overrides.map((b) => b.within))) {
     const selectors = [...new Set(overrides.filter((b) => b.within === within).map((b) => b.selector))].join(', ');
-    todo.push(`\`${within}\` sets its own ${selectors} values, left as they were: check they still fit the new palette.`);
+    todo.push(`\`${within}\` sets its own ${selectors} values, left as they were: check they still fit the direction.`);
   }
 
   let text = base;
@@ -603,6 +624,8 @@ export function stylesheetFor(css, tokens, target, { info, brief = null, map = {
   const baseBlocks = [];
   if (lightRoot.length && tailwind !== 4) baseBlocks.push(`:root {\n${lines(lightRoot, ind)}\n${ind.slice(2)}}`);
   if (lightRoot.length && tailwind === 4) parts.push(`:root {\n${lines(lightRoot, '  ')}\n}`);
+  if (phone.length && tailwind !== 4) baseBlocks.push(`@media ${PHONE_QUERY} {\n${ind}:root {\n${lines(phone, `${ind}  `)}\n${ind}}\n${ind.slice(2)}}`);
+  if (phone.length && tailwind === 4) parts.push(`@media ${PHONE_QUERY} {\n  :root {\n${lines(phone, '    ')}\n  }\n}`);
   if (add.dark.length) {
     if (darkAt.media) baseBlocks.push(`@media (prefers-color-scheme: dark) {\n${ind}:root {\n${lines(add.dark, `${ind}  `)}\n${ind}}\n${ind.slice(2)}}`);
     else baseBlocks.push(`${darkAt.selector} {\n${lines(add.dark, ind)}\n${ind.slice(2)}}`);
@@ -754,6 +777,7 @@ export function rulesFor(tokens, nameOf) {
     `Take every color from a role (${n('bg')}, ${n('surface')}, ${n('text')}, ${n('accent')} and the rest of the table); status colors only for status.`,
     `Controls ${d['control-h']} px high with ${d['control-px']} px side padding; table rows ${d['row-h']} px.`,
     `Space inside a group ${d['gap-item']} px, between groups ${d['gap-group']} px, between sections ${d['gap-section']} px; cards pad ${d['pad-card']} px, pages ${d['pad-page']} px.`,
+    `Below 768 px, controls and rows are at least ${PHONE_TAP} px high and pages pad ${PHONE_GUTTER} px.`,
     `Body text ${t.base?.size}/${t.base?.line} px; headings use the steps (${headings} px), never sizes in between.`,
   ];
   const dont = [

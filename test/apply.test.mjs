@@ -365,7 +365,26 @@ describe('stylesheetFor', () => {
     assert.match(left, /`--primary-edge` as `--ring`, `--chart-1` as `--primary`/);
     assert.match(left, /--map \{"--color-focus":\["--ring","--primary-edge"\],"--color-accent":\["--primary","--chart-1"\]\}/);
     assert.match(left, /Set the rest by hand or map them too: `--marker`\.$/);
-    assert.ok(out.todo.includes('`@media print` sets its own .dark values, left as they were: check they still fit the new palette.'));
+    assert.ok(out.todo.includes('`@media print` sets its own .dark values, left as they were: check they still fit the direction.'));
+  });
+
+  it('writes the phone sizes after the light block, except where the project sets its own or would win', () => {
+    const phoneOf = (text) => /@media \(max-width: 767px\) \{\n {2}:root \{\n((?: {4}--[\w-]+: [^\n]+\n)+) {2}\}\n\}/.exec(text.slice(text.indexOf('vitrina:start')))?.[1] ?? '';
+    const out = sheet('shadcn-v4', SHADCN_V4);
+    assert.equal(phoneOf(out.text), '    --control-h: 44px;\n    --row-h: 44px;\n    --pad-page: 16px;\n');
+    const region = out.text.slice(out.text.indexOf('vitrina:start'));
+    assert.ok(region.indexOf('@media (max-width: 767px)') > region.indexOf('  --control-h: 32px;'), 'after the desktop value');
+    assert.ok(!out.todo.some((t) => /phone|767px/.test(t)));
+    assert.match(sheet('css', FIXTURES.css['src/styles/theme.css']).text, /\n@media \(max-width: 767px\) \{\n {2}:root \{\n {4}--control-h: 44px;\n/, 'a plain stylesheet too');
+
+    const own = sheet('shadcn-v4', `${SHADCN_V4}\n@media (max-width: 767px) {\n  :root {\n    --control-h: 48px;\n  }\n}\n`);
+    assert.equal(phoneOf(own.text), '    --row-h: 44px;\n    --pad-page: 16px;\n', "the project's own phone value stays alone");
+    assert.ok(own.text.includes('--control-h: 48px;'));
+    assert.ok(!own.todo.some((t) => /sets its own/.test(t)), 'and needs no note');
+
+    const after = sheet('shadcn-v4', `${out.text}\n:root {\n  --control-h: 30px;\n}\n`);
+    assert.equal(phoneOf(after.text), '    --row-h: 44px;\n    --pad-page: 16px;\n');
+    assert.ok(after.todo.includes('`--control-h` is set after the Vitrina block in app/globals.css, so a phone value inside the block would lose: below 768 px make it 44px.'));
   });
 
   it('moves a leftover color along when the map says so', () => {
