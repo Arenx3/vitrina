@@ -834,6 +834,29 @@ describe('component pass', () => {
     assert.deepEqual(planApply(root).files.map((f) => f.path), ['components/ui/button.tsx']);
   });
 
+  it('keeps leaving out a port file from before the last write that apply did not write, once the project changes it', () => {
+    const { root, runId } = project('shadcn-v4', { extra: COMPONENT_FILES });
+    writePort(root, runId, { 'components/ui/button.tsx': BUTTON_PORTED });
+    // The project already has the ported button, so the write records the stylesheet and DESIGN.md only.
+    writeFileSync(path.join(root, 'components/ui/button.tsx'), BUTTON_PORTED);
+    stagePlan(root, planApply(root));
+    const written = writeStaged(root);
+    assert.ok(!written.includes('components/ui/button.tsx') && written.length > 0);
+    const portFile = path.join(root, '.vitrina', 'runs', runId, 'ledger', 'port', 'components', 'ui', 'button.tsx');
+    const old = new Date(Date.now() - 86400000);
+    utimesSync(portFile, old, old);
+    const recorded = new Date(Date.now() - 3600000);
+    utimesSync(path.join(root, '.vitrina', 'applied.json'), recorded, recorded);
+
+    writeFileSync(path.join(root, 'components/ui/button.tsx'), `${BUTTON_PORTED}\nexport const ICON_GAP = 6\n`);
+    const again = planApply(root);
+    assert.deepEqual(again.files.map((f) => f.path), [], 'the button keeps its new export');
+    assert.ok(again.todo.includes('.vitrina/runs/001-explore/ledger/port/components/ui/button.tsx was in the port when apply last wrote and was not written then, and components/ui/button.tsx differs from it now, so it is left out. To port it again, copy the current file into the port and change it there.'));
+    // Ported again after that write: staged like any port.
+    writePort(root, runId, { 'components/ui/button.tsx': `${BUTTON_PORTED}\nexport const ICON_GAP = 8\n` });
+    assert.deepEqual(planApply(root).files.map((f) => f.path), ['components/ui/button.tsx']);
+  });
+
   it('stages the port with the tokens: component variants change, and the diff shows every change before it is written', () => {
     const { root, runId } = project('shadcn-v4', { extra: COMPONENT_FILES });
     writePort(root, runId, { 'components/ui/button.tsx': BUTTON_PORTED, 'components/ui/card.tsx': CARD_PORTED, 'components/stage-strip.tsx': STAGE_STRIP });
