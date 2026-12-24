@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parseCss } from '../skills/vitrina/scripts/slop-check.mjs';
-import { fontLink, main, tokensStylesheet, tokensToCss } from '../skills/vitrina/scripts/tokens-css.mjs';
+import { fontLink, main, phoneDeclarations, tokensStylesheet, tokensToCss } from '../skills/vitrina/scripts/tokens-css.mjs';
 import { recipe } from './helpers/preview.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +40,21 @@ describe('tokensToCss', () => {
       const roles = (sel) => names(block(css, sel)).filter((n) => n.startsWith('--color-')).sort();
       assert.deepEqual(roles('[data-theme="dark"]'), roles(':root'), id);
       assert.ok(!css.includes('undefined') && !css.includes('NaN'), id);
+    }
+  });
+
+  it('raises controls and rows to 44 px and narrows the gutter to 16 px below 768 px, only where the density needs it', () => {
+    const at = (density) => phoneDeclarations({ density });
+    assert.deepEqual(at({ 'control-h': 32, 'row-h': 36, 'pad-page': 24 }), [['--control-h', '44px'], ['--row-h', '44px'], ['--pad-page', '16px']]);
+    assert.deepEqual(at({ 'control-h': 44, 'row-h': 56, 'pad-page': 16 }), []);
+    const css = tokensToCss(recipe('ledger'));
+    assert.ok(css.endsWith('\n@media (max-width: 767px) {\n  :root {\n    --control-h: 44px;\n    --row-h: 44px;\n    --pad-page: 16px;\n  }\n}\n'));
+    assert.ok(block(css, ':root').includes('  --control-h: 32px;'), 'the desktop value stays in the first :root');
+    for (const id of ids) {
+      const d = recipe(id).density;
+      const phone = new Map(phoneDeclarations(recipe(id)));
+      assert.equal(phone.has('--control-h'), d['control-h'] < 44, id);
+      assert.equal(phone.has('--pad-page'), d['pad-page'] > 16, id);
     }
   });
 

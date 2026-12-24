@@ -20,7 +20,7 @@ Within a direction: write `styles.css` once, then the default variant of each sc
 ```
 <direction>/
   tokens.json     the direction's values; already written, with its adaptations applied
-  tokens.css      generated from tokens.json: font import, token blocks, base layer; never edited by hand
+  tokens.css      generated from tokens.json: font import, token blocks, phone sizes, base layer; never edited by hand
   styles.css      this direction's components, written once and linked by every preview
   <screen>.html  <screen>.loading.html  <screen>.empty.html  <screen>.error.html
   fonts/          only when a font must be copied from the project (see Fonts)

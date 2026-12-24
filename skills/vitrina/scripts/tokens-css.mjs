@@ -3,7 +3,7 @@
  * Turns a direction's tokens.json into tokens.css, the stylesheet every
  * preview of the direction links first: the web font import, the `:root`
  * (light) and `[data-theme="dark"]` blocks named as in reference/tokens.md,
- * and a base layer (box sizing, body text, fields at 16 px or more on phones,
+ * the phone values of the density tokens below 768 px, and a base layer (box sizing, body text, fields at 16 px or more on phones,
  * focus ring, reduced motion).
  *
  * Usage:
@@ -54,11 +54,28 @@ export function declarations(tokens) {
   return { light, dark };
 }
 
+/** Below this width the page is a phone's (reference/layout.md). */
+export const PHONE_QUERY = '(max-width: 767px)';
+/** On a phone, controls and rows people tap reach 44 px and the page gutter is 16 px, whatever the density. */
+export const PHONE_TAP = 44;
+export const PHONE_GUTTER = 16;
+
+/** The density tokens a phone overrides, as [[name, value]]: only those the direction leaves out of range. */
+export function phoneDeclarations(tokens) {
+  const d = tokens.density ?? {};
+  const out = [];
+  for (const key of ['control-h', 'row-h']) if (typeof d[key] === 'number' && d[key] < PHONE_TAP) out.push([`--${key}`, `${PHONE_TAP}px`]);
+  if (typeof d['pad-page'] === 'number' && d['pad-page'] > PHONE_GUTTER) out.push(['--pad-page', `${PHONE_GUTTER}px`]);
+  return out;
+}
+
 /** CSS custom properties for one tokens.json object. */
 export function tokensToCss(tokens) {
   const { light, dark } = declarations(tokens);
-  const block = (list) => list.map(([name, value]) => `  ${name}: ${value};`).join('\n');
-  return `:root {\n${block(light)}\n}\n\n[data-theme="dark"] {\n${block(dark)}\n}\n`;
+  const block = (list, indent = '  ') => list.map(([name, value]) => `${indent}${name}: ${value};`).join('\n');
+  const phone = phoneDeclarations(tokens);
+  const small = phone.length ? `\n@media ${PHONE_QUERY} {\n  :root {\n${block(phone, '    ')}\n  }\n}\n` : '';
+  return `:root {\n${block(light)}\n}\n\n[data-theme="dark"] {\n${block(dark)}\n}\n${small}`;
 }
 
 /** Rules every preview shares. Values come only from the variables above. */

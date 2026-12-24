@@ -56,6 +56,8 @@ Dark values go where the project keeps its dark mode: the selector it already us
 
 Only top-level theme blocks hold the tokens. A theme block inside a condition, such as `@media print { .dark { … } }` or a breakpoint, is the project's own override: it stays as it is and the to-do list names it.
 
+The block also carries the phone sizes ([layout.md](layout.md), Viewports and breakpoints): `@media (max-width: 767px) { :root { … } }` after the light values, on the names that hold `control-h`, `row-h` and `pad-page`, only for the tokens out of range. A name the project already sets under a `max-width` query keeps its own phone value, with no note. A name the project declares after the block would win over it, so apply leaves its phone value out and the to-do list gives the value to set.
+
 ## Names
 
 Each token is written once, under the name the project already uses for it, in this order:
@@ -166,6 +168,7 @@ The to-do list names what the script does not change itself:
 - project colors no token maps to, which keep the old palette; when one held the same color as a variable apply fills, in every mode, the `--map` that moves it along with that role
 - a token left out because its project variable took another, or holds another kind of value
 - theme blocks inside a condition, left as they were
+- a phone size the block cannot set, because the project declares that name after the block
 - a project variable whose value is set outside the stylesheet
 - the Tailwind v3 preset line to add to the config
 - a new stylesheet to import, or a dark mode switch the project lacks
