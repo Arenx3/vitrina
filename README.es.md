@@ -43,10 +43,10 @@ Antes de abrir la galería, cada dirección pasa por `scripts/gate.mjs`:
 
 - **Contraste** de cada par de texto y superficie de los tokens, en claro y oscuro, contra los mínimos de WCAG.
 - **Patrones de plantilla** leídos del HTML y el CSS: degradados violeta-azul, emojis como íconos, resplandores, texto con degradado, lorem ipsum y nombres de relleno, valores fijos en el código, anillos de foco eliminados, acciones que solo aparecen con hover y más.
-- **Revisiones renderizadas** en un navegador headless: todo centrado, jerarquía plana, espaciado uniforme, objetivos de menos de 24 px, desbordamiento horizontal en móvil y en anchos de tableta y laptop, campos tan pequeños que el iPhone hace zoom, controles de distinta altura lado a lado, contraste real del texto, texto sobre color saturado.
+- **Revisiones renderizadas** en un navegador headless: todo centrado, jerarquía plana, espaciado uniforme, objetivos de menos de 24 px, desbordamiento horizontal en móvil y en anchos de tableta y laptop, campos tan pequeños que el iPhone hace zoom, campos y botones principales de menos de 44 px en un teléfono, controles de distinta altura lado a lado, contraste real del texto, texto sobre color saturado.
 - **Capturas y una hoja de contactos** por pantalla (escritorio, móvil, el otro tema, cada estado, una prueba de entrecerrar los ojos con desenfoque) que el agente revisa por punto focal, jerarquía, ritmo y alineación.
 
-Las direcciones que fallan se rehacen. Las revisiones renderizadas usan Chrome, Edge, Brave o Chromium si hay uno instalado (no se descarga nada); define `VITRINA_BROWSER` para elegir uno. Sin navegador, el filtro corre lo demás y dice qué se saltó.
+El `tokens.css` de cada dirección además sube controles y filas a 44 px y reduce el margen de página a 16 px por debajo de 768 px, y apply escribe lo mismo en el proyecto. Las direcciones que fallan se rehacen. Las revisiones renderizadas usan Chrome, Edge, Brave o Chromium si hay uno instalado (no se descarga nada); define `VITRINA_BROWSER` para elegir uno. Sin navegador, el filtro corre lo demás y dice qué se saltó.
 
 ## Refinar
 
