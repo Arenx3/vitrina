@@ -43,10 +43,10 @@ Before the gallery opens, every direction goes through `scripts/gate.mjs`:
 
 - **Contrast** of every text and surface pair in the tokens, in light and dark, against WCAG minimums.
 - **Template patterns** read from the HTML and CSS: violet-blue hero gradients, emoji as icons, glows, gradient text, lorem ipsum and placeholder names, hard-coded values, missing focus rings, hover-only actions and more.
-- **Rendered checks** in a headless browser: everything centered, flat hierarchy, uniform spacing, targets under 24 px, horizontal overflow on mobile and at tablet and laptop widths, fields small enough to make an iPhone zoom in, controls of different heights side by side, real text contrast, text on loud color.
+- **Rendered checks** in a headless browser: everything centered, flat hierarchy, uniform spacing, targets under 24 px, horizontal overflow on mobile and at tablet and laptop widths, fields small enough to make an iPhone zoom in, fields and primary buttons under 44 px on a phone, controls of different heights side by side, real text contrast, text on loud color.
 - **Screenshots and a contact sheet** per screen (desktop, mobile, the other theme, every state, a blurred squint test) that the agent reviews for focal point, hierarchy, rhythm and alignment.
 
-Directions that fail are rebuilt. The rendered checks use Chrome, Edge, Brave or Chromium if one is installed (nothing is downloaded); set `VITRINA_BROWSER` to pick one. Without a browser, the gate runs the rest and says what it skipped.
+Every direction's `tokens.css` also raises controls and rows to 44 px and narrows the page gutter to 16 px below 768 px, and apply writes the same into the project. Directions that fail are rebuilt. The rendered checks use Chrome, Edge, Brave or Chromium if one is installed (nothing is downloaded); set `VITRINA_BROWSER` to pick one. Without a browser, the gate runs the rest and says what it skipped.
 
 ## Refining
 
