@@ -472,11 +472,41 @@ body { margin: 0; padding: 16px; font: 14px/1.5 sans-serif; } input, select, tex
 </body></html>`);
     await page.load(file, { viewport: 'mobile' });
     const probed = await page.probe();
-    assert.deepEqual(probed.fields, [{ name: 'Buscar', size: 14 }, { name: 'Nota', size: 16 }, { name: 'Etapa', size: 14 }]);
+    assert.deepEqual(probed.fields.map(({ name, size }) => ({ name, size })), [{ name: 'Buscar', size: 14 }, { name: 'Nota', size: 16 }, { name: 'Etapa', size: 14 }]);
     const zoom = judgeProbe(probed, { viewport: 'mobile' }).filter((f) => f.check === 'Field zoom');
     assert.equal(zoom.length, 1);
     assert.match(zoom[0].detail, /^2 fields under 16 px, e\.g\. "Buscar" 14px; "Etapa" 14px: Safari on an iPhone zooms/);
     assert.deepEqual(checks(judgeProbe(probed, { viewport: 'desktop' })).filter((c) => c === 'Field zoom'), [], 'judged on phones only');
+  });
+
+  it('measures fields and solid labelled buttons under 44 px at 390 px', async () => {
+    const file = path.join(sandbox, 'taps.html');
+    writeFileSync(file, `<!DOCTYPE html><html lang="es-MX"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body { margin: 0; padding: 16px; font: 16px/1.5 sans-serif; background: #ffffff; } button, input { font: inherit; box-sizing: border-box; }
+button { display: block; margin: 8px 0; border: 0; padding: 0 12px; }
+.primary { background: #1d4ed8; color: #ffffff; height: 32px; }
+.black { background: #111111; color: #ffffff; height: 44px; }
+.soft { background: #eef2ff; color: #1e3a8a; height: 28px; }
+.icon { background: #1d4ed8; color: #ffffff; width: 28px; height: 28px; padding: 0; }
+.wrap { display: flex; align-items: center; box-sizing: border-box; height: 36px; border: 1px solid #888888; }
+.wrap input { border: 0; background: transparent; height: 24px; }
+.tall { height: 44px; }
+</style></head><body>
+<button class="primary">Guardar política</button>
+<button class="black">Publicar</button>
+<button class="soft">Filtrar</button>
+<button class="icon" aria-label="Quitar">×</button>
+<div class="wrap"><input aria-label="Buscar"></div>
+<input class="tall" aria-label="Nombre">
+</body></html>`);
+    await page.load(file, { viewport: 'mobile' });
+    const probed = await page.probe();
+    assert.deepEqual(probed.fields.map(({ name, h }) => ({ name, h })), [{ name: 'Buscar', h: 36 }, { name: 'Nombre', h: 44 }], 'a bare field takes the box its parent draws');
+    assert.deepEqual(probed.taps.map((t) => [t.name, t.h]), [['Guardar política', 32], ['Filtrar', 28]], 'icon-only and 44 px buttons are left out');
+    const found = judgeProbe(probed, { viewport: 'mobile' }).filter((f) => f.check === 'Small tap size');
+    assert.deepEqual(found.map((f) => f.level), ['warn']);
+    assert.match(found[0].detail, /^2 fields or primary buttons are under 44 px tall on a phone, e\.g\. field "Buscar" 36px; button "Guardar política" 32px: below 768 px/, 'a soft fill is not the primary');
+    assert.deepEqual(checks(judgeProbe(probed, { viewport: 'desktop' })).filter((c) => c === 'Small tap size'), [], 'judged on phones only');
   });
 
   it('measures clipped text, hidden columns, cut navigation, a far action and a repeated title at 390 px', async () => {

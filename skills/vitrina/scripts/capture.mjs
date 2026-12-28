@@ -434,7 +434,7 @@ export async function launch(executable = findBrowser()) {
 // ---------------------------------------------------------------------------
 
 const PROBE = `(() => {
-  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null, fields: [], controlRows: [] };
+  const out = { texts: [], targets: [], gaps: [], overflow: 0, subtle: '', clipped: [], scrollers: [], primary: null, fields: [], controlRows: [], taps: [] };
   const root = document.documentElement;
   out.subtle = getComputedStyle(root).getPropertyValue('--color-text-subtle').trim();
   out.overflow = Math.max(0, Math.round(root.scrollWidth - root.clientWidth));
@@ -618,7 +618,25 @@ const PROBE = `(() => {
     if (hidden(f) || !visible(f) || f.disabled || f.readOnly) continue;
     if (f.tagName === 'INPUT' && NOT_TYPED.includes((f.getAttribute('type') || '').toLowerCase())) continue;
     const label = f.getAttribute('aria-label') || f.getAttribute('placeholder') || (f.labels && f.labels[0] ? f.labels[0].textContent : '') || name(f);
-    out.fields.push({ name: label.replace(/\\s+/g, ' ').trim().slice(0, 40), size: parseFloat(getComputedStyle(f).fontSize) });
+    // The height a finger meets: the field's own box, or its parent's when the parent draws the box around a bare field.
+    const fs = getComputedStyle(f);
+    const drawn = (s) => (s.backgroundColor !== 'transparent' && s.backgroundColor !== 'rgba(0, 0, 0, 0)') || parseFloat(s.borderBottomWidth) > 0;
+    const box = !drawn(fs) && f.parentElement && drawn(getComputedStyle(f.parentElement)) ? f.parentElement : f;
+    out.fields.push({ name: label.replace(/\\s+/g, ' ').trim().slice(0, 40), size: parseFloat(fs.fontSize), h: Math.round(box.getBoundingClientRect().height) });
+  }
+  // Labelled buttons under 44 px tall with a fill of their own, and the color they sit on: the judge keeps the
+  // solid ones (the primary action). Icon-only buttons are about square, so a button must be 1.5 times wider than tall.
+  {
+  const filled = (c) => c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)';
+  const under = (el) => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (filled(c)) return c; } return ''; };
+  for (const el of document.querySelectorAll('button,a[href],[role=button],input[type=submit],input[type=button]')) {
+    if (hidden(el) || !visible(el) || el.disabled) continue;
+    const r = el.getBoundingClientRect();
+    const fill = getComputedStyle(el).backgroundColor;
+    if (r.height >= 44 || r.height < 16 || r.width < r.height * 1.5 || !filled(fill)) continue;
+    const label = el.getAttribute('aria-label') || el.textContent || el.value || '';
+    out.taps.push({ name: label.replace(/\\s+/g, ' ').trim().slice(0, 30), h: Math.round(r.height), fill, under: under(el.parentElement) });
+  }
   }
   // Controls side by side: boxed ones (their own border or fill; a ghost button is not boxed) whose boxes overlap
   // vertically and stand at most 24 px apart, chained into rows. A row with heights more than 2 px apart is kept.
@@ -966,6 +984,10 @@ export const CARD_TABLE_COLUMNS = 5;
 /** What a static 390 px view hides or cuts: clipped text, hidden columns, cut navigation, an action out of reach. */
 /** The text size under which Safari on an iPhone zooms the page into a field that gets focus. */
 export const MIN_FIELD_TEXT = 16;
+/** The height fields and primary buttons reach on a phone (layout.md: `control-h` below 768 px). */
+export const MIN_TAP = 44;
+/** The contrast between a button's fill and what it sits on from which the button reads as solid: the primary action. */
+export const SOLID_FILL = 3;
 
 function judgeMobile(probe, add) {
   const clipped = probe.clipped ?? [];
@@ -981,6 +1003,16 @@ function judgeMobile(probe, add) {
   }
   const small = (probe.fields ?? []).filter((f) => f.size < MIN_FIELD_TEXT);
   if (small.length) add('Field zoom', 'block', `${small.length} field${small.length === 1 ? '' : 's'} under ${MIN_FIELD_TEXT} px, e.g. ${small.slice(0, 3).map((f) => `"${f.name}" ${f.size}px`).join('; ')}: Safari on an iPhone zooms the page in when one gets focus; set fields at ${MIN_FIELD_TEXT} px on phones`);
+  const solid = (t) => {
+    const fill = parseColor(t.fill);
+    const back = parseColor(t.under) ?? { r: 1, g: 1, b: 1, alpha: 1 };
+    return fill && fill.alpha >= 0.9 && contrastRatio(fill, back) >= SOLID_FILL;
+  };
+  const short = [
+    ...(probe.fields ?? []).filter((f) => f.h && f.h < MIN_TAP).map((f) => `field "${f.name}" ${f.h}px`),
+    ...(probe.taps ?? []).filter((t) => t.h < MIN_TAP && solid(t)).map((t) => `button "${t.name}" ${t.h}px`),
+  ];
+  if (short.length) add('Small tap size', 'warn', `${short.length} field${short.length === 1 ? ' or primary button is' : 's or primary buttons are'} under ${MIN_TAP} px tall on a phone, e.g. ${short.slice(0, 3).join('; ')}: below 768 px they reach ${MIN_TAP} px (layout.md); size them from control-h, which tokens.css raises on phones`);
   const p = probe.primary;
   const reach = PRIMARY_REACH * VIEWPORTS.mobile.height;
   if (p && !p.pinned && p.top > reach) add('Primary action out of reach', 'warn', `"${p.name}" starts at ${p.top}px, below the first ${reach}px, and nothing pins it`);
